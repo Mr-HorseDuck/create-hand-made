@@ -5,11 +5,77 @@
 
 ---
 
+## 0.7.1.2-beta — 2026-11-29
+
+基准：`0.7.1.1-beta`。这一版补上**原生 EMI 支持** —— 只装 EMI、不装 JEI 的玩家终于能看到本模组的全部配方；
+风箱的「第三方兼容」页也不再是空壳，会把第三方触媒模组自己的鼓风配方镜像过来。
+玩法、配方与存档数据都没有变化，**协议版本仍是 3**。
+
+### 新增
+
+- **原生 EMI 支持**（`compat/emi`，与 JEI 侧并列、互不依赖）：18 个分类全部有对应页面 ——
+  手锯切削 / 切石、冲压锤置物台 / 工作盆 / 自动摆放、灌注枪注液、研钵研磨、碾钵粉碎、
+  搅拌杖搅拌 / 自动无序 / 自动酿造、指杆涂装、风箱熔炼 / 烟熏 / 缠魂 / 喷溅 / 第三方介质、手工组装。
+  - 以前只装 EMI（不装 JEI）的玩家**看不到任何本模组配方**：本模组编译期只依赖 JEI API，
+    jar 里没有 JEI 类，EMI 内置的 JEMI 桥需要运行时真的存在 JEI 才会翻译。现在按 EMI 自己的
+    `EmiPlugin` 写了一份，只装 EMI 也能查配方、也能从物品反查「怎么来的」。
+  - 配方数据与 JEI 侧共用同一份来源（`HandMadeRecipePool` + Create 的 `RecipeManager`），
+    两边不会漂移；L2 过滤（数据包 / KubeJS 禁用）也照做，被禁的配方不会在 EMI 里复活。
+  - 切石在 EMI 里是「一条配方一页」：JEI 那边靠 Create 的 `BlockCuttingCategory` 折叠成 15 格，
+    那个类在 Create 的 `compat.jei` 包里，**装了 EMI 却没装 JEI 时会 NoClassDefFoundError**，所以不能复用。
+  - 新增两条 lang 键（`emi.create_hand_made.bellows_media` / `.loops`），界面文案与 JEI 侧共用分类名。
+- **风箱「第三方兼容」页会列第三方模组自己的鼓风配方**：第三方触媒模组（龙+ / 更多触媒 / 创意传动这类）
+  的鼓风类型 id 与它们的配方类型 id 同名（`create_dragons_plus:freezing`、`create_more_catalysts:etch`），
+  所以直接按同名 id 去配方类型注册表把配方取出来镜像成页面 —— 装了什么触媒模组，这一页就有对应的条目，
+  不必再等别人给本模组写 `bellows_recipe` 数据包。数据包作者手写的 `bellows_recipe` 仍然照旧收录，两者共用这个分类。
+  功能上本来就走「直接调用该鼓风类型」这条路（不看配方），所以这一页补的是**可查性**，不是新玩法。
+
+### 修复
+
+- **嵌套路径的触媒标签不再漏**：龙+ 的触媒标签是 `create_dragons_plus:fan_processing_catalysts/coloring/<颜色>`，
+  解析器以前见到路径里有 `/` 就放弃，导致它一大半触媒从来没被认成介质；现在逐段缩短路径，
+  取第一个确实注册过的鼓风类型（`coloring/blue` -> `coloring`）。
+- **加热需求不再显示键名**：`HeatCondition.getTranslationKey()` 返回 `recipe.heat_requirement.heated`，
+  **不带 `create.` 前缀**（Create 自己显示时会另拼），以前直接丢给 `Component.translatable` 就露出键名；
+  现在补前缀后再翻译，并做了「已有前缀就不重复加」的防御。
+- **EMI 分类名显示成 `jei.create_hand_made.*`**：EMI 按 `emi.category.<命名空间>.<路径>` 找名字，
+  而本模组只有 JEI 那一套键；现在分类自己覆写 `getName()`，复用现有翻译。
+- **箭头压住产物槽的角**：EMI 的 `FillingArrowWidget` 实际是 24×17 px，排版里按 22 px 算的，
+  产物槽被压掉 2 px；现在按 24 px + 4 px 间距让位。
+- **流体槽溢出画布**：`addTank(..., 18, 32, ...)` 的液柱会画出页面外，改成普通槽位参与网格，
+  与物品原料一起排。
+- **一条配方都没有的分类整个消失**：EMI 会把空分类从索引里藏掉（JEI 会保留一个空分类），
+  玩家会误读成「不支持」。第三方兼容页现在只在确实一条都没有时放一张说明页，保证分类始终可见。
+
+### 内部
+
+- **EMI 走 Modrinth 的 maven**（`compileOnly` + `runtimeOnly`，`gradle.properties` 的 `emi_version`）。
+  `maven.terraformersmc.com` 现在会 301 后超时，而 `api.modrinth.com/maven` 本来就在仓库列表里；
+  `mods.toml` 里 emi 也是 `mandatory=false` / `side="CLIENT"`，只在客户端的插件扫描阶段起作用。
+  EMI 的配方页不复用 Create 的 `CreateRecipeCategory`（JEI 专用），排版全部按 EMI 的
+  `BasicEmiRecipe` + `WidgetHolder` 自己写，集中在 `EmiLayouts` 一份坐标表里。
+
+- `compat/emi` 共 13 个源文件（编译后 17 个 class）：`CreateHandMadeEMI`（`@EmiEntrypoint`）、
+  `EmiCategories`（18 个分类，内部类 `Category` 覆写 `getName()` 复用 JEI 的翻译键）、
+  `HandMadeEmiRecipe` / `EmiStacks` / `EmiLayouts`（共用排版与栈转换，坐标常量集中在 `EmiLayouts`），
+  以及各族 `*Emi`：手锯 / 切石 / 冲压 / 研钵+碾钵 / 搅拌 / 风箱 / 指杆 / 序列组装。
+- 新增 4 条 lang 键：`emi.create_hand_made.bellows_media`（需要）、`.loops`（循环 n 次，序列组装用）、
+  `.bellows_exclusive_none` / `.bellows_exclusive_none_hint`（空分类说明页）。中英各 342 键，键集一致。
+- `BellowsMediaRegistry.catalystTypeIdFor` 由「只认单层标签」改为「由长到短试到命中的注册表类型」，
+  顺带把 `autoDiscover` 的日志口径补上第三方类型的统计。
+
+### 升级注意
+
+1. **协议版本仍是 3**：`0.7.1` / `0.7.1.1` / `0.7.1.2` 可以互连。
+2. EMI 与 JEI 可以同时装：两套页面各自独立注册，不会重复，也不会因为少装另一个而报错。
+3. 风箱「第三方兼容」页的内容和以前不同了：现在列的是第三方模组自己的鼓风配方；以前这一页只列本模组的 `bellows_recipe`。
+4. 没有方块 / 物品 ID 变化，旧存档、旧工具、旧标记、旧配方全部继续有效。
+
 ## 0.7.1.1-beta — 2026-11-28
 
 基准：`0.7.1-beta`。这一版是 `0.7.1` 的修补与补齐：修好了**指杆 Shift + 右键女仆没反应**，把女仆的灌注枪
 收窄成只做「指杆标记灌注」，配置界面继续打磨（滚动条 / 只读灰值 / 撤销 / 键盘 / 音效），
-对外 API 补上工具识别与配方 ID、让 `HandMadeToolUsedEvent` 覆盖三种来源。
+对外 API 补上工具识别与配方 ID、让 `HandMadeToolUsedEvent` 覆盖三种来源；
 **协议版本没变（仍为 3）**，与 `0.7.1` 可以互连；`0.7.0` 及更早仍需先升到 `0.7.1`。
 
 ### 新增
@@ -100,7 +166,6 @@
   版本区间 `[1.5,1.6)`（`gradle.properties` 新增 `tlm_version_range`）。此前完全没有声明，
   女仆扩展能否被扫描到只取决于 modid 字典序（`create_hand_made` 恰好排在 `touhou_little_maid` 前面）；
   没装女仆模组的玩家不受影响，只是加载顺序被写死了。
-
 ### 升级注意
 
 1. **协议版本仍是 3**：`0.7.1` 与 `0.7.1.1` **可以互连**；`0.6.4` / `0.7.0`（协议 2）不能，要先升到 `0.7.1` 或更高。

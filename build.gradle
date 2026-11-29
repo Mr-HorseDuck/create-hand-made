@@ -188,6 +188,9 @@ dependencies {
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
     runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
+    // EMI：只用于开发期编译与 runClient 测试，运行时靠 mods.toml 的可选声明
+    compileOnly fg.deobf("maven.modrinth:emi:${emi_version}")
+    runtimeOnly fg.deobf("maven.modrinth:emi:${emi_version}")
 
     // ★ Patchouli（**仅开发环境**）
     //   - 模组代码里对 Patchouli 零编译依赖（全靠 ModList + 注册表 + 反射）
@@ -232,6 +235,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_version            : mod_version,
             create_mod_version     : create_mod_version,
             jei_version            : jei_version,
+            emi_version            : emi_version,
             tlm_version_range      : tlm_version_range,
     ]
     inputs.properties replaceProperties

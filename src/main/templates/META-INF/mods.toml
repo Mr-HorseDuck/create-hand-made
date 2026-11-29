@@ -47,6 +47,15 @@ versionRange="[${jei_version},)"
 ordering="NONE"
 side="BOTH"
 
+# EMI：同样是纯客户端配方观看器；装了才加载 compat/emi 里的插件，
+# 没装时那些类不会被触达（EMI 自己按 @EmiEntrypoint 扫描）。
+[[dependencies.${mod_id}]]
+modId="emi"
+mandatory=false
+versionRange="[1.1,)"
+ordering="AFTER"
+side="CLIENT"
+
 [[dependencies.${mod_id}]]
 modId="patchouli"
 mandatory=false

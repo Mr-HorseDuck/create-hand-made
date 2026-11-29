@@ -774,14 +774,29 @@ public class BellowsMediaRegistry {
         return Item.BY_BLOCK.getOrDefault(block, Items.AIR);
     }
 
+    /**
+     * 触媒标签 → 鼓风类型 id。
+     *
+     * <p>标签路径可能比类型 id 更深：龙+ 用的是
+     * {@code create_dragons_plus:fan_processing_catalysts/coloring/blue}，
+     * 而类型 id 只到 {@code create_dragons_plus:coloring}。所以从最长前缀开始
+     * 逐段砍短，取第一个确实注册过的类型 id（以前见到 '/' 就直接放弃，
+     * 导致这类嵌套标签的触媒全被漏掉）。</p>
+     */
     @Nullable
     private static ResourceLocation catalystTypeIdFor(ResourceLocation tagId) {
         String path = tagId.getPath();
         for (String prefix : CATALYST_TAG_PREFIXES) {
             if (!path.startsWith(prefix)) continue;
-            String typeName = path.substring(prefix.length());
-            if (typeName.isEmpty() || typeName.indexOf('/') >= 0) return null;
-            return new ResourceLocation(tagId.getNamespace(), typeName);
+            String candidate = path.substring(prefix.length());
+            if (candidate.isEmpty()) return null;
+            while (!candidate.isEmpty()) {
+                ResourceLocation id = new ResourceLocation(tagId.getNamespace(), candidate);
+                if (isRegisteredFanType(id)) return id;
+                int slash = candidate.lastIndexOf('/');
+                if (slash < 0) return null;
+                candidate = candidate.substring(0, slash);
+            }
         }
         return null;
     }

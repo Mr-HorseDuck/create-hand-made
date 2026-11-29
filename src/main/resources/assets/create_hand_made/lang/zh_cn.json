@@ -92,6 +92,11 @@
   "jei.create_hand_made.bellows_exclusive": "风箱 · 第三方兼容",
   "jei.create_hand_made.bellows_exclusive.type": "类型: %s",
 
+  "emi.create_hand_made.bellows_media": "需要",
+  "emi.create_hand_made.loops": "循环 %s 次",
+  "emi.create_hand_made.bellows_exclusive_none": "暂无第三方鼓风配方",
+  "emi.create_hand_made.bellows_exclusive_none_hint": "需 bellows_recipe 数据",
+
   "enchantment.create_hand_made.batch_crafting": "批量加工",
   "enchantment.create_hand_made.batch_crafting.desc": "一次加工多份原料。等级越高，一次加工的份数越多（2 / 4 / 8）。",
 
