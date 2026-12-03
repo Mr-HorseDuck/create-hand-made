@@ -630,8 +630,15 @@ public final class HandMadeRecipePool {
         }
     }
 
-    /** 该工具是否有自己的 L3 独占配方类（与 serializer 的分派表同步）。 */
-    private static boolean supportsExclusiveRecipes(HandMadeTool tool) {
+    /**
+     * 该工具是否有自己的 L3 独占配方类（与 {@code HandMadeToolRecipeSerializer.familyOf} 的分派表同步）。
+     *
+     * <p>KubeJS 侧也用它决定注册哪几个工具专属语法糖
+     * （{@code event.recipes.create_hand_made.<tool_id>(results, ingredients)}，见
+     * {@code com.alben.createhandmade.kubejs.HandMadeKubeSchemas}）——
+     * 这样"哪些工具有 L3"仍然只有一处定义，新增家族时不会漏改语法糖。</p>
+     */
+    public static boolean supportsExclusiveRecipes(HandMadeTool tool) {
         return tool == HandMadeTool.PRESS_HAMMER_BASIN
                 || tool == HandMadeTool.STIRRING_STAFF
                 || tool == HandMadeTool.MORTAR

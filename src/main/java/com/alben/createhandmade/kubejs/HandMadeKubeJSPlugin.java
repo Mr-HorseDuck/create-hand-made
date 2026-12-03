@@ -3,6 +3,8 @@ package com.alben.createhandmade.kubejs;
 import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
 import dev.latvian.mods.kubejs.event.EventGroupRegistry;
 import dev.latvian.mods.kubejs.plugin.KubeJSPlugin;
+import dev.latvian.mods.kubejs.recipe.component.RecipeComponentTypeRegistry;
+import dev.latvian.mods.kubejs.recipe.schema.RecipeSchemaRegistry;
 import dev.latvian.mods.kubejs.script.ScriptManager;
 
 /**
@@ -38,6 +40,31 @@ public class HandMadeKubeJSPlugin implements KubeJSPlugin {
     @Override
     public void registerEvents(EventGroupRegistry registry) {
         registry.register(HandMadeEvents.GROUP);
+    }
+
+    /**
+     * 注册「带概率的产物」组件（{@code create_hand_made:processing_output}）。
+     *
+     * <p>与 {@link #registerRecipeSchemas} 一起受 <b>KubeJS Create 软前置</b> 控制：没装时两个方法
+     * 都直接返回，脚本侧仍然是模组自带 JSON schema 的基线行为（只能用 {@code event.custom} 写概率）。
+     * 详见 {@link HandMadeKubeSchemas}。</p>
+     */
+    @Override
+    public void registerRecipeComponents(RecipeComponentTypeRegistry registry) {
+        HandMadeKubeSchemas.registerComponents(registry);
+    }
+
+    /**
+     * 注册 / 覆盖配方 schema：装了 KubeJS Create 时把 {@code tool_recipe}、{@code bellows_recipe}
+     * 的产物换成概率组件，并额外注册 8 个工具专属类型
+     * （{@code event.recipes.create_hand_made.<tool_id>(results, ingredients)}）。
+     *
+     * <p>KubeJS 的调用顺序是「先读 data pack 里的 {@code kubejs/recipe_schema/*.json}，再问插件」，
+     * 所以这里注册的同名 schema 会覆盖掉 JSON 基线，不需要删掉那些 JSON 文件。</p>
+     */
+    @Override
+    public void registerRecipeSchemas(RecipeSchemaRegistry registry) {
+        HandMadeKubeSchemas.registerSchemas(registry);
     }
 
     @Override
