@@ -279,8 +279,9 @@ public class ServerConfig {
                         "medium (dndesires:seething_sail) that needs no configuration at all.",
                         "Only affects the bellows media selection; recipes are untouched.")
                 .translation("create_hand_made.configuration.bellows_type_overrides")
+                // 默认值走 Supplier 重载（NeoForge 21.1 起「直接给 List」的旧重载已标 @Deprecated）
                 .defineListAllowEmpty("bellows_type_overrides",
-                        List.of(
+                        () -> List.of(
                                 // 默认让龙+ 的读取优先级高于更多触媒（"龙+ 优于 CMC"）
                                 "minecraft:dragon_head=create_dragons_plus:ending",
                                 // 细雪桶：龙+「批量冷冻」优先
@@ -290,6 +291,8 @@ public class ServerConfig {
                                 // 沙类全部对齐到 DnD，避免"沙子走 DnD、红沙走 CMC"的同族不一致
                                 "minecraft:red_sand=dndesires:sanding",
                                 "minecraft:suspicious_sand=dndesires:sanding"),
+                        // 界面里「新增一行」时的初始内容；留空的行会被 BellowsMediaRegistry 记 warn 并跳过
+                        () -> "",
                         o -> o instanceof String);
         builder.pop();
 

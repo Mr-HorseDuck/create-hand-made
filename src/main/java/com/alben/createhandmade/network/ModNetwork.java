@@ -52,6 +52,16 @@ public class ModNetwork {
                         com.alben.createhandmade.network.client.ClientPayloadHandler
                                 .handleStirringState(packet, context))
         );
+
+        // 客户端 → 服务端：Create 风格配置界面里提交「列表型」服务端配置
+        // （catnip 自带的包只能承载标量，见 UpdateServerConfigListPayload 的类注释）
+        registrar.playToServer(
+                UpdateServerConfigListPayload.TYPE,
+                UpdateServerConfigListPayload.STREAM_CODEC,
+                (packet, context) -> context.enqueueWork(() ->
+                        com.alben.createhandmade.network.server.ServerPayloadHandler
+                                .handleUpdateConfigList(packet, context))
+        );
     }
     
     private static void handleClient(
