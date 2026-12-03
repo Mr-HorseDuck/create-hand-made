@@ -334,7 +334,7 @@ public class CreateHandMadeJEI implements IModPlugin {
                 new CreateRecipeCategory.Info<>(
                         ModJeiTypes.HAND_SEQUENCED_ASSEMBLY,
                         Component.translatable("jei.create_hand_made.hand_sequenced_assembly"),
-                        new EmptyBackground(177, 92),
+                        new EmptyBackground(177, 106),
                         new DoubleItemIcon(
                                 () -> new ItemStack(AllItems.PRECISION_MECHANISM.get()),
                                 () -> new ItemStack(AllItems.BRASS_HAND.get())),

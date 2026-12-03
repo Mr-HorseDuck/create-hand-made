@@ -6,6 +6,7 @@ import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.network.BellowsBlastPacket;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
+import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.api.registry.CreateBuiltInRegistries;
 import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour;
@@ -463,8 +464,10 @@ public class BellowsItem extends Item {
      * 冲突触媒的<b>依次遍历</b>选型（T11 B9）：把所有候选按"有效优先级从高到低"排好，
      * 逐个尝试，<b>第一个能给出加工的类型胜出</b>。
      *
-     * <p>每个候选的"能用"判定（两者任一即算能用）：</p>
+     * <p>每个候选的"能用"判定（三者任一即算能用）：</p>
      * <ul>
+     *   <li><b>手搓流水线的当前步骤</b>（过渡物品 + 步骤是风箱步骤 + {@code fan_type} 相同）——
+     *       <b>短路</b>直接选中，见下文；</li>
      *   <li><b>L3 独占配方命中</b>（{@code create_hand_made:bellows_recipe}，走本模组的配方）；</li>
      *   <li><b>L1 {@code canProcess} 为真</b>（第三方类型自己的配方表认得这件物品）。</li>
      * </ul>
@@ -479,14 +482,48 @@ public class BellowsItem extends Item {
      * <p>排序用 {@link Integer#compare} 降序 + 稳定排序（{@link List#sort} 是稳定的），
      * 所以同优先级时保持候选原始顺序（数据包在前、自动发现补后），结果可复现。</p>
      *
+     * <p><b>手搓流水线的步骤（T12）短路优先于一切</b>：如果这件物品是某条
+     * {@code create_hand_made:hand_sequenced_assembly} 的过渡物品、它当前那一步是风箱步骤、
+     * 并且副手介质能解析出该步骤的 {@code fan_type}，那么直接返回这个类型，<b>不参与</b>
+     * 后面的优先级比较。理由有两个：</p>
+     * <ul>
+     *   <li>流水线要的是「用对触媒把进度推进一格」，输给别的类型就意味着"物品被加工掉但不前进"，
+     *       玩家眼里就是卡住；</li>
+     *   <li>光给 {@code Integer.MAX_VALUE} 不够 —— 配置的 {@code bellows_type_overrides} 也是最大值，
+     *       而且它会把优先类型<b>注入到候选表最前</b>（{@code resolveEffective}），平手时稳定排序会保配置优先。
+     *       例：沙子默认首选 {@code dndesires:sanding}，若某一步要的是 {@code create_more_catalysts:sand_blow}，
+     *       只比优先级就会永远卡住。</li>
+     * </ul>
+     * <p>探测本身一个物品只做一次（{@code getStepRecipe} 要遍历整个 type 桶，不能放进候选循环）。</p>
+     *
      * @param preferred 配置里指定的优先类型 id（{@code null} = 没配）；它直接拿 {@code Integer.MAX_VALUE}
-     * @return 选中的 {@code (类型对象, 类型 id, 命中的 L3 配方)}；候选都吃不下则 null
+     * @return 选中的 {@code (类型对象, 类型 id, 命中的 L3 / 步骤配方)}；候选都吃不下则 null
      */
     @Nullable
     private static BestMediaType selectBestType(Level level, ItemStack single,
                                                 List<ResourceLocation> candidateIds,
                                                 @Nullable ResourceLocation preferred) {
-        // ① 先算出每个候选的"能用"与优先级，排成一张表（用记录而不是两个平行 list，少一处错位风险）
+        // ① 先探一次「这件物品是不是某条手搓流水线的当前步骤」。
+        //    命中且副手介质能解析出该步骤的 fan_type ⇒ **直接短路返回**，不参与后面的优先级比较。
+        //    必须短路而不是给个最大值：配置里的 bellows_type_overrides 也会拿 Integer.MAX_VALUE
+        //    （而且是"注入到候选表最前"，见 resolveEffective），平手时稳定排序会保配置优先，
+        //    于是"步骤要 sand_blow、但配置把沙子首选给 dndesires:sanding"这种情况就会卡住。
+        RecipeHolder<HandMadeBellowsRecipe> assemblyStep = findAssemblyStepRecipe(level, single);
+        if (assemblyStep != null) {
+            ResourceLocation stepType = assemblyStep.value().getFanTypeId();
+            FanProcessingType stepFanType = stepType == null ? null : CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(stepType);
+
+            if (stepFanType != null && candidateIds.contains(stepType)) {
+                if (CreateHandMade.LOGGER.isDebugEnabled()) {
+                    CreateHandMade.LOGGER.debug(
+                            "bellows: {} is on a handcrafted pipeline step; its fan type {} wins over {}",
+                            single.getItem(), stepType, candidateIds);
+                }
+                return new BestMediaType(stepFanType, stepType, assemblyStep);
+            }
+        }
+
+        // ② 算出每个候选的"能用"与优先级，排成一张表（用记录而不是两个平行 list，少一处错位风险）
         List<Candidate> usable = new ArrayList<>();
         for (ResourceLocation id : candidateIds) {
             FanProcessingType candidate = CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id);
@@ -497,30 +534,53 @@ public class BellowsItem extends Item {
             if (l3 == null && !canProcess) continue;   // 吃不下 ⇒ 让位给后面的候选
 
             int priority = priorityOf(id, candidate, preferred);
-            usable.add(new Candidate(candidate, id, l3, priority, l3 != null));
+            Hit hit = l3 != null ? Hit.L3 : Hit.L1;
+            usable.add(new Candidate(candidate, id, l3, priority, hit));
         }
         if (usable.isEmpty()) return null;
 
-        // ② 有效优先级从高到低（稳定排序：同优先级保持候选顺序）
+        // ③ 有效优先级从高到低（稳定排序：同优先级保持候选顺序）
         usable.sort((a, b) -> Integer.compare(b.priority(), a.priority()));
 
         if (CreateHandMade.LOGGER.isDebugEnabled()) {
             List<String> order = new ArrayList<>(usable.size());
             for (Candidate c : usable) {
-                order.add(c.id() + (c.viaL3() ? "(L3)" : "(L1)") + ":" + c.priority());
+                order.add(c.id() + "(" + c.hit() + "):" + c.priority());
             }
             CreateHandMade.LOGGER.debug("bellows: candidates for {} -> {} (pick first)", single.getItem(), order);
         }
 
-        // ③ 依次遍历：第一个能用的就是答案（L3 优先的语义已经体现在"能用"判定里）
+        // ④ 依次遍历：第一个能用的就是答案（L3 优先的语义已经体现在"能用"判定里）
         Candidate pick = usable.get(0);
         return new BestMediaType(pick.type(), pick.id(), pick.l3Recipe());
+    }
+
+    /**
+     * 这件物品是否是某条手搓流水线的<b>当前步骤</b>，且那一步是风箱步骤？
+     *
+     * <p>命中时 {@link HandMadeSequencedAssemblyRecipe#getStepRecipe} 已经把「强制下一产物」
+     * 挂到那一步的配方对象上（{@code enforceNextResult} → 推进后的过渡物品），
+     * 所以调用方照常走 {@code RecipeApplier.applyRecipeOn(...)} 就能推进一格。</p>
+     *
+     * <p>注意它<b>不</b>过滤 {@code fan_type} —— 类型匹配由调用方按候选 id 比较
+     * （副手介质可能同时解析出多个类型，只有与步骤 {@code fan_type} 相同的那个才算命中）。</p>
+     */
+    @Nullable
+    private static RecipeHolder<HandMadeBellowsRecipe> findAssemblyStepRecipe(Level level, ItemStack item) {
+        return HandMadeSequencedAssemblyRecipe.getStepRecipe(level, item, HandMadeBellowsRecipe.class)
+                .orElse(null);
+    }
+
+    /** 常规候选命中的两种方式：普通 L3 独占 / L1 鼓风类型自身（仅用于日志）。 */
+    private enum Hit {
+        L3,
+        L1
     }
 
     /** {@link #selectBestType} 的中间表：候选能用的理由 + 有效优先级。 */
     private record Candidate(FanProcessingType type, ResourceLocation id,
                              @Nullable RecipeHolder<HandMadeBellowsRecipe> l3Recipe,
-                             int priority, boolean viaL3) {}
+                             int priority, Hit hit) {}
 
     /** {@link #selectBestType} 的结果：类型对象 + 类型 id + 命中的 L3 配方（可能为 null）。 */
     private record BestMediaType(FanProcessingType type, ResourceLocation id,

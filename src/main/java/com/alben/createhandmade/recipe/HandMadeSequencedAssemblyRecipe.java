@@ -118,10 +118,13 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
      * 把一步的 {@code ingredients[0]} 换成过渡物品（首步是「过渡物品 ∪ 起始原料」）。
      *
      * <p>语义与 Create 完全一致（{@code SequencedRecipe#initFromSequencedAssembly}）：
-     * 只有 {@link HandMadeAssemblyRecipe#supportsAssembly()} 为真时才改写，否则保留原样。</p>
+     * 只有 {@link HandMadeAssemblyStep#supportsAssembly()} 为真时才改写，否则保留原样。</p>
+     *
+     * <p>判定用 {@link HandMadeAssemblyStep}（手搓工具家族与风箱都实现了它）—— 用
+     * {@link HandMadeAssemblyRecipe} 会把风箱步骤漏掉，那一步就永远匹配不到过渡物品。</p>
      */
     private void initStep(SequencedRecipe<?> step, boolean isFirst) {
-        if (!(step.getAsAssemblyRecipe() instanceof HandMadeAssemblyRecipe assembly)) {
+        if (!(step.getAsAssemblyRecipe() instanceof HandMadeAssemblyStep assembly)) {
             return;
         }
         if (!assembly.supportsAssembly()) {

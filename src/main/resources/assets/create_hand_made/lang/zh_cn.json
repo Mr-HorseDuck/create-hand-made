@@ -1,8 +1,10 @@
 {
   "itemGroup.create_hand_made": "机械动力：手搓学",
   "create_hand_made.configuration.title": "机械动力：手搓学 配置",
-  "create_hand_made.configuration.section.create.hand.made.common.toml": "机械动力：手搓学 配置",
-  "create_hand_made.configuration.section.create.hand.made.common.toml.title": "机械动力：手搓学 配置",
+  "create_hand_made.configuration.section.create.hand.made.server.toml": "机械动力：手搓学 配置",
+  "create_hand_made.configuration.section.create.hand.made.server.toml.title": "机械动力：手搓学 配置",
+  "create_hand_made.configuration.section.create.hand.made.client.toml": "机械动力：手搓学 客户端配置",
+  "create_hand_made.configuration.section.create.hand.made.client.toml.title": "机械动力：手搓学 客户端配置",
 
   "item.create_hand_made.press_hammer": "冲压锤",
   "item.create_hand_made.mortar": "研钵",
@@ -96,6 +98,9 @@
   "jei.create_hand_made.hand_sequenced_assembly": "手工组装",
 
   "hud.create_hand_made.hand_saw.more": "+%s",
+  "create_hand_made.configuration.use_create_style": "使用 Create 风格配置界面",
+  "create_hand_made.configuration.screen_switch_to_vanilla": "切换到原版配置界面",
+  "create_hand_made.configuration.screen_switch_to_vanilla_hint": "关闭后记住这个选择；原版界面能编辑触媒覆盖列表",
   "create_hand_made.configuration.enable_tree_felling": "启用连锁砍树",
 
   "create_hand_made.configuration.tools": "工具",
@@ -134,13 +139,25 @@
   "create_hand_made.configuration.tools.bellows.tooltip": "风箱的蓄力门槛与触媒类型覆盖",
   "create_hand_made.configuration.tools.bellows.charge_ticks": "风箱蓄力时长（tick）",
   "create_hand_made.configuration.bellows_type_overrides": "风箱触媒类型覆盖",
+  "create_hand_made.configuration.list_editor.title": "编辑：%s",
+  "create_hand_made.configuration.list_editor.hint": "共 %s 条规则，点右侧按钮逐行编辑",
+  "create_hand_made.configuration.list_editor.hint_more": "……另有 %s 条（打开编辑器查看）",
+  "create_hand_made.configuration.list_editor.hint_row": "每行一条：物品id=鼓风类型，或 物品id=none；空行会被忽略",
+  "create_hand_made.configuration.list_editor.add": "＋ 新增一行",
+  "create_hand_made.configuration.list_editor.done": "完成",
+  "create_hand_made.configuration.list_editor.cancel": "取消",
+  "create_hand_made.configuration.list_editor.reset": "恢复默认",
+  "create_hand_made.configuration.list_editor.remove": "删除这一行",
 
   "create_hand_made.configuration.tools.infusion_gun": "灌注枪",
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "灌注枪的长按门槛与抽取节奏",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "灌注枪长按门槛（tick）",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "灌注枪抽取间隔（tick）",
 
+  "create_hand_made.recipe.assembly.bellows": "风箱鼓风 · %s",
+  "create_hand_made.recipe.assembly.bellows_media_more": "%s（共 %s 种触媒）",
   "create_hand_made.recipe.assembly.chance": "概率：%s%%",
+  "create_hand_made.recipe.assembly.more_byproducts": "还有 %s 个副产物（未画出）",
   "create_hand_made.recipe.assembly.more_steps": "还有 %s 步被折叠",
   "create_hand_made.recipe.assembly.some_fluid": "流体",
   "create_hand_made.recipe.assembly.unknown_tool": "手工工具"

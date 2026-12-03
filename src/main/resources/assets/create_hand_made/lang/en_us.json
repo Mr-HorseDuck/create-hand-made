@@ -1,8 +1,10 @@
 {
   "itemGroup.create_hand_made": "Create: Hand Made",
   "create_hand_made.configuration.title": "Create: Hand Made Configs",
-  "create_hand_made.configuration.section.create.hand.made.common.toml": "Create: Hand Made Configs",
-  "create_hand_made.configuration.section.create.hand.made.common.toml.title": "Create: Hand Made Configs",
+  "create_hand_made.configuration.section.create.hand.made.server.toml": "Create: Hand Made Configs",
+  "create_hand_made.configuration.section.create.hand.made.server.toml.title": "Create: Hand Made Configs",
+  "create_hand_made.configuration.section.create.hand.made.client.toml": "Create: Hand Made Client Configs",
+  "create_hand_made.configuration.section.create.hand.made.client.toml.title": "Create: Hand Made Client Configs",
 
   "item.create_hand_made.press_hammer": "Press Hammer",
   "item.create_hand_made.mortar": "Mortar",
@@ -95,6 +97,9 @@
   "jei.create_hand_made.hand_sequenced_assembly": "Handcrafted Assembly",
 
   "hud.create_hand_made.hand_saw.more": "+%s",
+  "create_hand_made.configuration.use_create_style": "Use the Create-style config screen",
+  "create_hand_made.configuration.screen_switch_to_vanilla": "Switch to the vanilla config screen",
+  "create_hand_made.configuration.screen_switch_to_vanilla_hint": "The choice is remembered; the vanilla screen can edit the catalyst override list",
   "create_hand_made.configuration.enable_tree_felling": "Enable Tree Felling",
 
   "create_hand_made.configuration.tools": "Tools",
@@ -133,13 +138,25 @@
   "create_hand_made.configuration.tools.bellows.tooltip": "Bellows charge time and catalyst type overrides",
   "create_hand_made.configuration.tools.bellows.charge_ticks": "Bellows charge time (ticks)",
   "create_hand_made.configuration.bellows_type_overrides": "Bellows catalyst type overrides",
+  "create_hand_made.configuration.list_editor.title": "Edit: %s",
+  "create_hand_made.configuration.list_editor.hint": "%s rule(s) -- use the button on the right to edit them row by row",
+  "create_hand_made.configuration.list_editor.hint_more": "...and %s more (open the editor to see them)",
+  "create_hand_made.configuration.list_editor.hint_row": "One rule per line: item_id=fan_type, or item_id=none; blank rows are ignored",
+  "create_hand_made.configuration.list_editor.add": "+ Add row",
+  "create_hand_made.configuration.list_editor.done": "Done",
+  "create_hand_made.configuration.list_editor.cancel": "Cancel",
+  "create_hand_made.configuration.list_editor.reset": "Reset to default",
+  "create_hand_made.configuration.list_editor.remove": "Remove this row",
 
   "create_hand_made.configuration.tools.infusion_gun": "Infusion Gun",
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "Infusion Gun long-press threshold and extraction cadence",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "Infusion Gun long-press threshold (ticks)",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "Infusion Gun extraction interval (ticks)",
 
+  "create_hand_made.recipe.assembly.bellows": "Bellows Blast · %s",
+  "create_hand_made.recipe.assembly.bellows_media_more": "%s (%s catalysts)",
   "create_hand_made.recipe.assembly.chance": "Chance: %s%%",
+  "create_hand_made.recipe.assembly.more_byproducts": "+%s more byproduct(s) not shown",
   "create_hand_made.recipe.assembly.more_steps": "+%s more step(s) not shown",
   "create_hand_made.recipe.assembly.some_fluid": "Fluid",
   "create_hand_made.recipe.assembly.unknown_tool": "a hand tool"

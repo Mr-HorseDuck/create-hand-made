@@ -23,7 +23,6 @@ import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 
-import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
 
@@ -102,20 +101,18 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeBello
     }
 
     /**
-     * 查这条配方的介质图标。
+     * 查这条配方的介质图标（物品）。
      *
-     * <p>{@code fan_type} 由序列化器写入，理论上可能为 null（JSON 里漏写时），
-     * 此时返回空列表而不是抛异常 —— JEI 页面不该因为一条坏配方炸掉。</p>
+     * <p>判空统一放在 {@link BellowsMediaRegistry#mediaFor(ResourceLocation)} 里，
+     * 流水线的风箱步骤渲染用的是同一对方法 —— 两处显示不会出现口径差异。</p>
      */
     private static List<ItemStack> mediaFor(HandMadeBellowsRecipe recipe) {
-        @Nullable ResourceLocation fanTypeId = recipe.getFanTypeId();
-        return fanTypeId == null ? List.of() : BellowsMediaRegistry.getMediaFor(fanTypeId);
+        return BellowsMediaRegistry.mediaFor(recipe.getFanTypeId());
     }
 
     /** 这条配方的类型绑定的流体介质（无桶流体也能显示，T11 B8）。 */
     private static List<Fluid> fluidsFor(HandMadeBellowsRecipe recipe) {
-        @Nullable ResourceLocation fanTypeId = recipe.getFanTypeId();
-        return fanTypeId == null ? List.of() : BellowsMediaRegistry.getFluidsFor(fanTypeId);
+        return BellowsMediaRegistry.fluidsFor(recipe.getFanTypeId());
     }
 
     @Override
@@ -129,7 +126,7 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeBello
         //   长 id（如 create_more_catalysts:chocolate_coating）按可用宽度截断加省略号，
         //   而不是让它越过背景边缘被生硬裁掉。
         Font font = Minecraft.getInstance().font;
-        String shownType = fitToWidth(font, fanTypeLabel(recipe), getBackground().getWidth() - LABEL_X - 4);
+        String shownType = fitToWidth(font, recipe.fanTypeLabel(), getBackground().getWidth() - LABEL_X - 4);
         graphics.drawString(font,
                 Component.translatable("jei.create_hand_made.bellows_exclusive.type", shownType),
                 LABEL_X, LABEL_Y, LABEL_COLOR, false);
@@ -146,12 +143,6 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeBello
                         0)
                 .scale(2)
                 .render(graphics);
-    }
-
-    /** 页面上显示的 fan_type 文本；缺失时用 {@code "?"} 占位而不是抛异常。 */
-    private static String fanTypeLabel(HandMadeBellowsRecipe recipe) {
-        @Nullable ResourceLocation fanTypeId = recipe.getFanTypeId();
-        return fanTypeId == null ? "?" : fanTypeId.toString();
     }
 
     /** 把文本截到不超过 {@code maxWidth} 像素，超出时补省略号。 */

@@ -32,7 +32,7 @@ import org.jetbrains.annotations.NotNull;
  *
  * <p><b>与 Create 版的两处刻意差异：</b></p>
  * <ul>
- *   <li>解码后校验每一步必须是 {@link HandMadeAssemblyRecipe} —— 否则在<b>加载期</b>就报错，
+ *   <li>解码后校验每一步必须是 {@link HandMadeAssemblyStep}（工具家族或风箱）—— 否则在<b>加载期</b>就报错，
  *       而不是等到玩家把过渡物品放上传送带才发现「这一步没人能做」；</li>
  *   <li>Create 的 {@code STREAM_CODEC} 有一处参数错位（{@code sequence}/{@code results} 互换），
  *       这里按正确顺序写。</li>
@@ -121,11 +121,12 @@ public class HandMadeSequencedAssemblyRecipeSerializer
                             index, declared.getHoverName().getString(), transitionalItem.getHoverName().getString());
                 }
             }
-            if (!(step.getAsAssemblyRecipe() instanceof HandMadeAssemblyRecipe)) {
+            if (!(step.getAsAssemblyRecipe() instanceof HandMadeAssemblyStep)) {
                 CreateHandMade.LOGGER.warn(
                         "[hand_sequenced_assembly] step '{}' is NOT a hand-crafted step; "
-                                + "this recipe will never advance. Only create_hand_made:tool_recipe "
-                                + "steps are supported here -- use create:sequenced_assembly for machine steps.",
+                                + "this recipe will never advance. Only create_hand_made:tool_recipe / "
+                                + "create_hand_made:bellows_recipe steps are supported here "
+                                + "-- use create:sequenced_assembly for machine steps.",
                         step.getRecipe()
                                 .getClass()
                                 .getSimpleName());
