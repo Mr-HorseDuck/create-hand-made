@@ -50,8 +50,9 @@
 `L2 可过滤` 的判断依据：该场景的候选集是否来自 `HandMadeRecipePool.getBaseRecipes(...)`（池的最后一步是 `HandMadeRecipeFilters.isDisabled`，`HandMadeRecipePool.java:111`）。
 `L3 可独占` 的判断依据：是否有对应的 L3 配方类 —— `tool_recipe` 看家族分派表（`HandMadeToolRecipeSerializer.java:108-118`）；**风箱走独立的 `create_hand_made:bellows_recipe`（`HandMadeBellowsRecipe`），不在这张分派表里**。
 
-> 下表之外还有一条**优先级最高的来源**：6 个手搓工具会先查 `create_hand_made:hand_sequenced_assembly`
-> （手搓专属流水线的当前步骤），命中就直接推进，不落到下面任何一行。它不进配方池、不受 L2 过滤，
+> 下表之外还有一条**优先级最高的来源**：6 个手搓工具与**风箱**都会先查
+> `create_hand_made:hand_sequenced_assembly`（手搓专属流水线的当前步骤），命中就直接推进，
+> 不落到下面任何一行。它不进配方池、不受 L2 过滤，
 > 详见 `RECIPE_API.md` 的「纯手搓序列组装」一节与文末附录。
 
 | 工具 | 使用场景 | 配方来源 | L2 可过滤 | L3 可独占 | 备注 |

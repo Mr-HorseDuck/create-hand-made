@@ -55,6 +55,7 @@
 | Create | 6.0.10+ | 必需              |
 | JEI | 19.0.0+ | 可选              |
 | KubeJS | 2101.7.0+ | 可选（配方脚本）  |
+| KubeJS Create | 2101.3.1+ | 可选（`CreateItem.of` 概率产物 / 工具专属语法糖） |
 | Sable | 2.0.5+ | 可选 （渲染适配） |
 
 ## 安装
@@ -78,11 +79,12 @@
 | [配方 API 参考](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/RECIPE_API.md) | L1/L2/L3 完整写法、手搓流水线（序列组装）、数据包 + KubeJS 示例、字段矩阵 |
 | [工具速查表](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/TOOL_REFERENCE.md) | 每个工具的配方来源、L2/L3 支持、禁用连带、匹配顺序 |
 
-支持**数据包**和 **KubeJS** 两种方式。
+支持**数据包**和 **KubeJS** 两种方式。KubeJS 侧是 `event.recipes.create_hand_made.*` 语法糖
+（`tool_recipe` / `bellows_recipe` 统一入口 + 8 个工具专属简写）；要写**带概率**的产物，
+额外装 KubeJS Create，即可用 `CreateItem.of(item, chance)`。
 
 ## 未来展望
 
-- **KubeJS 语法糖**（`event.recipes.create_hand_made.*`）—— 需要先补两个组件：混合「物品/流体」原料、以及能表达产物概率的类型
 - **JEI 标注无执行器的步骤**（工作盆 / 机器步骤目前只有服务器日志告警）
 - **车万女仆兼容**（见 1.20.1 分支的实现）
 

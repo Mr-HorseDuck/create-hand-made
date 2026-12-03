@@ -32,8 +32,8 @@ JEI 的分类显示的是同一份候选集，所以上面三层的结果在 JEI
 > 两种 L3 的**匹配顺序相反**，见「两种 L3 的匹配顺序（重要）」。
 
 > **另有第三种 L3 形态**：`create_hand_made:hand_sequenced_assembly` —— 它不是一步配方，而是
-> 一条**容器配方**，`sequence` 里引用多条 `tool_recipe`。它不属于上表的三层模型（不进配方池、
-> 也不受 L2 过滤），只在工具做序列组装推进时被查询。见「纯手搓序列组装」一节。
+> 一条**容器配方**，`sequence` 里引用多条 `tool_recipe` 或 `bellows_recipe`。它不属于上表的三层模型
+> （不进配方池、也不受 L2 过滤），只在工具/风箱做序列组装推进时被查询。见「纯手搓序列组装」一节。
 
 ---
 
@@ -218,44 +218,66 @@ Create 的机器查询的是 `create:compacting` / `create:mixing` 等自己的�
 
 ### KubeJS 方式
 
-模组自带 KubeJS recipe schema（`data/create_hand_made/kubejs/recipe_schema/tool_recipe.json`），所以可以直接用配方类型函数创建。写在 **server script** 里：
+模组自带 KubeJS recipe schema（`data/create_hand_made/kubejs/recipe_schema/tool_recipe.json`），
+写在 **server script** 里就能建配方。两种入口，产出物完全一样：
+
+| 入口 | 说明 |
+|---|---|
+| `event.recipes.create_hand_made.tool_recipe(tool, results, ingredients)` | 统一入口，8 个工具 id 都能写 |
+| `event.recipes.create_hand_made.<tool_id>(results, ingredients)` | 工具专属简写，`tool` 字段自动写入（对应关系见下表） |
+
+| 专属简写 | 自动写入的 `tool` |
+|---|---|
+| `.press_hammer_basin(...)` | `press_hammer_basin` |
+| `.press_hammer_depot(...)` | `press_hammer_depot` |
+| `.stirring_staff(...)` | `stirring_staff` |
+| `.mortar(...)` | `mortar` |
+| `.crusher_mortar(...)` | `crusher_mortar` |
+| `.hand_saw(...)` | `hand_saw` |
+| `.infusion_gun(...)` | `infusion_gun` |
+| `.pointer(...)` | `pointer` |
 
 ```js
 ServerEvents.recipes(event => {
-    // 冲压锤 · 工作盆：2 金锭 → 1 钻石，需要加热
+    // 统一入口：冲压锤 · 工作盆，2 金锭 → 1 钻石，需要加热
     event.recipes.create_hand_made.tool_recipe(
         'press_hammer_basin',
-        ['1x minecraft:diamond'],                         // results：支持 'Nx item'
-        ['minecraft:gold_ingot', 'minecraft:gold_ingot']  // ingredients：写纯 id
+        ['1x minecraft:diamond'],
+        ['minecraft:gold_ingot', 'minecraft:gold_ingot']
     ).heated()
 
-    // 搅拌杖：3 铁矿 → 1 绿宝石，120 tick，超热
-    // results 也可以只给一个值，不必包成数组
-    event.recipes.create_hand_made.tool_recipe(
-        'stirring_staff',
-        '1x minecraft:emerald',
-        ['minecraft:iron_ingot', 'minecraft:iron_ingot', 'minecraft:iron_ingot']
-    ).processingTime(120).superheated()
-
-    // 流体原料 + 物品原料混用：1 金锭 + 100 mB 水 → 1 钻石
-    event.recipes.create_hand_made.tool_recipe(
-        'stirring_staff',
-        ['1x minecraft:diamond'],
-        [Fluid.of('minecraft:water', 100), 'minecraft:gold_ingot']
+    // 专属简写：手锯，铁锭 → 50% 金粒 + 2 个铁粒（概率与 'Nx' 计数可以混用）
+    event.recipes.create_hand_made.hand_saw(
+        [CreateItem.of('minecraft:gold_nugget', 0.5), '2x minecraft:iron_nugget'],
+        ['minecraft:iron_ingot']
     )
+
+    // 单值 results（不必包数组）+ 流体原料混用 + 120 tick / 超热
+    event.recipes.create_hand_made.stirring_staff(
+        '1x minecraft:emerald',
+        [Fluid.of('minecraft:water', 100), 'minecraft:iron_ingot']
+    ).processingTime(120).superheated()
 })
 ```
 
 写法要点：
 
-- 位置参数顺序是 `(tool, results, ingredients)`。
-- `ingredients` 用 `either` 组件（`ingredient` / `flat_sized_fluid_ingredient` 二选一）：
-  - 物品写**纯 id**（`'minecraft:iron_ingot'`）或 **tag**（`'#create:pulpifiable'`），**不能**写 `'2x ...'` 计数简写；要两份就重复写两个元素（和 Create 自己的配方文件一致）。
-  - 流体写 `Fluid.of('minecraft:water', 100)`，可以和物品混在同一个数组里。
-    `Fluid` 是 **KubeJS 的全局 API**（脚本里直接可用，不需要 `Java.loadClass` 或任何 import）。
-- `results` 用 `item_stack` / `fluid_stack` 组件：可以写 `'2x minecraft:gold_ingot'` 计数简写。
+- `ingredients` 是「物品或流体」**混合数组**：物品写**纯 id**（`'minecraft:iron_ingot'`）或 **tag**
+  （`'#create:pulpifiable'`），**不能**写 `'2x ...'`，要两份就重复写两个元素（和 Create 自己的配方文件一致）；
+  流体写 `Fluid.of('minecraft:water', 100)`，两者可混在同一个数组里。
+  `Fluid` 是 **KubeJS 的全局 API**，脚本里直接可用，不需要 import。
+- `results` 支持三种写法：`'2x minecraft:gold_ingot'` 计数简写、`Fluid.of(...)` 流体产物，
+  以及**带概率**的 `CreateItem.of(item, chance)` 或 `{ id: 'minecraft:gold_nugget', chance: 0.25 }`。
+  - `chance` 取值 **0 < chance ≤ 1**（缺省 1.0）；写 0 会直接报错，想要"永远不出"就别写这个产物。
+  - `count` 与 `chance` 正交：`CreateItem.of('3x minecraft:gold_nugget', 0.5)` 是**每一个**各掷一次
+    （Create 的 `ProcessingOutput#rollOutput` 行为），不是"3 个一起出或一起不出"。
 - 链式函数：`.heated()`、`.superheated()`、`.processingTime(n)`，也可以直接写 `heat_requirement` 键。
-  注意 `.processingTime(n)` 只对 basin / crushing / cutting 有效（见上面的矩阵），其它家族写了会在加载期报错。
+  `.processingTime(n)` 只对 basin / crushing / cutting 有效（见上面的矩阵），其它家族写了会在加载期报错。
+
+> **KubeJS Create 是可选的**：`CreateItem` 与工具专属简写都由它提供（`CreateItem` 是它注入的脚本全局名，
+> 实现类 `dev.latvian.mods.kubejs.create.wrapper.KubeCreateOutput`，`CreateItem.of(...)` 返回 Create 的
+> `ProcessingOutput`）。没装时模组不会注册这些函数（不报错，日志留一行 INFO）：统一入口 `tool_recipe(...)`
+> 照常可用，只是 `results` 表达不了概率 —— 要概率就写**数据包 JSON**（`"chance"` 字段，见本节之前的 JSON 写法）。
 
 ### 与 L2 的叠加
 
@@ -416,12 +438,9 @@ ServerEvents.recipes(event => {
 })
 ```
 
-- 与 `tool_recipe` 一致：`ingredients` 写纯 id（`'minecraft:iron_ingot'`）或 tag（`'#minecraft:sand'`），
-  **不能**写 `'2x ...'`；`results` 支持 `'Nx item'` 简写。
-- ⚠️ **KubeJS 目前写不了产物概率**：KubeJS 的 `item_stack` 组件产出的 JSON 里没有 `chance`
-  （实测：`{ id: 'minecraft:gold_nugget', count: 1, chance: 0.25 }` 进去，配方里读回来的 `chance` 仍是 `1.0`）。
-  要概率请用上面的**数据包 JSON**。（后续可以给本模组的 KubeJS 插件注册一个带 `chance` 的组件来补上；
-  届时 `tool_recipe` 也能一起受益。）
+- 与 `tool_recipe` 同一套规则：`ingredients` 写纯 id（`'minecraft:iron_ingot'`）或 tag（`'#minecraft:sand'`），
+  **不能**写 `'2x ...'`，且**只能是物品**（风箱没有流体输入）；`results` 支持 `'Nx item'`、
+  `CreateItem.of(item, chance)` 与 `{ id, chance }`（概率需要 KubeJS Create，见上面 `tool_recipe` 一节）。
 
 ### JEI 里怎么看
 
@@ -526,7 +545,7 @@ ServerEvents.recipes(event => {
 | | 本类型 | `create:sequenced_assembly` + L3 步骤 |
 |---|---|---|
 | 谁能读到 | 只有 6 个手搓工具 | Create 机器（只看得到自己的步骤）+ 手搓工具 |
-| 步骤 | 只能是 `create_hand_made:tool_recipe` | Create 步骤与 L3 步骤可混用 |
+| 步骤 | 只能是 `create_hand_made:tool_recipe` / `create_hand_made:bellows_recipe` | Create 步骤与 L3 步骤可混用 |
 | JEI | 独立类别「手工组装」 | Create 的序列组装类别 |
 
 ```json
@@ -549,7 +568,9 @@ ServerEvents.recipes(event => {
 
 **约束**
 
-- 步骤的 `tool` 只能用 6 个：`press_hammer_depot` / `hand_saw` / `infusion_gun` / `pointer` /
+- 步骤只有两种合法类型：`create_hand_made:tool_recipe`（6 个工具 id）与
+  `create_hand_made:bellows_recipe`（风箱，按 `fan_type` 归属，见下）。
+- 工具步骤的 `tool` 只能是：`press_hammer_depot` / `hand_saw` / `infusion_gun` / `pointer` /
   `mortar` / `crusher_mortar`。工作盆家族（`press_hammer_basin` / `stirring_staff`）没有执行器，
   加载期会 WARN —— Create 原版同样不支持工作盆步骤。
 - 写机器步骤（`create:pressing` 等）→ 加载期 WARN，配方能加载但永远不会前进。
@@ -564,16 +585,46 @@ ServerEvents.recipes(event => {
 （例如 `指杆 · 燧石`、`灌注枪 · 250 mB 水`），与 Create 的 “deploying item: …” 同义。
 
 **玩家怎么推进**：把过渡物品放到介质上，再用该步的工具操作 ——
-置物台 / 传送带（冲压锤、指杆、灌注枪）、副手（手锯、研钵、碾钵）。
+置物台 / 传送带（冲压锤、指杆、灌注枪、**风箱**）、副手（手锯、研钵、碾钵）。
 
-**KubeJS**：用原始 JSON（`event.custom`），**不提供** `event.recipes.create_hand_made.*` schema。原因是实测出来的，不是偷懒：
+**风箱步骤**（`create_hand_made:bellows_recipe`）：JSON 与普通风箱配方**完全一样**，只是放进 `sequence`：
 
-- KubeJS 2101 的产物组件 `ItemStackComponent` 只写 `{id, count}`，**表达不了 `chance`**；
-- 更要紧的是 `ingredients`——我们的配方和 Create 一样是「物品或流体」**混合数组**（流体写
-  `{"type":"neoforge:single","amount":250,"fluid":"..."}`），而 KubeJS 的 `IngredientComponent`
-  只认纯物品。实测注册 schema 后，凡是步骤带流体的 `event.custom` 配方都会解析失败并**整条被丢弃**：
-  `Failed to read required component 'ingredients: ingredient[?]?'` →
-  `Failed to create custom recipe from json {...}`。
+```json
+{
+  "type": "create_hand_made:bellows_recipe",
+  "fan_type": "dndesires:sanding",
+  "ingredients": [ { "item": "minecraft:paper" } ],
+  "results": [
+    { "id": "minecraft:paper" },
+    { "id": "minecraft:gold_nugget", "chance": 0.25 }
+  ]
+}
+```
+
+- **怎么推进**：把过渡物品放**置物台 / 传送带**，副手持该 `fan_type` 的触媒（这里沙子 /
+  `#dndesires:fan_processing_catalysts/sanding`），长按右键吹一次 = 推进一格。
+  介质**不消耗**，风箱照常扣 1 点耐久、照常出粒子与音效。
+- 只有 **`fan_type` 与副手触媒解析出的类型相同**才推进；拿着别的触媒吹不会误推进，也不会消耗物品。
+  命中当前步骤时**短路优先**于配置里的触媒首选（`tools.bellows.bellows_type_overrides`）与其它候选 ——
+  例如沙子默认首选 `dndesires:sanding`，但某一步要 `create_more_catalysts:sand_blow` 时仍会按步骤推进，
+  不会因为"沙子被别的类型首选"而卡住。
+- `results[0]` 仍然必须写过渡物品（会被替换成「前进后的过渡物品」），第 2 个及之后的产物作为**副产物**保留，
+  照常支持 `chance`。
+- 风箱步骤与工具步骤可以**混排**在同一条 `sequence` 里。
+- 风箱只加工置物台 / 传送带上的物品，**不能**像手锯 / 研钵那样在副手直接推进。
+- **提示里显示鼓风类型名（三处同一口径）**：过渡物品 tooltip、JEI 步骤悬停、右上角 `+N` 折叠列表
+  都显示 `风箱鼓风 · 批量冷冻` 这种类型名 —— 走各模组 `recipe.fan_<type>` 语言键
+  （Create 本体 / 更多触媒 / 龙+ / 梦想与欲望都覆盖；洗涤的键名是 `fan_washing`）。
+  类型没有语言键时**不显示裸 id**，改用**触媒示例**（`风箱鼓风 · 细雪桶`；该类型有多个触媒时
+  优先取原版物品并附数量，如 `沙子（共 5 种触媒）`）；连触媒都没有才退回 id。
+- 这条类型也满足 `create:sequenced_assembly` 的步骤要求（`ProcessingRecipe + IAssemblyRecipe`），
+  所以也能塞进**原版**流水线 —— 但 Create 的机器仍然执行不了它（type 与配方类两道判定都不匹配），
+  还是只有风箱能吹。
+
+**KubeJS**：步骤只能用原始 JSON（`event.custom`）—— 模组只为 `tool_recipe` / `bellows_recipe` 注册了
+`event.recipes.*` 入口，步骤没有对应语法糖。步骤是内联在 `sequence` 数组里的对象，且带流体的步骤在
+KubeJS 的 schema 解析下会整条被丢弃（实测 `Failed to read required component 'ingredients: ingredient[?]?'`
+→ `Failed to create custom recipe from json {...}`），所以这部分维持 `event.custom`：
 
 ```js
 ServerEvents.recipes(event => {
@@ -581,11 +632,16 @@ ServerEvents.recipes(event => {
 })
 ```
 
-> 将来若要做语法糖，需要先把 `ingredients` 建模成 `Either<Ingredient, SizedFluidIngredient>`，
-> 再自建一个 chance 感知的产物组件；否则会静默削掉概率。
-
-**JEI**：步骤块按步数居中，最多 6 列；更多的在右上角显示 `+N`，悬停可看被折叠步骤的
-工具与附加物/流体。过渡物品不在 JEI 显示。
+**JEI**：纵向以**箭头的中间线**为基准 —— 起始原料槽与产物槽的中心压在这条线上，
+步骤图标（工具 / 风箱）在线上方，额外的附加物 / 流体 / 触媒再往上，读起来就是
+「原料 ──流水线──▶ 产物」。**步骤副产物**画在箭头**下方**、该步自己的那一列里向下延申
+（只画 1 个，底纹与悬停百分比用它自己的 `chance`；第 2 个及之后的会在该步的悬停提示里列出）——
+它与上方的工具 / 风箱图标**以相同的中心距分居箭头中线上下**，所以整页左右、上下都是对称的；
+卡片高度按「只有一行副产物」压到 177×106，一个 JEI 页面能放下两条流水线。
+步骤块按步数**居中**，最多 6 列；更多的在右上角显示 `+N`，悬停可看被折叠步骤的工具与附加物/流体；
+`loops > 1` 的圈数徽标在左上角（右上角是 `+N`，两者对称）。风箱步骤画**风箱图标**，上方槽位按
+`fan_type` 显示可用触媒（物品或流体，与「风箱 · 第三方兼容」类别同一口径）；悬停任意一步会显示
+这一步怎么加工（风箱步骤即 `风箱鼓风 · <fan_type>`）。过渡物品不在 JEI 显示。
 
 
 ## 工具 ID 清单

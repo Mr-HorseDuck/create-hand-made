@@ -49,6 +49,7 @@ The eight tools can also be chained into a multi-step line **only hand tools can
 | Create | 6.0.10+ | Required |
 | JEI | 19.0.0+ | Optional |
 | KubeJS | 2101.7.0+ | Optional (recipe scripting) |
+| KubeJS Create | 2101.3.1+ | Optional (`CreateItem.of` chance outputs / per-tool sugar) |
 | Sable | 2.0.5+ | Optional (rendering) |
 
 ## Installation
@@ -72,12 +73,12 @@ This mod provides a three-layer recipe API, letting you modify what hand tools c
 | [Recipe API reference](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/RECIPE_API.md) | L1/L2/L3 syntax, handcrafted assembly (sequenced), datapack + KubeJS examples, field matrix |
 | [Tool reference](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/TOOL_REFERENCE.md) | Recipe sources per tool, L2/L3 support, disable side effects, match order |
 
-Both **datapack** and **KubeJS** are supported.
+Both **datapack** and **KubeJS** are supported. On the KubeJS side there is sugar
+(`event.recipes.create_hand_made.*`: the `tool_recipe` / `bellows_recipe` entry points plus 8 per-tool
+shorthands); for **probabilistic outputs**, install KubeJS Create and use `CreateItem.of(item, chance)`.
 
 ## Roadmap
 
-- **KubeJS sugar** (`event.recipes.create_hand_made.*`) — needs two missing KubeJS components first:
-  mixed item/fluid ingredients, and a chance-aware output type
 - **JEI markers for steps without an executor** (basin / machine steps currently only warn in the log)
 - **Touhou Little Maid compatibility** (see the 1.20.1 branch implementation)
 
