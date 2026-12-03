@@ -46,7 +46,6 @@ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import com.alben.createhandmade.client.ClientStirringState;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
