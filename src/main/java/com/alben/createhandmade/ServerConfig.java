@@ -82,6 +82,16 @@ public final class ServerConfig {
         // 字段初始化时已把各值登记进 ALL_VALUES
     }
 
+    /**
+     * 按字段声明顺序列出全部配置项（只读视图），供配置界面遍历。
+     *
+     * <p>顺序即 {@link #toJson()} 的写入顺序，所以界面上的排列与写出的
+     * JSON 一致，不会因为反射或哈希顺序而变。</p>
+     */
+    public static List<Value<?>> allValues() {
+        return java.util.Collections.unmodifiableList(ALL_VALUES);
+    }
+
     // ===================== 生命周期 =====================
 
     private static Path file() {
@@ -193,6 +203,16 @@ public final class ServerConfig {
             return Math.max(min, Math.min(max, value));
         }
 
+        /** 下限（配置界面的步进与滑块需要）。 */
+        public int min() {
+            return min;
+        }
+
+        /** 上限（配置界面的步进与滑块需要）。 */
+        public int max() {
+            return max;
+        }
+
         @Override
         protected JsonPrimitive toJson() {
             return new JsonPrimitive(current);
@@ -216,6 +236,16 @@ public final class ServerConfig {
 
         public double getD() {
             return current;
+        }
+
+        /** 下限（配置界面的步进与滑块需要）。 */
+        public double min() {
+            return min;
+        }
+
+        /** 上限（配置界面的步进与滑块需要）。 */
+        public double max() {
+            return max;
         }
 
         @Override

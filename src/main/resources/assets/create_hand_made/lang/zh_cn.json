@@ -99,6 +99,7 @@
 
   "create_hand_made.configuration.tools.hand_saw": "手锯",
   "create_hand_made.configuration.tools.hand_saw.tooltip": "连锁砍树开关、起手与切削时长",
+  "create_hand_made.configuration.tools.hand_saw.enable_tree_felling": "启用连锁砍树",
   "create_hand_made.configuration.tools.hand_saw.windup_ticks": "手锯起手时长（tick）",
   "create_hand_made.configuration.tools.hand_saw.vibrate_ticks": "手锯加工时长（tick）",
 
@@ -133,5 +134,11 @@
   "create_hand_made.configuration.tools.infusion_gun": "灌注枪",
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "灌注枪的长按门槛与抽取节奏",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "灌注枪长按门槛（tick）",
-  "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "灌注枪抽取间隔（tick）"
+  "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "灌注枪抽取间隔（tick）",
+
+  "create_hand_made.configuration.value.on": "开",
+  "create_hand_made.configuration.value.off": "关",
+
+  "modmenu.summaryTranslation.create_hand_made": "八件手搓工具，不需要任何机器",
+  "modmenu.descriptionTranslation.create_hand_made": "为机械动力的机器补上手动版本：手压机、研钵、粉碎研钵、搅拌棍、灌注枪、风箱、指针与手锯，全都不需要动力。"
 }

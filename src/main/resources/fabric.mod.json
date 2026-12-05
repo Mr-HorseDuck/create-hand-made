@@ -9,7 +9,8 @@
   ],
   "contact": {
     "homepage": "https://github.com/Mr-HorseDuck/create-hand-made",
-    "sources": "https://github.com/Mr-HorseDuck/create-hand-made"
+    "sources": "https://github.com/Mr-HorseDuck/create-hand-made",
+    "issues": "https://github.com/Mr-HorseDuck/create-hand-made/issues"
   },
   "license": "MIT",
   "icon": "mod_logo.png",
@@ -23,6 +24,9 @@
     ],
     "jei_mod_plugin": [
       "com.alben.createhandmade.compat.jei.CreateHandMadeJEI"
+    ],
+    "modmenu": [
+      "com.alben.createhandmade.compat.modmenu.CreateHandMadeModMenu"
     ]
   },
   "mixins": [

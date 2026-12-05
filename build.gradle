@@ -11,6 +11,7 @@ base {
 
 repositories {
     maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://maven.terraformersmc.com/releases/' } // Mod Menu
 }
 
 dependencies {
@@ -25,6 +26,10 @@ dependencies {
     // 必须是完整 mod jar：-fabric-api 薄壳里只有 META-INF + 部分 mezz.jei.api 条目，
     // 没有 mezz.jei.common.Internal —— 而客户端配方来源（RecipeMap）只能从它拿。
     compileOnly "mezz.jei:jei-${minecraft_version}-fabric:${jei_version}"
+
+    // Mod Menu（可选，仅编译期）：只用来实现 com.terraformersmc.modmenu.api.ModMenuApi。
+    // 入口点由 Mod Menu 自己实例化，没装 Mod Menu 的客户端不会加载那个类。
+    compileOnly "com.terraformersmc:modmenu:${modmenu_version}"
 
     // dev 运行时（runClient 里真的加载 JEI）：
     // Loom 1.19.4 没有 modLocalRuntime / modRuntimeOnly 这类配置（配置阶段直接报
