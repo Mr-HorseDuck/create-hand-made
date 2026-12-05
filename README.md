@@ -16,6 +16,7 @@
 | Create 前置 | Create Fly 26.2-6.0.9-2（mod id `create`，版本 `6.0.9-2`） |
 | Java | 25 |
 | JEI（可选） | 30.48.0.244（`jei-26.2-fabric`，编译期 `compileOnly`，不打包、不设硬依赖） |
+| Mod Menu（可选） | 20.0.4（编译期 `compileOnly`，只在装了 Mod Menu 时提供配置界面入口） |
 | Gradle | 9.8.2（wrapper 已钉；Loom 1.19.x 要求 ≥ 9.8.0） |
 | Fabric Loom | 1.19.4（钉死 stable，不再用 `1.19-SNAPSHOT`） |
 | Gradle 守护进程 JVM | 25（`gradle/gradle-daemon-jvm.properties`；Loom 1.19.x 的插件字节码要求 JVM 25，用 JAVA_HOME 的 JDK 21 会在配置阶段失败） |
@@ -239,6 +240,37 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
 - **dev 内不会加载 JEI**：Loom 1.19.4 没有 `modLocalRuntime`；需要 `runClient` 里目视时，
   把 JEI 的发布 jar 丢进 `run/mods/`。
 
+### 3.8 Mod Menu 支持（`compat/modmenu/`）
+
+装了就自动生效，没装就完全无痕 —— 走 `modmenu` entrypoint，`depends` 里**不**声明 `modmenu`：
+Mod Menu 自己扫 entrypoint 时才实例化 `CreateHandMadeModMenu`，没装时这个类连加载都不会发生，
+所以 `compileOnly` 足够。
+
+| 文件 | 作用 |
+| --- | --- |
+| `CreateHandMadeModMenu` | 实现 `ModMenuApi#getModConfigScreenFactory()`，返回配置界面工厂 |
+| `CreateHandMadeConfigScreen` | 原生 `Screen`，遍历 `ServerConfig.allValues()` 直接改那 18 项 |
+
+界面本身是「列表 + `-` / `+` 步进 + 布尔项点击切换 + 翻页」，每项步进量取所在区间的 1/50，
+改完点「完成」`ServerConfig.INSTANCE.save()` 落盘（与 `/createhandmade config` 命令同一份 JSON）。
+
+两个刻意的取舍：
+
+- **不引 Cloth Config**：配置只有 18 个扁平数值项，`ServerConfig` 已经是唯一真相源
+  （含夹紧、序列化、`ServerConfigSyncPayload` 同步），引第三方配置库只会多一层要跟着
+  MC 版本追的依赖。
+- **不用滚动列表，用翻页**：26.x 的列表基类（`ContainerObjectSelectionList` 及其 `Entry`）
+  在渲染管线重做时改动过，而 `Button` / `StringWidget` 的行为完全稳定。整屏只用这两类控件，
+  等于零渲染 API 耦合 —— 26.1.2 与 26.2 因此能共用同一份代码。
+
+两条 26.x 的生命周期坑：
+
+- `Screen.init(int,int)` 内部是 `if (!initialized) { init(); } else { repositionElements(); }`，
+  即**改分辨率只调 `repositionElements()`，不会重跑 `init()`**。所以布局对象必须存成字段
+  （`HeaderAndFooterLayout layout`）以便重新 arrange；翻页只能靠自己 `rebuild()`。
+- 返回父界面在 26.2 只有 `Minecraft#setScreenAndShow`（`setScreen` 已删除），
+  它内部是 `Gui#setScreen` + `renderFrame(false)`；26.1.2 两个方法都有，所以统一用前者。
+
 ---
 
 ## 4. NeoForge → Fabric 的等价替换
@@ -341,6 +373,11 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
 | 击退必须带伤害来源 | `knockback(power, x, z)` | `knockback(power, x, z, DamageSource, float[, boolean])` | `PressHammerItem` 传 `player.damageSources().playerAttack(player), 0.0f`；强度仍是 `2.4 × (1 - 击退抗性)`（方法内部只把 power 乘该系数，第 5 个 float 不参与） |
 | 手中渲染方法改名 | `ItemInHandRenderer.renderArmWithItem` | **`submitArmWithItem`**（参数表完全一致） | `mixin/client/ItemInHandRendererMixin` 的 `@Inject(method = ...)` 改方法名 |
 | Create Fly 版本号更「低」 | `6.0.9-4` | `6.0.9-2`（26.2 线的 build 号从 1 重排） | `fabric.mod.json` 的 `depends.create` 放宽到 `>=6.0.9-2`；**若沿用 `>=6.0.9-4`，loader 会直接拒绝加载** |
+| 切屏方法只剩一个名字 | `Minecraft#setScreen` | **`setScreenAndShow`**（`setScreen` 已删除） | `CreateHandMadeConfigScreen` 改用 `setScreenAndShow`（该方法 26.1.2 也有，两条线共用一份代码） |
+
+**Mod Menu 侧零改动**：Mod Menu 从 18.1.0-beta.1 升到 20.0.4，但
+`com.terraformersmc.modmenu.api.ModMenuApi`、`ConfigScreenFactory`、`"modmenu"` entrypoint 键名完全一致，
+配置界面代码与 26.1.2 线逐字相同。唯一的差异是上面表格最后一行的方法名。
 
 **JEI 侧零改动**：JEI 从 29.x 跳到 **30.x**（`30.48.0.244`），但 `mezz.jei.common.Internal.getClientSyncedRecipes()`
 与 `IRecipeCategory` 的 6 个抽象方法、`IRecipeType.create(Identifier, Class)` 全部不变，
@@ -387,6 +424,7 @@ fabric/
 │  ├─ bellows/                            风箱介质表（数据包 + 自动发现）
 │  ├─ client/                             客户端状态 + 5 个自定义 ItemModel + 手锯 HUD
 │  ├─ compat/jei/                         JEI 插件：14 个类别 + 唯一配方来源 + 2 个 display record
+│  ├─ compat/modmenu/                     Mod Menu 入口 + 原生配置界面
 │  ├─ item/                               8 个工具 + 注册 + 手锯配方缓存
 │  ├─ mixin/BasinBlockEntityMixin.java
 │  ├─ mixin/client/ItemInHandRendererMixin.java
@@ -409,7 +447,16 @@ fabric/
 ## 8. 验证状态
 
 - `.\gradlew.bat build` → **BUILD SUCCESSFUL**（Gradle 9.8.2 + Loom 1.19.4 + JDK 25），产出
-  `create_hand_made-0.5.2-beta.jar`（约 464 KB，含 JEI 支持的 24 个 class）。
+  `create_hand_made-0.5.2-beta.jar`（约 471 KB，含 JEI 支持的 24 个 class 与 Mod Menu 的 2 个 class）。
+- **Mod Menu 支持的静态验证（已通过）**：
+  - jar 内含 `compat/modmenu/CreateHandMadeModMenu.class` 与 `CreateHandMadeConfigScreen.class`；
+  - `com/terraformersmc/` 前缀条目 **0 项**（`compileOnly` 的 Mod Menu 未被打进产物）；
+  - 构建产物与 jar 内两处 `fabric.mod.json` 均含 `modmenu` entrypoint，`${version}` 已展开；
+  - `ServerConfig.allValues()` 返回的 18 项与语言文件里的 `create_hand_made.configuration.<path>`
+    一一对应（含补上的 `tools.hand_saw.enable_tree_felling` 与 `value.on` / `value.off`）。
+- **Mod Menu 的目视验收（尚未做）**：装上 Mod Menu 后模组列表里是否出现「配置」按钮、
+  界面 18 项文案是否齐全、`-` / `+` 步进量是否顺手、翻页、改完点「完成」后重进界数值是否保留；
+  以及**不装 Mod Menu** 时客户端是否照常启动。
 - **JEI 支持的静态验证（已通过，D 阶段）**：
   - `--rerun-tasks` 强制重编译 → BUILD SUCCESSFUL，`compileJava` / `jar` 均真正执行；
   - jar 内含 `compat/jei/` 全部 21 个 class；`mezz/` 与 `com/zurrtum/` 前缀条目 **0 项**
