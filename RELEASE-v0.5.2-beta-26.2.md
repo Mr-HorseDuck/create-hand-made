@@ -1,12 +1,28 @@
-# Create: Hand Made Fly 0.5.1-beta（26.2 / Fabric）
+# Create: Hand Made Fly 0.5.2-beta（26.2 / Fabric）
 
 > 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.161.0+26.2 · Create Fly 26.2-6.0.9-2 · Java 25
 > 可选：JEI 30.48.0.244（`jei-26.2-fabric`）
 
-**26.2 线的首个发布。** 内容与 [26.1.2 线的 0.5.1-beta](https://github.com/Mr-HorseDuck/create-hand-made/releases/tag/v0.5.1-beta-26.1.2) 完全一致：
-8 件手工工具 + 14 个 JEI 配方类别，玩法、配方、语言文件都没有改动。这一版做的只是跟着 26.2 的 API 走一遍。
+**26.2 线的首个发布。** 内容与 [26.1.2 线的 0.5.2-beta](https://github.com/Mr-HorseDuck/create-hand-made/releases/tag/v0.5.2-beta-26.1.2) 完全一致：
+8 件手工工具 + 14 个 JEI 配方类别，玩法、配方、语言文件都没有改动。这一版做的只是跟着 26.2 的 API 走一遍，
+另外带上了手锯连锁砍伐的耐久修复（见下）。
 
 基于 [机械动力：手搓学（NeoForge 1.21.1）](https://github.com/Mr-HorseDuck/create-hand-made/tree/main) 的配方体系移植。
+
+---
+
+## 🐛 修复：连锁砍树把锯子一次扣废
+
+潜行左键砍一棵树会把**整棵树按方块数扣耐久** —— 砍一棵丛林木差不多能把一把新锯子直接扣到爆。
+正确行为是**一次连锁砍伐总共只消耗 1 点耐久**（就是最初那块原木的原版挖掘消耗）。
+
+原因：Create 的 `TreeCutter.Tree#destroyBlocks` 在 26.x 里逐方块走
+`BlockHelper.destroyBlockAs` → `ItemStack.mineBlock`，而它的入参正好带一件「用哪件工具破坏」的物品栈。
+之前直接把真实手锯传了进去，于是每块木头各扣 1 点。
+
+现在改为传一份**耐久上限被拉高的副本**参与破坏与掉落计算：副本仍是同一件物品、同样的附魔与组件，
+所以掉落判定（精准采集 / 时运）、挖掘统计、破坏粒子全部不变；耐久只消耗在副本上，真实手锯毫发无损。
+副作用：**再也不会出现「砍到一半锯子突然爆掉、剩下的木头掉一地」**。
 
 ---
 
@@ -62,10 +78,10 @@ Create Fly 26.2 的 JEI 兼容层签名也与 26.1.2 逐字一致。
 
 1. Minecraft **26.2** + Fabric Loader 0.20.1 + Fabric API 0.161.0+26.2；
 2. 装 **Create Fly 26.2-6.0.9-2**（mod id 仍是 `create`）；
-3. 把 `create_hand_made-0.5.1-beta.jar` 放进 `mods/`；
+3. 把 `create_hand_made-0.5.2-beta.jar` 放进 `mods/`；
 4. 想要配方查询再装 **JEI 30.48.0.244（Fabric 版）**。不装也能正常进游戏。
 
-**别和 26.1.2 线的同名 jar 混用**：两者都叫 `create_hand_made-0.5.1-beta.jar`，但 Minecraft 版本不同。
+**别和 26.1.2 线的同名 jar 混用**：两者都叫 `create_hand_made-0.5.2-beta.jar`，但 Minecraft 版本不同。
 按你所在的服务端 / 客户端版本择一安装即可；装错会在加载期被 `minecraft` 依赖区间拦下。
 
 **单人与多人一致**：JEI 是纯客户端模组，服务端不装也能用。
@@ -90,9 +106,14 @@ Create Fly 26.2 的 JEI 兼容层签名也与 26.1.2 逐字一致。
 **Optional** JEI 30.48.0.244 (`jei-26.2-fabric`)
 
 First release for the 26.2 line. Content is identical to the
-[26.1.2 line's 0.5.1-beta](https://github.com/Mr-HorseDuck/create-hand-made/releases/tag/v0.5.1-beta-26.1.2):
+[26.1.2 line's 0.5.2-beta](https://github.com/Mr-HorseDuck/create-hand-made/releases/tag/v0.5.2-beta-26.1.2):
 8 manual tools plus 14 JEI recipe categories. Gameplay, recipes and language files are unchanged —
-this release only follows the 26.2 API.
+this release only follows the 26.2 API, plus the tree-felling durability fix below.
+
+**Fixed** — chain-felling a tree drained one durability point per block, because Create's
+`TreeCutter.Tree#destroyBlocks` calls `ItemStack.mineBlock` for every block on the tool stack it is given.
+A copy with an inflated `MAX_DAMAGE` component now does the work instead: drops, tool context and mining
+stats are identical, durability is spent on the throwaway copy, and a full chain-fell costs exactly 1 point.
 
 **What changed for 26.2** (four source-level edits, everything else is version bumps):
 
