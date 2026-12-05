@@ -135,9 +135,6 @@
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "Infusion Gun long-press threshold (ticks)",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "Infusion Gun extraction interval (ticks)",
 
-  "create_hand_made.configuration.value.on": "ON",
-  "create_hand_made.configuration.value.off": "OFF",
-
   "modmenu.summaryTranslation.create_hand_made": "Eight hand-crafted tools built on Create, no machines required",
   "modmenu.descriptionTranslation.create_hand_made": "Adds manual versions of Create's machines: hand press, mortar, crusher mortar, stirring staff, infusion gun, bellows, pointer and hand saw — all usable without power."
 }

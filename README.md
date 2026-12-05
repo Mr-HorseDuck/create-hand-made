@@ -249,25 +249,31 @@ Mod Menu 自己扫 entrypoint 时才实例化 `CreateHandMadeModMenu`，没装�
 | 文件 | 作用 |
 | --- | --- |
 | `CreateHandMadeModMenu` | 实现 `ModMenuApi#getModConfigScreenFactory()`，返回配置界面工厂 |
-| `CreateHandMadeConfigScreen` | 原生 `Screen`，遍历 `ServerConfig.allValues()` 直接改那 18 项 |
+| `CreateHandMadeConfigScreen` | 继承原版 `OptionsSubScreen`，把 `ServerConfig` 的 18 项排成原版样式的滚动列表 |
 
-界面本身是「列表 + `-` / `+` 步进 + 布尔项点击切换 + 翻页」，每项步进量取所在区间的 1/50，
-改完点「完成」`ServerConfig.INSTANCE.save()` 落盘（与 `/createhandmade config` 命令同一份 JSON）。
+界面**复用原版自己的选项界面**：`CreateHandMadeConfigScreen` 只填 `addOptions()`，
+滚动、分组标题、「左侧标签 + 右侧控件」的行排布、底部「完成」按钮全部由原版
+`OptionsList` / `HeaderAndFooterLayout` 提供 —— 外观与手感跟「视频设置 / 控制」那类界面完全一致，
+也白拿滑块拖拽、循环按钮、旁白（narration）与尺寸变化后的重布局。
 
-两个刻意的取舍：
+每项配置被包装成一个 `OptionInstance`：
 
-- **不引 Cloth Config**：配置只有 18 个扁平数值项，`ServerConfig` 已经是唯一真相源
-  （含夹紧、序列化、`ServerConfigSyncPayload` 同步），引第三方配置库只会多一层要跟着
-  MC 版本追的依赖。
-- **不用滚动列表，用翻页**：26.x 的列表基类（`ContainerObjectSelectionList` 及其 `Entry`）
-  在渲染管线重做时改动过，而 `Button` / `StringWidget` 的行为完全稳定。整屏只用这两类控件，
-  等于零渲染 API 耦合 —— 26.1.2 与 26.2 因此能共用同一份代码。
+| 配置类型 | 控件 | 构造方式 |
+| --- | --- | --- |
+| `IntValue` | 原生滑块 | `new OptionInstance.IntRange(min, max)` |
+| `DoubleValue` | 原生滑块（映射到自己的区间） | `UnitDouble.INSTANCE.xmap(pct -> min + pct * span, v -> (v - min) / span)` |
+| `BoolValue` | ON / OFF 循环按钮 | `OptionInstance.createBoolean(...)`（开关文案用原版 `options.on` / `options.off`） |
 
-另有一条 26.x 的生命周期坑：`Screen.init(int,int)` 内部是
-`if (!initialized) { init(); } else { repositionElements(); }`，
-即**改分辨率只调 `repositionElements()`，不会重跑 `init()`**。所以布局对象必须存成字段
-（`HeaderAndFooterLayout layout`）以便重新 arrange；翻页只能靠自己 `rebuild()`，
-不能指望重开界面。
+7 个工具分组标题复用既有翻译键 `create_hand_made.configuration.tools.<tool>`，
+每行悬浮提示复用该组的 `.tooltip`。值一改就写回 `ServerConfig`，点「完成」时 `save()` 落盘
+（与 `/createhandmade config` 命令同一份 JSON）。
+
+- **不引 Cloth Config**：18 个扁平数值项，`ServerConfig` 已是唯一真相源（含夹紧、序列化、
+  `ServerConfigSyncPayload` 同步），原版控件够用，引第三方库只会多一层要跟着 MC 版本追的依赖。
+- **两条版本线共用同一份代码**：26.1.2 与 26.2 的 `OptionsSubScreen` / `OptionsList` /
+  `OptionInstance` 签名逐字一致，唯一差别是 `OptionInstance` 构造器最后一参从
+  `java.util.function.Consumer<T>` 换成了 `OptionInstance.ValueUpdateListener<? super T>`——
+  两者都是单抽象方法的函数式接口，传方法引用在两条线上都能编译（已实测双线通过）。
 
 ---
 
@@ -426,9 +432,12 @@ fabric/
   - `com/terraformersmc/` 前缀条目 **0 项**（`compileOnly` 的 Mod Menu 未被打进产物）；
   - 构建产物与 jar 内两处 `fabric.mod.json` 均含 `modmenu` entrypoint，`${version}` 已展开；
   - `ServerConfig.allValues()` 返回的 18 项与语言文件里的 `create_hand_made.configuration.<path>`
-    一一对应（含补上的 `tools.hand_saw.enable_tree_felling` 与 `value.on` / `value.off`）。
+    一一对应（含补上的 `tools.hand_saw.enable_tree_felling`），7 个分组的标题键与 `.tooltip` 键齐备；
+  - 界面继承原版 `OptionsSubScreen` 后，滑块/开关/滚动/「完成」按钮均由 `OptionsList` 与
+    `HeaderAndFooterLayout` 提供，`create_hand_made.configuration.value.on/off` 已删除（改用原版开关文案）。
 - **Mod Menu 的目视验收（尚未做）**：装上 Mod Menu 后模组列表里是否出现「配置」按钮、
-  界面 18 项文案是否齐全、`-` / `+` 步进量是否顺手、翻页、改完点「完成」后重进界数值是否保留；
+  界面 18 项文案与 7 个分组标题是否齐全、滑块拖动是否顺手且数值夹在区间内、开关是否能在
+  ON/OFF 间切换、滚动与悬浮提示是否正常、改完点「完成」后重进界面数值是否保留；
   以及**不装 Mod Menu** 时客户端是否照常启动。
 - **JEI 支持的静态验证（已通过，D 阶段）**：
   - `--rerun-tasks` 强制重编译 → BUILD SUCCESSFUL，`compileJava` / `jar` 均真正执行；
