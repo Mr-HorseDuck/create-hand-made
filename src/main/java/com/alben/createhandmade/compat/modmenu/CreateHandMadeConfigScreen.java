@@ -72,7 +72,9 @@ public final class CreateHandMadeConfigScreen extends Screen {
     public void onClose() {
         ServerConfig.INSTANCE.save();
         if (minecraft != null) {
-            minecraft.setScreen(parent);
+            // 26.2 删掉了 Minecraft#setScreen，改叫 setScreenAndShow（内部 = Gui#setScreen + renderFrame(false)）。
+            // 这个方法在 26.1.2 上也在，所以两条线用同一份代码（差一个方法名就得维护两版，不值）。
+            minecraft.setScreenAndShow(parent);
         }
     }
 
