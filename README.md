@@ -426,8 +426,8 @@ fabric/
 ## 8. 验证状态
 
 - `.\gradlew.bat build` → **BUILD SUCCESSFUL**（Gradle 9.8.2 + Loom 1.19.4 + JDK 25），产出
-  `create_hand_made-0.5.2-beta.jar`（约 853 KB，含 JEI 支持的 24 个 class、Mod Menu 的 2 个 class，
-以及 549 KB 的 `mod_logo.png` —— 模组图标 973×973，占 jar 体积的主要部分）。
+  `create_hand_made-0.5.2-beta.jar`（约 538 KB，含 JEI 支持的 24 个 class、Mod Menu 的 2 个 class，
+以及 226 KB 的 `mod_logo.png` —— 模组图标 512×512）。
 - **Mod Menu 支持的静态验证（已通过）**：
   - jar 内含 `compat/modmenu/CreateHandMadeModMenu.class` 与 `CreateHandMadeConfigScreen.class`；
   - `com/terraformersmc/` 前缀条目 **0 项**（`compileOnly` 的 Mod Menu 未被打进产物）；
