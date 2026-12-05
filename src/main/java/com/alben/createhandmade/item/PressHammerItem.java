@@ -209,7 +209,12 @@ public class PressHammerItem extends Item {
             }
         }
 
-        Vec3 away = target.position().subtract(player.position());
+        // ★ 击退方向：LivingEntity#knockback 内部算的是「delta - dir」，也就是传进去的
+        //   (x, z) 会被**减去**。原版 Player#causeExtraKnockback 传的正是
+        //   (sin(yaw), -cos(yaw)) —— 朝向的反向量。
+        //   所以要把目标推离玩家，这里必须传「目标 → 玩家」的方向；之前传的是
+        //   「玩家 → 目标」，减完之后反而把目标往玩家身上拽。
+        Vec3 away = player.position().subtract(target.position());
         target.knockback(2.4, away.x, away.z);
     }
 
