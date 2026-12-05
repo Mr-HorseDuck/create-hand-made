@@ -97,7 +97,8 @@ public class BellowsMediaRegistry {
         Map<Item, List<ResourceLocation>> auto = AUTO_MAP;
         Set<ResourceLocation> disabled = DISABLED_TYPES;
 
-        if (entries != resolveCacheEntries || auto != resolveCacheAuto || disabled != resolveCacheDisabled) {
+        if (entries != resolveCacheEntries || auto != resolveCacheAuto
+                || disabled != resolveCacheDisabled) {
             resolveCacheEntries = entries;
             resolveCacheAuto = auto;
             resolveCacheDisabled = disabled;
@@ -131,7 +132,15 @@ public class BellowsMediaRegistry {
     private static final ResourceLocation BLAZE_BURNER_ID =
             new ResourceLocation("create", "blaze_burner");
 
-    /** 细雪桶 → 龙+ freezing；龙首 → 龙+ ending。 */
+    /**
+     * 写死的「类型 ← 介质」映射，只覆盖那些自己没提供触媒标签的第三方鼓风类型。
+     * <ul>
+     *   <li>细雪桶 → 龙+ freezing</li>
+     *   <li>龙首 → 龙+ ending</li>
+     * </ul>
+     * 这些类型由第三方模组注册，没装那个模组时 {@link #builtInMediaFor} 会返回空，
+     * 不会把物品误认成介质。
+     */
     private static final Map<ResourceLocation, List<ResourceLocation>> BUILT_IN_TYPE_MEDIA = Map.of(
             DP_FREEZING, List.of(new ResourceLocation("minecraft", "powder_snow_bucket")),
             DP_ENDING, List.of(new ResourceLocation("minecraft", "dragon_head"))
@@ -269,6 +278,18 @@ public class BellowsMediaRegistry {
                 if (!perType.containsKey(id.toString())) withoutMedia.add(id.toString());
             }
             CreateHandMade.LOGGER.info("[HandMade-Debug] fan types without any bellows media: {}", withoutMedia);
+
+            // 写死映射（内置介质）单独打一遍：它不进 AUTO_MAP，上面那行看不见它。
+            Map<String, String> builtIn = new java.util.TreeMap<>();
+            for (Map.Entry<ResourceLocation, List<ResourceLocation>> e : BUILT_IN_TYPE_MEDIA.entrySet()) {
+                List<String> items = new ArrayList<>();
+                for (Item item : builtInMediaFor(e.getKey())) {
+                    items.add(String.valueOf(ForgeRegistries.ITEMS.getKey(item)));
+                }
+                builtIn.put(e.getKey().toString(),
+                        "registered=" + isRegisteredFanType(e.getKey()) + " items=" + items);
+            }
+            CreateHandMade.LOGGER.info("[HandMade-Debug] built-in media mappings: {}", builtIn);
         }
 
         reportConflicts();
@@ -517,6 +538,52 @@ public class BellowsMediaRegistry {
         return !resolveAll(stack).isEmpty();
     }
 
+    /**
+     * 空安全的物品触媒查询：{@code typeId} 为 {@code null} 时返回空列表。
+     *
+     * <p>专门给渲染层（JEI 步骤槽 / 类别页 / 流水线步骤）用：{@code fan_type} 是 serializer
+     * 写入的，JSON 漏写时会是 {@code null}，页面不该因为一条坏配方炸掉。</p>
+     *
+     * <p><b>还会带上配置指向它的物品</b>：有些鼓风类型没有任何触媒标签，只靠
+     * {@code tools.bellows.bellows_type_overrides} 里的一行（如
+     * {@code minecraft:powder_snow_bucket=create_dragons_plus:freezing}）才能选中。
+     * 如果 JEI 只按标签查，这种类型的触媒槽会空着，玩家根本不知道该拿什么 ——
+     * 所以这里把配置里指向该类型的物品也补进来（已在列表里的不重复）。</p>
+     *
+     * <p>★ 移植自 1.21.1 分支（0.7.1-beta）。</p>
+     */
+    public static List<ItemStack> mediaFor(@Nullable ResourceLocation typeId) {
+        if (typeId == null) return List.of();
+
+        List<ItemStack> base = getMediaFor(typeId);
+        List<ItemStack> out = null;
+        Set<Item> seen = null;
+
+        for (OverrideRule rule : rules()) {
+            if (!typeId.equals(rule.typeId())) continue;
+
+            Item item = BuiltInRegistries.ITEM.get(rule.item());
+            if (item == Items.AIR) continue;
+
+            if (seen == null) {
+                seen = new HashSet<>(base.size());
+                for (ItemStack stack : base) seen.add(stack.getItem());
+                out = new ArrayList<>(base.size() + 1);
+                out.addAll(base);
+            }
+            if (seen.add(item)) {
+                out.add(new ItemStack(item));
+            }
+        }
+
+        return out == null ? base : List.copyOf(out);
+    }
+
+    /** 空安全的流体触媒查询，语义同 {@link #mediaFor(ResourceLocation)}。 */
+    public static List<Fluid> fluidsFor(@Nullable ResourceLocation typeId) {
+        return typeId == null ? List.of() : getFluidsFor(typeId);
+    }
+
     // ================= 优先级 / 配置 =================
 
     @Nullable
@@ -728,6 +795,9 @@ public class BellowsMediaRegistry {
     private static List<Item> builtInMediaFor(ResourceLocation typeId) {
         List<ResourceLocation> ids = BUILT_IN_TYPE_MEDIA.get(typeId);
         if (ids == null) return List.of();
+        // 写死映射里的类型全是第三方模组提供的：没装那个模组时类型不存在，
+        // 对应的物品也就不该被当成介质（否则会变成一个什么都不干的「介质」）。
+        if (!isRegisteredFanType(typeId)) return List.of();
         List<Item> out = new ArrayList<>(ids.size());
         for (ResourceLocation id : ids) {
             Item item = ForgeRegistries.ITEMS.getValue(id);

@@ -18,11 +18,6 @@
       "type": "patchouli:text",
       "title": "致谢的功能提议者",
       "text": "$(l)LoneToze(Github)$()提出了手锯配置文件的建议$(br)$(l)手搓学宣传片下的各位观众们$()提出了女仆支持和1.20.1版本支持的建议$(br)$(l)@SW_Autumn(B站)$()提出了手锯UI的建议$(br)$(l)@灰渡owo(B站)$()提出了研钵和研杵的动画优化建议"
-    },
-    {
-      "type": "patchouli:text",
-      "title": "致谢的测试者",
-      "text": "给了我许多做模组的动力$(br)$(l)@屑九阴(B站)$()$(br)$(l)@wdlpiaoyi(B站)$()$(br)$(l)@娇娇地吃饼饼(B站)$()"
     }
   ]
 }

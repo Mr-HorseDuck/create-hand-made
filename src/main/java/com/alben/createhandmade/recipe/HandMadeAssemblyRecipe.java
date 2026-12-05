@@ -4,12 +4,9 @@ import com.alben.createhandmade.compat.jei.category.sequenced.HandMadeAssemblySu
 import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.sequenced.IAssemblyRecipe;
-import com.simibubi.create.foundation.fluid.FluidIngredient;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.ItemLike;
 
-import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -45,13 +42,7 @@ import java.util.function.Supplier;
  * 「被加工的物品」，替换后 {@code matches()} 才会认过渡物品，手搓路径才能命中。
  * 返回 {@code false} 会让这一步永远匹配不上过渡物品。</p>
  */
-public interface HandMadeAssemblyRecipe extends IAssemblyRecipe, HandMadeToolRecipeLike {
-
-    /** 允许 Create 把 {@code ingredients[0]} 改写为过渡物品（见类注释）。 */
-    @Override
-    default boolean supportsAssembly() {
-        return true;
-    }
+public interface HandMadeAssemblyRecipe extends HandMadeAssemblyStep, HandMadeToolRecipeLike {
 
     /**
      * 序列组装 tooltip / JEI 里显示的「这一步要做什么」。
@@ -78,16 +69,6 @@ public interface HandMadeAssemblyRecipe extends IAssemblyRecipe, HandMadeToolRec
         if (toolItem != null) {
             list.add(toolItem);
         }
-    }
-
-    /** 除第 0 槽（已被替换为过渡物品）之外的额外物品需求；默认没有。 */
-    @Override
-    default void addAssemblyIngredients(List<Ingredient> list) {
-    }
-
-    /** 额外流体需求；默认没有（注液家族自行覆盖）。 */
-    @Override
-    default void addAssemblyFluidIngredients(List<FluidIngredient> list) {
     }
 
     /**

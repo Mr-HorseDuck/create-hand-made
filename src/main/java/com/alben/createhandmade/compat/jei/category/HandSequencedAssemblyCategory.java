@@ -1,9 +1,11 @@
 package com.alben.createhandmade.compat.jei.category;
 
+import com.alben.createhandmade.compat.jei.category.sequenced.BellowsAssemblySubCategory;
 import com.alben.createhandmade.compat.jei.category.sequenced.HandMadeAssemblySubCategory;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.recipe.HandMadeAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
+import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
@@ -49,7 +51,11 @@ import java.util.List;
  *       "Random salvage" 槽。</li>
  * </ul>
  *
- * <p>步骤列由 {@link HandMadeAssemblySubCategory} 负责（一列一步，宽 25）。
+ * <p>步骤列由 {@link HandMadeAssemblySubCategory} 负责（一列一步，宽 25）；<b>风箱步骤</b>换上
+ * {@link BellowsAssemblySubCategory}（同样 25 宽），画风箱图标 + 该 {@code fan_type} 的触媒槽 ——
+ * 两种列的几何完全相同，所以混排不会错位。风箱步骤排在前面判断：它不是
+ * {@link HandMadeAssemblyRecipe}（没有 {@code tool} 字段），而是
+ * {@code HandMadeAssemblyStep} 的另一个实现。
  * 步数超过 {@link #MAX_STEPS} 时折叠成右上角的 {@code +N}，悬停列出被折叠的步骤 ——
  * 被折叠的步骤在游戏内<b>照常参与推进</b>，只是这一行放不下。</p>
  *
@@ -64,6 +70,8 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
     private static final int MAX_STEPS = 5;
     /** 列间距（Create 的 margin）。 */
     private static final int MARGIN = 3;
+    /** 列宽：手搓工具列与风箱列都是 25，混排时按这个值算整块宽度。 */
+    private static final int STEP_WIDTH = 25;
 
     /** 罗马数字：与 Create 一致，第 7 步起显示 {@code -}。 */
     private static final String[] ROMANS = {"I", "II", "III", "IV", "V", "VI", "-"};
@@ -102,9 +110,16 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
 
     /** 一个子类别实例够用：它无状态（不像 Create 的动画子类要记 offset）。 */
     private final SequencedAssemblySubCategory stepColumn = new HandMadeAssemblySubCategory();
+    /** 风箱步骤的列：与手搓工具列同宽，混排不会错位。 */
+    private final SequencedAssemblySubCategory bellowsColumn = new BellowsAssemblySubCategory();
 
     public HandSequencedAssemblyCategory(Info<HandMadeSequencedAssemblyRecipe> info) {
         super(info);
+    }
+
+    /** 这一步该用哪一列：风箱步骤（没有 {@code tool} 字段）走风箱列，其余走手搓工具列。 */
+    private SequencedAssemblySubCategory columnFor(SequencedRecipe<?> step) {
+        return step.getRecipe() instanceof HandMadeRecipes.Bellows ? bellowsColumn : stepColumn;
     }
 
     @Override
@@ -163,8 +178,9 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         int visible = Math.min(sequence.size(), MAX_STEPS);
         int x = stepStartX(visible);
         for (int i = 0; i < visible; i++) {
-            stepColumn.setRecipe(builder, sequence.get(i), focuses, x);
-            x += stepColumn.getWidth() + MARGIN;
+            SequencedAssemblySubCategory column = columnFor(sequence.get(i));
+            column.setRecipe(builder, sequence.get(i), focuses, x);
+            x += column.getWidth() + MARGIN;
         }
     }
 
@@ -173,7 +189,7 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         if (steps <= 0) {
             return getBackground().getWidth() / 2;
         }
-        int blockWidth = steps * stepColumn.getWidth() + (steps - 1) * MARGIN;
+        int blockWidth = steps * STEP_WIDTH + (steps - 1) * MARGIN;
         return (getBackground().getWidth() - blockWidth) / 2;
     }
 
@@ -214,11 +230,12 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         graphics.pose().pushPose();
         graphics.pose().translate(x, 0, 0);
         for (int i = 0; i < visible; i++) {
+            SequencedAssemblySubCategory column = columnFor(sequence.get(i));
             Component numeral = Component.literal(ROMANS[Math.min(i, ROMANS.length - 1)]);
             graphics.drawString(font, numeral,
-                    (stepColumn.getWidth() - font.width(numeral)) / 2, 2, 0x888888, false);
-            stepColumn.draw(sequence.get(i), graphics, mouseX, mouseY, i);
-            graphics.pose().translate(stepColumn.getWidth() + MARGIN, 0, 0);
+                    (STEP_WIDTH - font.width(numeral)) / 2, 2, 0x888888, false);
+            column.draw(sequence.get(i), graphics, mouseX, mouseY, i);
+            graphics.pose().translate(STEP_WIDTH + MARGIN, 0, 0);
         }
         graphics.pose().popPose();
 
@@ -269,13 +286,14 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
             int visible = Math.min(sequence.size(), MAX_STEPS);
             double relativeX = mouseX - stepStartX(visible);
             for (int i = 0; i < visible; i++) {
-                if (relativeX >= 0 && relativeX < stepColumn.getWidth()) {
+                int columnWidth = columnFor(sequence.get(i)).getWidth();
+                if (relativeX >= 0 && relativeX < columnWidth) {
                     tooltip.add(Component.translatable("create.recipe.assembly.step", i + 1)
                             .withStyle(ChatFormatting.GRAY));
                     tooltip.add(stepDescription(sequence.get(i)));
                     return tooltip;
                 }
-                relativeX -= stepColumn.getWidth() + MARGIN;
+                relativeX -= columnWidth + MARGIN;
             }
         }
 
@@ -326,8 +344,19 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
                 .append(stepDescription(step));
     }
 
-    /** 一步的说明文本：{@code <工具>}，有附加物 / 流体时追加 {@code · <细节>}。 */
+    /**
+     * 一步的说明文本：{@code <工具>}，有附加物 / 流体时追加 {@code · <细节>}。
+     *
+     * <p>风箱步骤与过渡物品的物品栏提示、{@code +N} 折叠列表**同一口径**：都用
+     * {@code HandMadeRecipes.Bellows#displayName()}（有译名就用类型名「批量冷冻」，
+     * 没有才退回触媒示例，不会甩裸 id）。</p>
+     */
     private static Component stepDescription(SequencedRecipe<?> step) {
+        if (step.getRecipe() instanceof HandMadeRecipes.Bellows bellows) {
+            return Component.translatable("create_hand_made.recipe.assembly.bellows", bellows.displayName())
+                    .copy()
+                    .withStyle(ChatFormatting.DARK_GREEN);
+        }
         if (step.getAsAssemblyRecipe() instanceof HandMadeAssemblyRecipe assembly) {
             return HandMadeAssembly.stepDescription(assembly.getTool(),
                     HandMadeAssembly.stepDetail(step.getRecipe()))

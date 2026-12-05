@@ -112,6 +112,14 @@ public class HandMadeRecipeTypes {
     public static final String TOOL_RECIPE_ID = CreateHandMade.MODID + ":tool_recipe";
 
     /**
+     * 风箱独占类型的完整 id。
+     *
+     * <p>序列组装的 {@code sequence} 里也可以写风箱步骤（它实现 {@code HandMadeAssemblyStep}），
+     * 那一步的 {@code type} 就是这个 —— 加载期校验要放行两种 id。</p>
+     */
+    public static final String BELLOWS_RECIPE_ID = CreateHandMade.MODID + ":bellows_recipe";
+
+    /**
      * create_hand_made:hand_sequenced_assembly —— 手搓专属序列组装。
      *
      * <p>与 Create 的 {@code create:sequenced_assembly} 是<b>两个独立类型</b>：

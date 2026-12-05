@@ -5,6 +5,73 @@
 
 ---
 
+## 0.7.2-beta — 2026-12-05
+
+基准：`0.7.1.2-beta`。这一版给风箱补了一个选择介质类型的小功能，并修掉手册主页面
+「换个语言就露馅」的问题。玩法与配方数据没有变化，**协议版本仍是 3**。
+
+### 新增
+
+- **风箱可以手动选介质类型**：副手那件介质同时能提供多个鼓风类型时（比如沙子既是洗涤、
+  又是沙纸），**潜行 + 右键**会在这些类型之间循环 —— 和手锯「潜行右键换配方」是同一套手感。
+  - 循环末尾留一个「自动」位：交还给原来的行为（看眼前目标能吃什么再决定），
+    不用为了恢复默认去改 NBT。
+  - 选过的类型存进吹风器的 NBT（`BellowsTypeId` / `BellowsTypeIndex`，前者是权威值，
+    后者只是列表顺序的兜底）；悬停提示会显示「已选类型：……」。
+  - 换成别的副手介质、原先选中的类型不在新候选里时，自动回落到「自动」。
+  - 对实体吹时（介质效果叠在生物身上）只给选中的那一个类型，不再把所有类型一起叠上去。
+  - 选中的类型加工不了眼前的目标时不拦着 —— 仍然让给能干的类型，与以前一致。
+  - **没什么可切的时候不吞这一手**：副手空、那件东西没有鼓风类型、或者只有一种类型
+    且没存过选择时，潜行右键照常蓄力吹风，既不提示也不改 NBT —— 快捷键不会挡住正常玩法。
+- **配置界面的零碎开关合成一页「其他」**：手册赠送、调试日志、API 事件开关，都是
+  「调一次就不再动」的项，以前各占一页把常用页挤到要滚动，现在合到同一页；
+  分类栏从 9 页减到 7 页（装了女仆是 10 页）。
+
+- **手工流水线里的风箱步骤现在有画面了**：序列组装配方的某一步是 `create_hand_made:bellows_recipe`
+  时，JEI 的那一列以前什么都不画（或者按「手搓工具」画了个空框），现在换成风箱专属的子类别 ——
+  风箱图标 + 需要的介质（物品/流体都认），列宽与手搓工具一致，两者混排不会错位。
+  也顺带覆盖了「作者把风箱步骤塞进 Create 自己的序列组装」的情况。
+- **KubeJS 配方语法糖**（`event.recipes.create_hand_made.tool_recipe(...)` /
+  `.bellows_recipe(...)`）：`results` 里终于能写概率了。以前只能用 `event.custom({...})` 贴原始 JSON，
+  因为 KubeJS 自带的物品组件不认识 `chance`、写出来会被静默抹平成 1.0；现在改用本模组自己的
+  `create_hand_made:processing_output` 组件（读写走 Create 的 `ProcessingOutput`），
+  `CreateItem.of(item, 0.5)`、`{item: '...', chance: 0.25}` 都能原样落地。
+  键名与 Create 的 JSON 一一对应：`tool` / `results` / `ingredients` / `fluid_ingredients` /
+  `fluid_results` / `processing_time` / `heat_requirement`（1.20.1 的物品与流体原料是两把键，不是混合数组）。
+  1.21 那种「每个工具一个专属函数」在这里没有 —— KubeJS 2001 没有虚拟类型机制，`tool` 字段要手写。
+
+### 修复
+
+- **英文界面下手册主页面还是中文**：`book.json` 的 `name` / `subtitle` / `landing_text`
+  以前是写死的中文，Patchouli 对这三个字段本来就是按翻译键取的，现在改成
+  `create_hand_made.handbook.*` 键并补了中英两套翻译。别的语言没有这些键时会回落英文标题，
+  总比硬显示中文好。
+  - 顺手删掉落地页里写死的「模组版本 0.6.4-beta」那句。
+  - **没有**打开 Patchouli 的 `"i18n": true` 开关：那个开关会把页面正文整段当翻译键去查，
+    本模组是双语 entries 目录，开了一开就全变成键名。
+
+### 内部
+
+- **手册里的版本号不再硬编码**：`book.json` 增加 `macros` 段，`version` 由 Gradle 在
+  `processResources` 阶段从 `gradle.properties` 的 `mod_version` 展开，落地页用
+  `$(version)` 引用。以后改版本号不用再想起来去改手册。
+- 风箱新增 `BellowsItem.NBT_TYPE_INDEX` / `NBT_TYPE_ID`、`orderedTypes(...)`、
+  `chosenTypeId(...)`、`typeLabel(...)`，`selectTypeForTargets(...)` 与
+  `selectTypesForEntities(...)` 各加一个 `@Nullable ResourceLocation chosen` 参数；
+  lang 中英各 +7 键（「其他」页三处开关的配置名与提示；同时删掉 3 个不再引用的分类名）。
+- KubeJS 侧新增 `kubejs/HandMadeKubeSchemas`（schema 定义）与
+  `kubejs/HandMadeProcessingOutputComponent`（概率产物组件），`HandMadeKubeJS` 多转发
+  `registerRecipeComponents` / `registerRecipeSchemas` 两个钩子。1.20.1 的 KubeJS 2001.x 没有
+  schema JSON 基线也没有 `typeOverride`，所以整份 schema 只能在 Java 里定义。
+- 调试日志补了几条排障用的：`[HandMade-Debug] bellows release:` 打副手介质解析出的类型、
+  选中的类型、目标数量与是否加工成功；启动时 `built-in media mappings` 打写死映射的注册状态。
+  都只在 `debug.enable_debug` 打开时输出。
+
+### 升级注意
+
+- 0.7.1.2 及以前的吹风器没有类型 NBT，升级后默认就是「自动」，行为不变。
+- 想让以前靠优先级自动挑的类型固定下来，潜行右键循环选中即可。
+
 ## 0.7.1.2-beta — 2026-11-29
 
 基准：`0.7.1.1-beta`。这一版补上**原生 EMI 支持** —— 只装 EMI、不装 JEI 的玩家终于能看到本模组的全部配方；

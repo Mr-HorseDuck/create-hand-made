@@ -19,7 +19,9 @@
 - `recipe/HandMadeRecipePool`：L2 的两张过滤表 + `getBaseRecipes`（L1+L3 收集）/ `applyFilter`（L2 剔除）
 - `recipe/HandMadeRecipeLoader`：读 `data/<ns>/handmade/filter/<tool>.json`
 - `recipe/HandMadeRecipeTypes`：L3 的 `RecipeType` / `RecipeSerializer` 注册
-- `kubejs/HandMadeKubeJSPlugin`：KubeJS 事件入口
+- `kubejs/HandMadeKubeJS`：KubeJS 事件入口 + 事件组
+- `kubejs/HandMadeKubeSchemas`：`tool_recipe` / `bellows_recipe` 的配方语法糖 schema
+- `kubejs/HandMadeProcessingOutputComponent`：能带 `chance` 的产物组件
 
 ---
 
@@ -90,7 +92,7 @@ HandMadeEvents.toolFilter(event => {
 数据包与 KubeJS 是**两条独立的重载链路**，`/reload` 时不保证先后：
 
 - `HandMadeRecipePool.resetData()` 只清数据包表 —— 由 `HandMadeRecipeLoader#apply` 调
-- `HandMadeRecipePool.resetKubeJS()` 只清 KubeJS 表 —— 由 `HandMadeKubeJSPlugin#onServerReload` 调
+- `HandMadeRecipePool.resetKubeJS()` 只清 KubeJS 表 —— 由 `HandMadeKubeJS#onServerReload` 调
 - `reset()` 是两者都清，仅供调试
 
 如果哪天要自己加一层过滤来源，**不要**调 `reset()`，否则会把另一条链路刚填进去的内容静默抹掉。
@@ -272,9 +274,35 @@ HandMadeEvents.toolFilter(event => {
 **玩家怎么推进**：把过渡物品放到介质上，再用该步的工具操作 ——
 置物台 / 传送带（冲压锤、指杆、灌注枪）、副手 / 直接使用（手锯、研钵、碾钵）。
 
-**KubeJS**：用原始 JSON（`event.custom`），**不提供** `event.recipes.create_hand_made.*` schema ——
-KubeJS 的产物组件表达不了 `chance`，`ingredients` 也只认纯物品（我们的配方是物品 / 流体混合数组），
-注册 schema 会让带流体的步骤整条解析失败。
+**KubeJS**：两种写法都行。
+
+1. **原始 JSON**（`event.custom({...})`）—— 想把 `forge:conditional` 之类的外层包进来时用这个；
+2. **语法糖**（0.7.2 起）：
+   ```js
+   event.recipes.create_hand_made.tool_recipe(
+       'hand_saw',                                        // tool
+       [CreateItem.of('minecraft:gold_nugget', 0.5),      // results（能带概率）
+        '2x minecraft:iron_nugget'],
+       ['minecraft:iron_ingot']                           // ingredients
+   ).processingTime(40).heatRequirement('heated')
+   ```
+   关键名与 Create 的 JSON 一一对应：`tool` / `results` / `ingredients` /
+   `fluid_ingredients` / `fluid_results` / `processing_time` / `heat_requirement`。
+   物品原料与流体原料是**两把键**（`ingredients` 放物品、`fluid_ingredients` 放流体），
+   这是 1.20.1 的 Create 读法，不是混合数组。
+
+   `results` 用的是本模组自己的组件 `create_hand_made:processing_output`（0.7.2 起注册），
+   它把读写换成 Create 的 `ProcessingOutput.serialize()` / `deserialize()`，所以 `chance` 不会被
+   抹平成 1.0；写法可以是 `CreateItem.of(item, chance)`、`{item: '...', chance: 0.25}`、
+   或 `{output: '...', chance: 0.25}`，不写 `chance` 就是 1.0。
+   `chance: 0` 会当场报错（Create 的语义是「不写这条产物」，不是「永远不出」）。
+
+   **风箱**同理：`event.recipes.create_hand_made.bellows_recipe(fan_type, results, ingredients)`，
+   `fan_type` 要写完整的 ResourceLocation（`create:blasting`、`dndesires:sanding`）。
+
+   > 没有 1.21 那种「每个工具一个专属函数」（`event.recipes.create_hand_made.hand_saw(...)`）：
+   > KubeJS 2001 没有 `typeOverride` 虚拟类型，硬注册 `create_hand_made:hand_saw` 会在取序列化器时抛
+   > `has no serializer`。所以 `tool` 字段始终要手写。
 
 **JEI**：类别页刻意做成和 Create 自己的序列组装**同一套版式**（180×115、罗马数字标步、
 长箭头 + `xN` 圈数图标、随机产物的 `?` 底纹），差别只有产物是权重池 ——

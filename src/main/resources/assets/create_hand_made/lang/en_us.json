@@ -62,6 +62,15 @@
   "item.create_hand_made.bellows.tooltip.behaviour2": "Applies _fan effects_ and _knockback_ to entities along the path",
   "item.create_hand_made.bellows.tooltip.condition3": "Without a medium",
   "item.create_hand_made.bellows.tooltip.behaviour3": "Blow plain air, which can _push_ entities",
+  "item.create_hand_made.bellows.tooltip.condition4": "Holding a medium in offhand, sneak + right-click",
+  "item.create_hand_made.bellows.tooltip.behaviour4": "Cycles through the _fan types_ that medium provides (like the saw switching recipes)",
+  "item.create_hand_made.bellows.type_selected": "Medium type: %s (%s/%s)",
+  "item.create_hand_made.bellows.type_selected_auto": "Medium type: Auto",
+  "item.create_hand_made.bellows.type_current": "Chosen type: %s",
+  "item.create_hand_made.bellows.type.blasting": "Blasting",
+  "item.create_hand_made.bellows.type.smoking": "Smoking",
+  "item.create_hand_made.bellows.type.haunting": "Haunting",
+  "item.create_hand_made.bellows.type.splashing": "Splashing",
 
   "item.create_hand_made.hand_saw.tooltip.summary": "A tool for _felling_ trees and _cutting_ items.",
   "item.create_hand_made.hand_saw.tooltip.condition1": "Sneak + hold left-click",
@@ -133,7 +142,6 @@
   "config.create_hand_made.value_range": "Range: %s",
   "config.create_hand_made.readonly_hint": "Read-only: managed by the server",
   "config.create_hand_made.keyboard_hint": "Arrows to pick · Left/Right value · Enter to save",
-  "config.create_hand_made.category.guidebook": "Guidebook",
   "config.create_hand_made.guidebook.give_on_first_join": "Gift on first join",
   "config.create_hand_made.guidebook.give_on_first_join.tooltip": "Give every player the handbook once when they first join a world. Requires Patchouli; does nothing without it",
   "config.create_hand_made.category.maid.basics": "Maid · Basics",
@@ -151,8 +159,7 @@
   "config.create_hand_made.category.mortar": "Mortar",
   "config.create_hand_made.category.crusher_mortar": "Crusher Mortar",
   "config.create_hand_made.category.stirring_staff": "Stirring Staff",
-  "config.create_hand_made.category.debug": "Debug",
-  "config.create_hand_made.category.api": "API",
+  "config.create_hand_made.category.other": "Other",
 
   "config.create_hand_made.hand_saw.windup_ticks": "Hand Saw Windup",
   "config.create_hand_made.hand_saw.windup_ticks.tooltip": "Preparation time before each cutting action (ticks, 20 ticks = 1 second)",
@@ -375,7 +382,12 @@
   "message.maidfactory.bubble.crusher_mortar.high.durability.2": "This crusher mortar's mine. Don't touch it.",
   "jei.create_hand_made.hand_sequenced_assembly": "Handcrafted Assembly",
   "create_hand_made.recipe.assembly.nothing": "%s%% chance of nothing",
+  "create_hand_made.recipe.assembly.bellows": "Bellows · %s",
+  "create_hand_made.recipe.assembly.bellows_media_more": "%s (+%s more media)",
   "create_hand_made.recipe.assembly.more_steps": "+%s more step(s) not shown",
   "create_hand_made.recipe.assembly.some_fluid": "Fluid",
-  "create_hand_made.recipe.assembly.unknown_tool": "a hand tool"
+  "create_hand_made.recipe.assembly.unknown_tool": "a hand tool",
+  "create_hand_made.handbook.name": "Hand Made: From Novice to Undertaker",
+  "create_hand_made.handbook.subtitle": "Hand Made Guide",
+  "create_hand_made.handbook.landing_text": "A set of hand tools for $(l)Create$() — no machines, just do the work by hand.$(br2)Organized in three parts: $(l)Tools$(), $(l)Maids$() and $(l)Recipes$(). Flip through the contents on the left, or start with the tools category.$(br2)$(italic)By $(l:https://github.com/Mr-HorseDuck/)AL_Ben$() (1.21.1) and $(l:https://github.com/Colin1456/)Colin_101$() (1.20.1 / 26.1.2)$(br2)$(gray)Version $(version)$()"
 }

@@ -1,5 +1,7 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.Config;
+import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.api.HandMadeResult;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.config.SyncedServerConfig;
@@ -8,6 +10,7 @@ import com.alben.createhandmade.item.renderer.BellowsItemRenderer;
 import com.alben.createhandmade.network.BellowsBlastPacket;
 import com.alben.createhandmade.network.ModNetwork;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
+import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.ToolType;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.simibubi.create.AllSoundEvents;
@@ -21,7 +24,10 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.damageTypes.CreateDamageSources;
 import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import com.simibubi.create.foundation.recipe.RecipeApplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,6 +52,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.ClipContext;
@@ -85,6 +92,19 @@ public class BellowsItem extends Item {
     private static final long BELLOWS_RAY_MAX_DISTANCE_SQR = 64L * 64L;
 
     private static final Vec3 BELLOWS_MUZZLE_OFFSET = new Vec3(0.55, -0.25, 0.7);
+
+    /**
+     * 选中的介质类型，存在吹风器自己的 NBT 上——和手锯的
+     * {@code HandSawRecipeIndex / HandSawRecipeId} 是同一套做法：
+     * <ul>
+     *   <li>{@code BellowsTypeId} 是权威值（ResourceLocation 字符串），换了副手介质后
+     *       只要新介质没有这个类型就自动退回原来的按优先级选；</li>
+     *   <li>{@code BellowsTypeIndex} 只是列表顺序变化时的兜底。</li>
+     * </ul>
+     * 没选过（NBT 里没有 Id）时完全不干预，仍按旧逻辑自动挑。
+     */
+    public static final String NBT_TYPE_INDEX = "BellowsTypeIndex";
+    public static final String NBT_TYPE_ID = "BellowsTypeId";
 
     public BellowsItem(Properties properties) {
         super(properties);
@@ -133,6 +153,14 @@ public class BellowsItem extends Item {
         }
 
         ItemStack stack = player.getItemInHand(hand);
+
+        // 潜行 + 右键：在副手介质的候选类型里循环，和手锯潜行右键换配方一致。
+        // 必须挡在 startUsingItem 之前，否则会先进入蓄力、松手时又加工一遍。
+        // 没什么可切的时候不接这一手 —— 把右键让给蓄力，否则潜行吹风会被快捷键挡住。
+        if (player.isShiftKeyDown() && canCycle(stack, player)) {
+            return cycleType(level, player, stack);
+        }
+
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(stack);
     }
@@ -182,6 +210,9 @@ public class BellowsItem extends Item {
                 ? new BellowsMediaRegistry.EffectiveTypes(List.of(), null)
                 : BellowsMediaRegistry.resolveEffective(media);
 
+        // 玩家用潜行右键显式选过的类型；没选过（或换了副手介质后已不适用）就是 null
+        ResourceLocation chosen = chosenTypeId(stack, orderedTypes(media));
+
         double reach = player.getAttributeValue(ForgeMod.BLOCK_REACH.get());
         Vec3 eye = player.getEyePosition(1);
         Vec3 look = player.getViewVector(1);
@@ -201,12 +232,22 @@ public class BellowsItem extends Item {
                 : List.of();
 
         // ★ 2. 从候选类型里选一个能加工目标的；没有方块目标时选优先级最高的（用于实体效果）
-        FanProcessingType type = selectTypeForTargets(level, effective, particleItems);
+        FanProcessingType type = selectTypeForTargets(level, effective, particleItems, chosen);
         String typeId = getTypeId(type);
 
         boolean processed = false;
         if (pos != null && !particleItems.isEmpty() && type != null) {
             processed = applyToTarget(level, pos, type);
+        }
+
+        // 诊断：副手介质到底解析出什么、选中了哪个类型、目标有几个、有没有加工成功。
+        // 只在 debug 打开时打，正常情况下是热的，不额外开销。
+        if (Config.INSTANCE.debugEnabled.get()) {
+            CreateHandMade.LOGGER.info(
+                    "[HandMade-Debug] bellows release: media={} resolved={} preferred={} chosen={} "
+                            + "pos={} targets={} type={} processed={}",
+                    media.getItem(), effective.ids(), effective.preferred(), chosen, pos,
+                    particleItems.size(), getTypeId(type), processed);
         }
 
         boolean posDistanceAbnormal = pos != null
@@ -216,7 +257,7 @@ public class BellowsItem extends Item {
                 : eye.add(look.scale(reach));
 
         List<Entity> hitEntities = findEntitiesInRay(level, player, origin, rayTarget);
-        List<FanProcessingType> entityTypes = selectTypesForEntities(effective);
+        List<FanProcessingType> entityTypes = selectTypesForEntities(effective, chosen);
     for (Entity e : hitEntities) {
         pushEntity(e, origin, rayTarget);
         for (FanProcessingType t : entityTypes) {
@@ -247,6 +288,131 @@ public class BellowsItem extends Item {
                 origin, rayTarget, typeId, processed);
     }
 
+    // ================= 切换介质类型 =================
+
+    /**
+     * 副手介质的候选类型，按生效优先级从高到低排好。
+     * 用于选择界面，也让 {@link #selectTypeForTargets} 的顺序可预期。
+     */
+    public static List<ResourceLocation> orderedTypes(ItemStack media) {
+        if (media.isEmpty()) return List.of();
+        List<ResourceLocation> ids = new ArrayList<>(BellowsMediaRegistry.resolveEffective(media).ids());
+        ids.sort((a, b) -> Integer.compare(
+                BellowsMediaRegistry.getEffectivePriority(b),
+                BellowsMediaRegistry.getEffectivePriority(a)));
+        return ids;
+    }
+
+    /**
+     * 玩家显式选过的类型；没选过、或选过的类型已经不在候选里（换了副手介质）时返回 null。
+     * 返回 null 表示「交给自动优先级」。
+     */
+    @Nullable
+    public static ResourceLocation chosenTypeId(ItemStack bellows, List<ResourceLocation> candidates) {
+        if (candidates.isEmpty()) return null;
+        CompoundTag tag = bellows.getTag();
+        if (tag == null) return null;
+
+        if (tag.contains(NBT_TYPE_ID)) {
+            ResourceLocation stored = ResourceLocation.tryParse(tag.getString(NBT_TYPE_ID));
+            if (stored != null && candidates.contains(stored)) return stored;
+        }
+        if (tag.contains(NBT_TYPE_INDEX)) {
+            int index = tag.getInt(NBT_TYPE_INDEX);
+            if (index >= 0 && index < candidates.size()) return candidates.get(index);
+        }
+        return null;
+    }
+
+    /** 潜行右键：在候选类型里循环一圈，把结果写回 NBT 并提示玩家。 */
+    /**
+     * 潜行右键是否真的切得动 —— 切不动就不接这一手，让右键照常蓄力。
+     * <p>副手空、物料的鼓风类型为 0，或者只有一种且本机从没存过选择时返回 {@code false}：
+     * 这时切了也没有可见的变化，白吞一次右键反而挡住「潜行吹风」。
+     * 只有一种但存过选择时返回 {@code true}，因为还要能换回「自动」。
+     */
+    private static boolean canCycle(ItemStack bellows, Player player) {
+        List<ResourceLocation> candidates = orderedTypes(player.getOffhandItem());
+        if (candidates.size() > 1) return true;
+        return candidates.size() == 1 && chosenTypeId(bellows, candidates) != null;
+    }
+
+    private static InteractionResultHolder<ItemStack> cycleType(Level level, Player player, ItemStack bellows) {
+        List<ResourceLocation> candidates = orderedTypes(player.getOffhandItem());
+        if (candidates.isEmpty()) return InteractionResultHolder.pass(bellows);
+
+        if (!level.isClientSide) {
+            // 循环顺序：候选 1 → 候选 2 → …… → 自动 → 回到候选 1。
+            // 末尾留一个「自动」位，玩家想交还给「看目标能不能加工」时不用改 NBT。
+            ResourceLocation current = chosenTypeId(bellows, candidates);
+            int position = current == null ? candidates.size() : candidates.indexOf(current);
+            int next = (position + 1) % (candidates.size() + 1);
+
+            CompoundTag tag = bellows.getOrCreateTag();
+            boolean auto = next == candidates.size();
+            if (auto) {
+                tag.remove(NBT_TYPE_ID);
+                tag.remove(NBT_TYPE_INDEX);
+                if (tag.isEmpty()) bellows.setTag(null);
+            } else {
+                tag.putString(NBT_TYPE_ID, candidates.get(next).toString());
+                if (next == 0) {
+                    tag.remove(NBT_TYPE_INDEX);
+                } else {
+                    tag.putInt(NBT_TYPE_INDEX, next);
+                }
+            }
+
+            // 立刻同步一次背包：不然客户端手里的 NBT 还是旧的，悬停提示看不到新类型
+            if (player instanceof ServerPlayer sp) {
+                sp.inventoryMenu.broadcastChanges();
+            }
+
+            MutableComponent message = auto
+                    ? Component.translatable("item.create_hand_made.bellows.type_selected_auto")
+                    : Component.translatable("item.create_hand_made.bellows.type_selected",
+                            typeLabel(candidates.get(next)), next + 1, candidates.size());
+            player.displayClientMessage(message.withStyle(ChatFormatting.GREEN), true);
+
+            level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.get(),
+                    SoundSource.PLAYERS, 0.5f, 1.4f);
+        }
+
+        return InteractionResultHolder.success(bellows);
+    }
+
+    /** 类型的显示名：Create 自带的四种有翻译，第三方直接显示完整 id（和 JEI 页面一致）。 */
+    public static Component typeLabel(@Nullable ResourceLocation id) {
+        if (id == null) return Component.literal("?");
+        if ("create".equals(id.getNamespace())) {
+            String path = id.getPath();
+            if (path.equals("blasting") || path.equals("smoking")
+                    || path.equals("haunting") || path.equals("splashing")) {
+                return Component.translatable("item.create_hand_made.bellows.type." + path);
+            }
+        }
+        return Component.literal(id.toString());
+    }
+
+    /** 手上这件吹风器当前生效的类型（悬停提示用）；没选过返回 null。 */
+    @Nullable
+    private static ResourceLocation storedTypeId(ItemStack bellows) {
+        CompoundTag tag = bellows.getTag();
+        if (tag == null || !tag.contains(NBT_TYPE_ID)) return null;
+        return ResourceLocation.tryParse(tag.getString(NBT_TYPE_ID));
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable Level level,
+                                List<Component> tooltip, TooltipFlag flag) {
+        ResourceLocation stored = storedTypeId(stack);
+        if (stored != null) {
+            tooltip.add(Component.translatable("item.create_hand_made.bellows.type_current",
+                    typeLabel(stored)).withStyle(ChatFormatting.GRAY));
+        }
+        super.appendHoverText(stack, level, tooltip, flag);
+    }
+
     // ================= 从候选里选类型 =================
 
     /**
@@ -254,6 +420,8 @@ public class BellowsItem extends Item {
      *
      * <ul>
      *   <li>候选为空 → null</li>
+     *   <li>玩家潜行右键选过，且选中的类型还在候选里、且能加工任意一个目标 → 就它
+     *       （选中的类型加工不了眼前这个目标时**不**拦着，往下让给能干的类型）</li>
      *   <li>配置指定了 preferred，且 preferred 能加工任意一个目标 → preferred</li>
      *   <li>否则按生效优先级从高到低，选第一个能加工任意一个目标的</li>
      *   <li>没有方块目标（只对实体吹）时，返回优先级最高的类型</li>
@@ -262,8 +430,30 @@ public class BellowsItem extends Item {
     @Nullable
     private static FanProcessingType selectTypeForTargets(Level level,
             BellowsMediaRegistry.EffectiveTypes effective,
-            List<ItemStack> targets) {
+            List<ItemStack> targets,
+            @Nullable ResourceLocation chosen) {
         if (effective.ids().isEmpty()) return null;
+
+        // ★ ⓪ 手搓流水线的当前步骤**短路优先于一切**：目标里有一件物品是某条
+        //   hand_sequenced_assembly 的过渡物品、它当前那一步是风箱步骤、且副手介质能解析出该步骤的
+        //   fan_type ⇒ 直接用它，不参与后面的优先级比较。
+        //   理由：流水线要的是「用对触媒把进度推进一格」，输给别的类型就是"物品被加工掉但不前进"，
+        //   玩家眼里就是卡住。也不能只给个最高优先级 —— 配置的 bellows_type_overrides 同样拿最高分，
+        //   平手时稳定排序会保配置优先，于是"步骤要 A、配置把同一件触媒首选给 B"就会永远卡住。
+        for (ItemStack target : targets) {
+            ResourceLocation stepType = stepFanTypeOf(level, target);
+            if (stepType == null || !effective.ids().contains(stepType)) continue;
+            FanProcessingType picked = BellowsMediaRegistry.getType(stepType);
+            if (picked != null) return picked;
+        }
+
+        // 玩家自己选的优先于配置 preferred 与自动优先级
+        if (chosen != null) {
+            FanProcessingType picked = BellowsMediaRegistry.getType(chosen);
+            if (picked != null && matchesAnyTarget(level, picked, targets)) {
+                return picked;
+            }
+        }
 
         // preferred 优先
         if (effective.preferred() != null) {
@@ -293,10 +483,18 @@ public class BellowsItem extends Item {
     /**
     * 返回副手介质所有能对实体生效的类型，按生效优先级从高到低。
     * 用于"共用触媒"场景：沙子同时是 splashing 和 sanding，对羊吹时两个效果都该生效。
+    *
+    * <p>玩家潜行右键显式选过类型时只给选中的那一个——既然挑了，就别再叠加别的效果。</p>
     */
     private static List<FanProcessingType> selectTypesForEntities(
-        BellowsMediaRegistry.EffectiveTypes effective) {
+        BellowsMediaRegistry.EffectiveTypes effective,
+        @Nullable ResourceLocation chosen) {
     if (effective.ids().isEmpty()) return List.of();
+
+    if (chosen != null) {
+        FanProcessingType picked = BellowsMediaRegistry.getType(chosen);
+        if (picked != null) return List.of(picked);
+    }
 
     List<ResourceLocation> sorted = new ArrayList<>(effective.ids());
     sorted.sort((a, b) -> Integer.compare(
@@ -643,6 +841,15 @@ private static void applyDyeColor(Entity entity, DyeColor color, Level level) {
         ResourceLocation typeId = BellowsMediaRegistry.getTypeId(type);
         if (typeId == null) return null;
 
+        // ★ ① 先看「这件物品是不是某条手搓流水线的当前步骤」：命中且步骤的 fan_type 与本次类型一致
+        //    → 用 RecipeApplier 走那一步。getStepRecipe 已经给那一步挂了「强制下一产物」
+        //    （enforceNextResult → advance），所以这一下就能把过渡物品推进一格。
+        Optional<HandMadeRecipes.Bellows> step =
+                HandMadeSequencedAssemblyRecipe.getStepRecipe(level, single, HandMadeRecipes.Bellows.class);
+        if (step.isPresent() && typeId.equals(step.get().getFanType())) {
+            return RecipeApplier.applyRecipeOn(level, single, step.get(), true);
+        }
+
         ItemStackHandler handler = new ItemStackHandler(1);
         handler.setStackInSlot(0, single);
         RecipeWrapper wrapper = new RecipeWrapper(handler);
@@ -656,6 +863,23 @@ private static void applyDyeColor(Entity entity, DyeColor color, Level level) {
         }
         return null;
         }
+
+    /**
+     * 这件物品当前若是某条手搓流水线的<b>风箱步骤</b>，返回该步骤的 {@code fan_type}；否则 {@code null}。
+     *
+     * <p>先用 {@code isHandMadeAssemblyItem} 挡一道（只看有没有流水线 NBT），
+     * 避免为置物台/传送带上的每件普通物品都去遍历一遍 {@code hand_sequenced_assembly} 桶。</p>
+     */
+    @Nullable
+    private static ResourceLocation stepFanTypeOf(Level level, ItemStack item) {
+        if (item.isEmpty() || !HandMadeSequencedAssemblyRecipe.isHandMadeAssemblyItem(level, item)) {
+            return null;
+        }
+        return HandMadeSequencedAssemblyRecipe
+                .getStepRecipe(level, item, HandMadeRecipes.Bellows.class)
+                .map(HandMadeRecipes.Bellows::getFanType)
+                .orElse(null);
+    }
 
     /**
      * 判断某个物品能否被指定鼓风类型加工。女仆行为用它区分"原料"和"产物"。

@@ -62,6 +62,15 @@
   "item.create_hand_made.bellows.tooltip.behaviour2": "对路径上的_生物_施加_鼓风效果_并产生_推力_",
   "item.create_hand_made.bellows.tooltip.condition3": "无介质时",
   "item.create_hand_made.bellows.tooltip.behaviour3": "吹出普通气流，也可以_推动_生物",
+  "item.create_hand_made.bellows.tooltip.condition4": "副手持有介质，潜行右键时",
+  "item.create_hand_made.bellows.tooltip.behaviour4": "在介质的多个_鼓风类型_之间切换（和手锯换配方一样）",
+  "item.create_hand_made.bellows.type_selected": "介质类型：%s（%s/%s）",
+  "item.create_hand_made.bellows.type_selected_auto": "介质类型：自动选择",
+  "item.create_hand_made.bellows.type_current": "已选类型：%s",
+  "item.create_hand_made.bellows.type.blasting": "鼓风",
+  "item.create_hand_made.bellows.type.smoking": "烟熏",
+  "item.create_hand_made.bellows.type.haunting": "缠魂",
+  "item.create_hand_made.bellows.type.splashing": "洗涤",
 
   "item.create_hand_made.hand_saw.tooltip.summary": "用于手工_砍伐_与_切削_的工具。",
   "item.create_hand_made.hand_saw.tooltip.condition1": "潜行状态长按左键时",
@@ -137,7 +146,6 @@
   "config.create_hand_made.value_range": "范围：%s",
   "config.create_hand_made.readonly_hint": "只读：本页配置由服务端决定",
   "config.create_hand_made.keyboard_hint": "方向键 选行 · 左右 调值 · Enter 保存",
-  "config.create_hand_made.category.guidebook": "手册",
   "config.create_hand_made.guidebook.give_on_first_join": "首次进世界赠送",
   "config.create_hand_made.guidebook.give_on_first_join.tooltip": "玩家第一次进入世界时自动赠送一本手册；需要安装 Patchouli，未安装时该项无效果（每人只送一次）",
   "config.create_hand_made.category.maid.basics": "女仆 · 基础",
@@ -155,8 +163,7 @@
   "config.create_hand_made.category.mortar": "研钵",
   "config.create_hand_made.category.crusher_mortar": "碾钵",
   "config.create_hand_made.category.stirring_staff": "搅拌杖",
-  "config.create_hand_made.category.debug": "调试",
-  "config.create_hand_made.category.api": "API",
+  "config.create_hand_made.category.other": "其他",
 
   "config.create_hand_made.hand_saw.windup_ticks": "手锯起手时长",
   "config.create_hand_made.hand_saw.windup_ticks.tooltip": "每次长按切削开始时的准备时间（tick，20 tick = 1 秒）",
@@ -375,7 +382,12 @@
   "message.maidfactory.bubble.crusher_mortar.high.durability.2": "这碾钵归我管，你别碰。",
   "jei.create_hand_made.hand_sequenced_assembly": "手搓流水线",
   "create_hand_made.recipe.assembly.nothing": "另有 %s%% 概率什么都不产出",
+  "create_hand_made.recipe.assembly.bellows": "风箱鼓风 · %s",
+  "create_hand_made.recipe.assembly.bellows_media_more": "%s（共 %s 种触媒）",
   "create_hand_made.recipe.assembly.more_steps": "还有 %s 步未显示",
   "create_hand_made.recipe.assembly.some_fluid": "流体",
-  "create_hand_made.recipe.assembly.unknown_tool": "某件手搓工具"
+  "create_hand_made.recipe.assembly.unknown_tool": "某件手搓工具",
+  "create_hand_made.handbook.name": "手搓学：从入门到入土",
+  "create_hand_made.handbook.subtitle": "手搓学手册",
+  "create_hand_made.handbook.landing_text": "为 $(l)机械动力$() 添加的一批手工工具——不造机器，徒手把活干完。$(br2)本书按 $(l)工具$()、$(l)女仆$()、$(l)配方$() 三块组织，左边目录直接翻，或者从工具分类开始。$(br2)$(italic)作者：$(l:https://github.com/Mr-HorseDuck/)AL_Ben$()（1.21.1）、$(l:https://github.com/Colin1456/)Colin_101$()（1.20.1 / 26.1.2）$(br2)$(gray)版本 $(version)$()"
 }

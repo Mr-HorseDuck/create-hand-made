@@ -77,15 +77,11 @@ public final class ConfigScreens {
                 integer("stirring_staff.processing_ticks", 1, 400, 60, c.stirringStaffProcessingTicks)
         )));
 
-        categories.add(new ConfigCategorySpec(tr("guidebook"), List.of(
-                bool("guidebook.give_on_first_join", true, c.giveGuideBookOnFirstJoin)
-        )));
-
-        categories.add(new ConfigCategorySpec(tr("debug"), List.of(
-                bool("debug.enable_debug", false, c.debugEnabled)
-        )));
-
-        categories.add(new ConfigCategorySpec(tr("api"), List.of(
+        // 零碎开关统一收进「其他」，不占左侧分类栏：
+        // 这些项一次调完就不会再动，单独占三页反而把常用页挤下去。
+        categories.add(new ConfigCategorySpec(tr("other"), List.of(
+                bool("guidebook.give_on_first_join", true, c.giveGuideBookOnFirstJoin),
+                bool("debug.enable_debug", false, c.debugEnabled),
                 bool("api.fire_tool_used_events", true, c.apiFireToolUsedEvents)
         )));
 

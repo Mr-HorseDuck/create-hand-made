@@ -249,6 +249,16 @@ tasks.named('compileJava') {
     dependsOn generateModMetadata
 }
 
+// ------------------ 手册里的宏 ------------------
+// book.json 的 macros 里写了 ${mod_version}，在这里换成真实版本号，
+// 这样手册落地页用 $(version) 显示版本，不用在书里硬编码、发版也不会忘改。
+tasks.named('processResources', ProcessResources).configure {
+    inputs.property "mod_version", mod_version
+    filesMatching("data/${mod_id}/patchouli_books/handbook/book.json") {
+        expand "mod_version": mod_version
+    }
+}
+
 // ------------------ Jar 清单 ------------------
 jar {
 

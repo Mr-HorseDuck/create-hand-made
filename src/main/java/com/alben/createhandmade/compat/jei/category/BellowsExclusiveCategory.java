@@ -76,14 +76,19 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
         }
     }
 
+    /**
+     * 查这条配方的介质图标（物品）。
+     *
+     * <p>判空统一放在 {@link BellowsMediaRegistry#mediaFor(ResourceLocation)} 里，
+     * 流水线的风箱步骤渲染用的是同一对方法 —— 两处显示不会出现口径差异。</p>
+     */
     private static List<ItemStack> mediaFor(HandMadeRecipes.Bellows recipe) {
-        @Nullable ResourceLocation fanTypeId = recipe.getFanType();
-        return fanTypeId == null ? List.of() : BellowsMediaRegistry.getMediaFor(fanTypeId);
+        return BellowsMediaRegistry.mediaFor(recipe.getFanType());
     }
 
+    /** 这条配方的类型绑定的流体介质（无桶流体也能显示）。 */
     private static List<Fluid> fluidsFor(HandMadeRecipes.Bellows recipe) {
-        @Nullable ResourceLocation fanTypeId = recipe.getFanType();
-        return fanTypeId == null ? List.of() : BellowsMediaRegistry.getFluidsFor(fanTypeId);
+        return BellowsMediaRegistry.fluidsFor(recipe.getFanType());
     }
 
     @Override
@@ -93,7 +98,7 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
         Font font = Minecraft.getInstance().font;
-        String shownType = fitToWidth(font, fanTypeLabel(recipe),
+        String shownType = fitToWidth(font, recipe.fanTypeLabel(),
                 getBackground().getWidth() - LABEL_X - 4);
         graphics.drawString(font,
                 Component.translatable("jei.create_hand_made.bellows_exclusive.type", shownType),
@@ -110,11 +115,6 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
                         0)
                 .scale(2)
                 .render(graphics);
-    }
-
-    private static String fanTypeLabel(HandMadeRecipes.Bellows recipe) {
-        @Nullable ResourceLocation fanTypeId = recipe.getFanType();
-        return fanTypeId == null ? "?" : fanTypeId.toString();
     }
 
     private static String fitToWidth(Font font, String text, int maxWidth) {

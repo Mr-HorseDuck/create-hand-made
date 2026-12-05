@@ -150,10 +150,13 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
                 new ResourceLocation(parentId.getNamespace(), parentId.getPath() + "_step_" + index);
 
         String type = GsonHelper.getAsString(stepJson, "type", "");
-        if (!type.equals(HandMadeRecipeTypes.TOOL_RECIPE_ID)) {
+        // 手搓工具家族走 tool_recipe，风箱走 bellows_recipe（它按 fan_type 归类，没有 tool 字段）
+        if (!type.equals(HandMadeRecipeTypes.TOOL_RECIPE_ID)
+                && !type.equals(HandMadeRecipeTypes.BELLOWS_RECIPE_ID)) {
             throw new JsonParseException("Step " + index + " of " + parentId
                     + " must be a " + HandMadeRecipeTypes.TOOL_RECIPE_ID
-                    + " (a hand tool recipe), got: " + type);
+                    + " (a hand tool recipe) or a " + HandMadeRecipeTypes.BELLOWS_RECIPE_ID
+                    + " (a bellows recipe), got: " + type);
         }
 
         Recipe<?> parsed = RecipeManager.fromJson(stepId, stepJson, ICondition.IContext.EMPTY);

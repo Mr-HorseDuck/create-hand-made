@@ -56,6 +56,15 @@ versionRange="[1.1,)"
 ordering="AFTER"
 side="CLIENT"
 
+# KubeJS：插件类由 resources/kubejs.plugins.txt 按全限定名反射加载，没装时那些类不会被触达。
+# ordering="AFTER" 是为了让 KubeJS 先把自己的类加载好（插件实例化发生在它的 init 阶段）。
+[[dependencies.${mod_id}]]
+modId="kubejs"
+mandatory=false
+versionRange="[2001.6,)"
+ordering="AFTER"
+side="BOTH"
+
 [[dependencies.${mod_id}]]
 modId="patchouli"
 mandatory=false
