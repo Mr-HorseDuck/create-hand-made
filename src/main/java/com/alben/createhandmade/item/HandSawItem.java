@@ -73,6 +73,17 @@ public class HandSawItem extends Item {
     private static final int FELL_SOUND_INTERVAL = 4;
 
     /**
+     * 连锁砍伐时给「虚影手锯」额外加的耐久上限余量。
+     *
+     * <p>整树砍伐的耐久消耗只该算 1 点（来自最初那块原木的原版挖掘路径）。但
+     * {@code Tree.destroyBlocks} 内部是逐方块调用 {@code ItemStack.mineBlock} 的，
+     * 直接传真实手锯会按方块数扣耐久。所以传一份耐久上限被抬高的副本进去，
+     * 让它怎么扣都扣不坏，真实手锯不参与。这个余量只需大于「一棵树最多多少方块」，
+     * 8192 对丛林/红树巨树也绰绰有余。</p>
+     */
+    private static final int FELL_PROXY_DURABILITY_HEADROOM = 8192;
+
+    /**
      * 「正在切削」的玩家。
      *
      * <p>★ <b>必须按侧分开</b>：单人游戏里客户端与服务端同 JVM、同一个 UUID，共用一张表会让
@@ -546,14 +557,27 @@ public class HandSawItem extends Item {
         if (pos.distSqr(player.blockPosition()) > 64L * 64L) return;
 
         TreeCutter.Tree tree = TreeCutter.findTree(level, pos, brokenState);
-        if (tree != TreeCutter.NO_TREE) {
-            // 26.1 的 destroyBlocks 会顺带按方块概率给 toDamage 扣耐久
-            tree.destroyBlocks(level, saw, player, (dropPos, dropStack) -> {
-                if (dropStack.isEmpty()) return;
-                Block.popResource(level, dropPos, dropStack);
-            });
-            level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0f, 1.0f);
-        }
+        if (tree == TreeCutter.NO_TREE) return;
+
+        // ★ 一次连锁砍伐只消耗 1 点耐久 —— 就是最初被挖碎的那个原木，由原版挖掘路径
+        //   （Player.destroyBlock → ItemStack.mineBlock）扣掉，这里不再额外扣。
+        //
+        //   不能直接把手锯传进 destroyBlocks：Tree 的实现在 26.x 里是逐方块走
+        //   BlockHelper.destroyBlockAs → ItemStack.mineBlock 的（字节码里就是这么调的），
+        //   传真实手锯会按方块数量一块扣一点，一棵大树直接把锯子扣到爆。
+        //
+        //   这里改传一份「耐久上限被拉高」的副本参与掉落计算。副本仍是同一件物品、
+        //   同样的附魔与组件，所以影响不到掉落判定（精准采集 / 时运 / 统计 / 破坏粒子）；
+        //   耐久则只会消耗在副本上，真实手锯毫发无损。
+        ItemStack proxy = saw.copy();
+        proxy.set(DataComponents.MAX_DAMAGE,
+                Math.max(1, proxy.getMaxDamage()) + FELL_PROXY_DURABILITY_HEADROOM);
+
+        tree.destroyBlocks(level, proxy, player, (dropPos, dropStack) -> {
+            if (dropStack.isEmpty()) return;
+            Block.popResource(level, dropPos, dropStack);
+        });
+        level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0f, 1.0f);
     }
 
     // ================= 切换配方 =================
