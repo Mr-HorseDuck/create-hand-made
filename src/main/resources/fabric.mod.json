@@ -3,7 +3,7 @@
   "id": "create_hand_made",
   "version": "${version}",
   "name": "Create: Hand Made",
-  "description": "A Create addon adding manual crafting tools. Fabric port for 26.1.2 on top of Create Fly.",
+  "description": "A Create addon adding manual crafting tools. Fabric port for 26.2 on top of Create Fly.",
   "authors": [
     "alben  colin_101"
   ],
