@@ -41,7 +41,7 @@ import java.util.List;
  * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
  * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code MillingCategory.draw} 的
  * {@code JEI_ARROW}(85,32) + {@code JEI_DOWN_ARROW}(43,4) + {@code JEI_SHADOW}(32,40)，
- * 工具位置 {@code (60, 4, 100)}（纯 Y 轴上下抖动），
+ * 工具位置 {@code (40, 4, 100)}（纯 Y 轴上下抖动），
  * 不是 Create 的 3D {@code MillstoneRenderState}，也不是 16×16 小图标。</p>
  */
 public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
@@ -126,7 +126,7 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
 
         ItemStack mortarStack = new ItemStack(ModItems.MORTAR);
         GuiGameElement.of(mortarStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(60, 4 + dy, 100)
+                .<GuiGameElement.GuiItemRenderBuilder>at(40, 4 + dy, 100)
                 .scale(2)
                 .render(graphics);
     }

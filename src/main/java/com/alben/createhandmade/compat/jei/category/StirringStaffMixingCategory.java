@@ -5,6 +5,7 @@ import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
+import com.zurrtum.create.AllBlocks;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
@@ -128,6 +129,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size() + BasinSlots.fluidResults(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
+        drawBasin(graphics);
 
         // 搅拌杖上下摇晃（照抄 1.21 上游）
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -139,6 +141,13 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                 .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
                 .scale(2)
                 .render(graphics);
+    }
+
+    /**
+     * 面板中央的工作盆 —— 见 {@link BasinSlots#drawBasin(GuiGraphicsExtractor)}（只画盆，不画搅拌器）。
+     */
+    static void drawBasin(GuiGraphicsExtractor graphics) {
+        BasinSlots.drawBasin(graphics);
     }
 
     /**
@@ -239,6 +248,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                          GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
             // 药水只有一个流体产物 ⇒ count = 1 ⇒ 箭头落在 (136, 32)，与 PotionCategory 相同。
             drawBackground(holder.value(), graphics, 1);
+            drawBasin(graphics);
 
             // 搅拌杖上下摇晃（与外层同一套常量）：纹理坐标用 Create 26.1 的坐标，
             // 工具物品用 GuiGameElement 放大 2 倍，位置 (91, 15, 200)，不压住任何槽位。
