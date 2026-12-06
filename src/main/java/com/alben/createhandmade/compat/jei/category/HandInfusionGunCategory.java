@@ -17,7 +17,16 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.SpoutRenderState;
+import java.util.Optional;
+import mezz.jei.api.fabric.constants.FabricTypes;
+import mezz.jei.api.fabric.ingredients.fluids.IJeiFluidIngredient;
 import mezz.jei.api.recipe.types.IRecipeType;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -150,9 +159,21 @@ public class HandInfusionGunCategory
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
-        // Create 在这里按输入流体的颜色画注液口 3D 模型（SpoutRenderState，原点 (75,1)，
-        // 还需要一个全局 idGenerator 轮转）；手工工具换成就地画灌注枪图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.INFUSION_GUN), DECOR_X, DECOR_Y);
+        // 注液口 3D 模型，颜色取自槽位流体，取不到则回退成水。
+        // 取流体的路线逐句照抄 Create 的 SpoutFillingCategory（javap 实证）：
+        // 槽名 "fluid" → getDisplayedIngredient(FabricTypes.FLUID_STACK) → IJeiFluidIngredient
+        // → getFluidVariant() → getFluid() + getComponentsPatch()。
+        Optional<IJeiFluidIngredient> ingredient = slotsView.findSlotByName(FLUID_SLOT_NAME)
+                .flatMap(slot -> slot.getDisplayedIngredient(FabricTypes.FLUID_STACK));
+        Fluid fluid = Fluids.WATER;
+        DataComponentPatch patch = DataComponentPatch.EMPTY;
+        if (ingredient.isPresent()) {
+            FluidVariant variant = ingredient.get().getFluidVariant();
+            fluid = variant.getFluid();
+            patch = variant.getComponentsPatch();
+        }
+        graphics.guiRenderState.addPicturesInPictureState(
+                new SpoutRenderState(new Matrix3x2f(graphics.pose()), fluid, patch, 75, 1));
     }
 
     /**

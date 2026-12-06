@@ -15,7 +15,9 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.SawRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -126,6 +128,8 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 70, 6);
         AllGuiTextures.JEI_SHADOW.render(graphics, 55, 55);
         // Create 在这里画机械锯 3D 模型（SawRenderState）；手工工具画自己的图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.HAND_SAW), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 机械锯模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new SawRenderState(new Matrix3x2f(graphics.pose()), 64, 31));
     }
 }

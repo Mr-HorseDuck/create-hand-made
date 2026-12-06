@@ -12,7 +12,10 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.FanRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import net.minecraft.world.level.material.Fluids;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -52,7 +55,7 @@ import java.util.List;
  * <p><b>装饰的中介物（lava / fire）画在哪里：</b>Create 是用
  * {@code FanRenderState(Matrix3x2f, 56, 4, BlockState)} 一次性画「鼓风机 + 熔岩/火」的 3D 模型，
  * 本模组没有那套模型，所以按前几个切片的做法把模型原点换成风箱物品图标
- * （{@code JeiDecor.item(...)}，坐标仍是 56,4）。介质（熔岩桶 / 营火）只体现在<b>类别图标</b>
+ * （{@code FanRenderState}，坐标仍是 56,4）。介质（熔岩桶 / 营火）只体现在<b>类别图标</b>
  * （{@link TwoIconRenderer} 的第二个图标）上 —— 不再单独在面板里画一个小图标，
  * 免得和 {@code JEI_LONG_ARROW}(54,51) 与 {@code JEI_LIGHT}(65,39) 重叠。</p>
  */
@@ -155,6 +158,9 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, ARROW_X, ARROW_Y);
         // Create 在这里画「鼓风机 + 熔岩/火」的 3D 模型（FanRenderState，原点 (56,4)）；
         // 手工风箱画自己的图标，介质见类注释（只出现在类别图标里）。
-        JeiDecor.item(graphics, new ItemStack(ModItems.BELLOWS), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 鼓风机模型，介质为熔岩
+        graphics.guiRenderState.addPicturesInPictureState(
+                new FanRenderState(new Matrix3x2f(graphics.pose()), 56, 4,
+                        Fluids.LAVA.defaultFluidState().createLegacyBlock()));
     }
 }

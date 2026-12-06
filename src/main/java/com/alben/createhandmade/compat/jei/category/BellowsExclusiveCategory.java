@@ -11,7 +11,10 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.FanRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import net.minecraft.world.level.material.Fluids;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -139,7 +142,10 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
         AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
         // Create 在这里画鼓风机的 3D 模型；手工风箱画自己的图标（与其它风箱类别一致）。
-        JeiDecor.item(graphics, new ItemStack(ModItems.BELLOWS), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 鼓风机模型，介质为水
+        graphics.guiRenderState.addPicturesInPictureState(
+                new FanRenderState(new Matrix3x2f(graphics.pose()), 56, 4,
+                        Fluids.WATER.defaultFluidState().createLegacyBlock()));
     }
 
     /**

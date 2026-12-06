@@ -15,7 +15,9 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.PressRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -107,6 +109,8 @@ public class HandPressDepotCategory
         AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
         // Create 在这里画机械压床 3D 模型（PressRenderState，原点 y=-16）；手工工具画自己的图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.PRESS_HAMMER), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 机械压机模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16));
     }
 }

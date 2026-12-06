@@ -15,7 +15,10 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
+import com.zurrtum.create.client.foundation.gui.render.PressRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -130,6 +133,11 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
         // Create 在这里画机械压床 + 工作盆 3D 模型（PressBasinRenderState）；手工工具画自己的图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.PRESS_HAMMER), DECOR_X, DECOR_Y);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
+
+        // 装饰层照抄 Create 对应类别：3D 机械压机模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16));
     }
 }

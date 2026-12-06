@@ -16,7 +16,9 @@ import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.DeployerRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -151,6 +153,8 @@ public class PointerApplicationCategory
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126,
                 holder.value().results().size() > 2 ? 10 : 29);
         // Create 在这里画机械手 3D 模型（DeployerRenderState，原点 (75,-10)）；手工工具画自己的图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.POINTER), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 机械手模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new DeployerRenderState(new Matrix3x2f(graphics.pose()), 75, -10));
     }
 }
