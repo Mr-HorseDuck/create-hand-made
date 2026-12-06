@@ -5,7 +5,12 @@ import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 
+import java.util.Objects;
+
 public record InfusionGunContents(FluidStack fluid) {
+
+    /** 空枪哨兵：无液体。用于把「组件缺失」与「组件存在但为空」在值语义上归一。 */
+    public static final InfusionGunContents DEFAULT = new InfusionGunContents(FluidStack.EMPTY);
 
     /**
      * Create Fly 的 {@code FluidStack} 走 Fabric Transfer API 的单位体系：
@@ -27,6 +32,34 @@ public record InfusionGunContents(FluidStack fluid) {
 
     public static final StreamCodec<RegistryFriendlyByteBuf, InfusionGunContents> STREAM_CODEC =
             FluidStack.OPTIONAL_PACKET_CODEC.map(InfusionGunContents::new, InfusionGunContents::fluid);
+
+    /** 是否等价于「空枪」：无液体（本记录无独立进度字段，默认即空）。 */
+    public boolean isDefault() {
+        return fluid.isEmpty();
+    }
+
+    /**
+     * 值语义相等。
+     *
+     * <p>{@code FluidStack} 没有覆写 {@code equals}，record 自动生成的 {@code equals} 会退化成
+     * 引用比较，导致 {@code ItemStack#isSameItemSameComponents} 恒为 false、物流系统把数量夹成 0。
+     * 这里按业务字段（流体种类 + 组件 + 数量）比较。</p>
+     */
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (!(obj instanceof InfusionGunContents other)) return false;
+        if (fluid.isEmpty() && other.fluid.isEmpty()) return true;
+        if (fluid.isEmpty() || other.fluid.isEmpty()) return false;
+        return fluid.getAmount() == other.fluid.getAmount()
+                && FluidStack.areFluidsAndComponentsEqual(fluid, other.fluid);
+    }
+
+    @Override
+    public int hashCode() {
+        if (fluid.isEmpty()) return 0;
+        return Objects.hash(fluid.getFluid(), fluid.getAmount());
+    }
 
     public boolean isEmpty() {
         return fluid.isEmpty();

@@ -90,6 +90,6 @@ public abstract class ItemInHandRendererMixin {
 
         // 介质必须存在且是合法介质（与渲染器绘制预览的条件严格对应；空手时不能取消，否则会藏掉手臂）
         if (itemStack.isEmpty()) return false;
-        return BellowsMediaRegistry.resolve(itemStack) != null;
+        return BellowsMediaRegistry.isMedia(itemStack);
     }
 }

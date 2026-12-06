@@ -2,6 +2,7 @@ package com.alben.createhandmade.compat.jei;
 
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
+import com.alben.createhandmade.compat.jei.display.BellowsExclusiveDisplay;
 import com.zurrtum.create.client.compat.jei.display.BlockCuttingDisplay;
 import com.zurrtum.create.content.fluids.transfer.FillingInput;
 import com.zurrtum.create.content.kinetics.deployer.ItemApplicationRecipe;
@@ -12,6 +13,9 @@ import mezz.jei.api.recipe.types.IRecipeType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 本模组在 JEI 里注册的 16 个配方类别类型。
@@ -158,6 +162,27 @@ public final class ModJeiTypes {
     /** 风箱 · 洗涤（SPLASHING）+ 本模组 L3 {@code HandMadeBellowsRecipe}（{@code fan_type=splashing}）。 */
     public static final IRecipeType<RecipeHolder<CreateSingleStackRollableRecipe>> BELLOWS_SPLASHING =
             holderType("bellows_splashing");
+
+    /**
+     * 风箱 · 第三方类型独占（v2 新增）：{@code bellows_recipe} 里 {@code fan_type} 既不是
+     * Create 内置四种、又确实注册在 {@code create:fan_processing_type} 上的那些配方。
+     *
+     * <p><b>为什么是工厂方法而不是常量：</b>第三方鼓风类型是运行时才知道的（由它自己的模组
+     * 注册），编译期写不出固定常量。所以按类型 id 现造 {@code IRecipeType} 并缓存 ——
+     * 同一次游戏里同一个类型必须拿到<b>同一个</b> {@code IRecipeType} 实例，
+     * 否则 JEI 会把它们当两个类别（配方 id 撞车、收藏失效）。</p>
+     *
+     * @param fanType 第三方鼓风类型 id（例如 {@code create_dragons_plus:coloring_red}）
+     */
+    public static IRecipeType<BellowsExclusiveDisplay> bellowsExclusive(Identifier fanType) {
+        return EXCLUSIVE_TYPES.computeIfAbsent(fanType, id -> displayType(
+                "bellows_exclusive/" + id.getNamespace() + "/" + id.getPath(),
+                BellowsExclusiveDisplay.class));
+    }
+
+    /** {@link #bellowsExclusive(Identifier)} 的缓存（key 是鼓风类型 id）。 */
+    private static final Map<Identifier, IRecipeType<BellowsExclusiveDisplay>> EXCLUSIVE_TYPES =
+            new ConcurrentHashMap<>();
 
     /**
      * 造一个「纯显示 record」类型的 {@code IRecipeType}（<b>不</b>包 {@code RecipeHolder}）。

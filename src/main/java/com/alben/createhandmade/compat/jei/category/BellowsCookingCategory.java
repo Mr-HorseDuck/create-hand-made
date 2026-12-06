@@ -1,10 +1,10 @@
 package com.alben.createhandmade.compat.jei.category;
 
+import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
 import com.alben.createhandmade.item.ModItems;
-import com.alben.createhandmade.recipe.FanType;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -28,7 +28,7 @@ import java.util.List;
  * 布局<b>逐字节相同</b>（{@code javap -p -c} 对照：两者都是输入槽 {@code (21,48)}、
  * 产物槽 {@code (141,48)}、{@code JEI_SHADOW}(46,27)、{@code JEI_LIGHT}(65,39)、
  * {@code JEI_LONG_ARROW}(54,51)、装饰模型原点 {@code (56,4)}、高度 72），差别只有
- * 「数据源 / 标题 / 图标」。所以这里用一个类 + 构造参数 {@link FanType} 区分，
+ * 「数据源 / 标题 / 图标」。所以这里用一个类 + 构造参数 {@code fanType}（鼓风类型 id，v2 起不再用枚举）区分，
  * 注册时仍是<b>两个独立的 {@code IRecipeType}</b>（{@link ModJeiTypes#BELLOWS_BLASTING} /
  * {@link ModJeiTypes#BELLOWS_SMOKING}，UID 与上游一致）。</p>
  *
@@ -42,7 +42,7 @@ import java.util.List;
  * 「保留显示代理的只有风箱熔炼 / 烟熏这一处」那句话的落地方式 ——
  * 只是 26.1 不需要上游那种 {@code asBellowsCookingProxy} 包装类，一个 record 就够。</p>
  *
- * <p><b>去重规则</b>（两个类别共用，写在 {@link JeiRecipeSource#bellowsCooking(FanType)} 里）：
+ * <p><b>去重规则</b>（两个类别共用，写在 {@link JeiRecipeSource#bellowsCooking(Identifier)} 里）：
  * {@code BLASTING} 的条目排除「有同输入 {@code SMOKING}」的、{@code SMELTING} 的条目排除
  * 「有同输入 {@code BLASTING} 或 {@code SMOKING}」的，判定用
  * {@code SingleRecipeInput} + {@code matches(input, level)}，且自身与被找到的那条都要过
@@ -78,15 +78,15 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
     /** 与两个 Create 类别一致（都是 72）。 */
     private static final int HEIGHT = 72;
 
-    private final FanType fanType;
+    private final Identifier fanType;
     /** 介质物品：熔炼 = 熔岩桶，烟熏 = 营火（对应 Create 图标里的第二个图标）。 */
     private final Item medium;
 
     /**
-     * @param fanType 这个实例服务哪一种鼓风（决定类型 / 标题 / 数据源）
+     * @param fanType 这个实例服务哪一种鼓风（决定类型 / 标题 / 数据源）；v2 起是鼓风类型 id
      * @param medium  图标里的介质物品（不进槽位，只做类别图标）
      */
-    public BellowsCookingCategory(FanType fanType, Item medium) {
+    public BellowsCookingCategory(Identifier fanType, Item medium) {
         this.fanType = fanType;
         this.medium = medium;
     }
@@ -97,19 +97,19 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
      * <p>静态方法而不是实例方法：注册期在 {@code registerRecipes} 里按类型各取一次，
      * 与其它类别的 {@code getRecipes()} 形态保持一致。</p>
      */
-    public static List<BellowsCookingDisplay> getRecipes(FanType fanType) {
+    public static List<BellowsCookingDisplay> getRecipes(Identifier fanType) {
         return JeiRecipeSource.bellowsCooking(fanType);
     }
 
     @Override
     public IRecipeType<BellowsCookingDisplay> getRecipeType() {
-        return fanType == FanType.BLASTING ? ModJeiTypes.BELLOWS_BLASTING : ModJeiTypes.BELLOWS_SMOKING;
+        return BellowsFanTypes.BLASTING.equals(fanType) ? ModJeiTypes.BELLOWS_BLASTING : ModJeiTypes.BELLOWS_SMOKING;
     }
 
     @Override
     public Component getTitle() {
         return Component.translatable(
-                fanType == FanType.BLASTING ? TITLE_KEY_BLASTING : TITLE_KEY_SMOKING);
+                BellowsFanTypes.BLASTING.equals(fanType) ? TITLE_KEY_BLASTING : TITLE_KEY_SMOKING);
     }
 
     @Override

@@ -334,7 +334,7 @@ Create 的鼓风机查的是 `create:blasting` / `create:smoking` / `create:haun
 | 字段 | 必填 | 类型 | 说明 |
 | --- | --- | --- | --- |
 | `type` | ✅ | 字符串 | 固定 `create_hand_made:bellows_recipe` |
-| `fan_type` | ✅ | 字符串 | `blasting` / `smoking` / `haunting` / `splashing` 之一 |
+| `fan_type` | ✅ | 字符串 | 鼓风类型 **id**，如 `create:blasting`；也接受裸名 `blasting`（v2 起兼容旧写法，等价于 `create:blasting`）。类型必须在 `CreateRegistries.FAN_PROCESSING_TYPE` 里注册，第三方模组的类型同样可用 |
 | `ingredients` | ✅ | 数组 | **恰好 1 个物品**（`{ "item": ... }` 或 `{ "tag": ... }`）；**不支持流体** |
 | `results` | ✅ | 数组 | 1–12 个物品：`{ "id": ..., "count": ..., "chance": ... }`（`count` 缺省 1、`chance` 缺省 1.0） |
 
@@ -350,17 +350,22 @@ Create 的鼓风机查的是 `create:blasting` / `create:smoking` / `create:haun
 - ⚠️ **独占配方不受 L2 过滤管辖**（设计决定，不是临时状态）：风箱的加工路径不经过配方池，而 `HandMadeRecipeFilters` 以 `HandMadeTool` 为键、风箱不在该枚举里，所以 L2 的两套 API 对风箱**永远无效**。
   想禁用风箱的鼓风配方，只能从 `RecipeManager` 层面移除那条 Create 配方（会**连带 Create 鼓风机**），或者用本类型的独占配方独立控制。
 
-### `fan_type` 的 4 个取值
+### `fan_type` 的取值
 
-| `fan_type` | 含义 | 需要的副手介质（触媒） | 对应的 Create 鼓风类型 |
+v2 起 `fan_type` 就是 Create 类型注册表里的 **id**（`CreateRegistries.FAN_PROCESSING_TYPE`），
+不再是写死的四值枚举 —— 装了第三方模组（Create: Dragons Plus 等）时，它们的鼓风类型一样能写进来。
+下面四个是 Create 自带的：
+
+| `fan_type` | 旧写法（仍兼容） | 含义 | 需要的副手介质（触媒） |
 | --- | --- | --- | --- |
-| `blasting` | 鼓风熔炼 | 岩浆类（岩浆桶、岩浆块…） | `create:blasting` |
-| `smoking` | 鼓风烟熏 | 营火类 | `create:smoking` |
-| `haunting` | 鼓风缠魂 | 灵魂营火类 | `create:haunting` |
-| `splashing` | 鼓风洗涤 | 水类 | `create:splashing` |
+| `create:blasting` | `blasting` | 鼓风熔炼 | 岩浆类（岩浆桶、岩浆块…） |
+| `create:smoking` | `smoking` | 鼓风烟熏 | 营火类 |
+| `create:haunting` | `haunting` | 鼓风缠魂 | 灵魂营火类 |
+| `create:splashing` | `splashing` | 鼓风洗涤 | 水类 |
 
-> 介质清单不是写死的：它与风箱的介质表（`bellows_media` 数据包 + Create 的触媒标签自动发现）一致，
-> 与现有 4 个风箱 JEI 类别里显示的介质相同。
+> 介质清单不是写死的：它与风箱的介质表（`bellows_media` 数据包 + Create 的触媒标签自动发现，
+> 以及任何 `<命名空间>:fan_processing_catalysts/<类型>` / `<命名空间>:fan_catalysts/<类型>` 标签）一致。
+> 类型不属于上面四个内置值时，JEI 里会单独出现一个「风箱（类型名）」类别。
 
 ### 数据包方式
 
@@ -371,7 +376,7 @@ Create 的鼓风机查的是 `create:blasting` / `create:smoking` / `create:haun
 ```json
 {
   "type": "create_hand_made:bellows_recipe",
-  "fan_type": "blasting",
+  "fan_type": "create:blasting",
   "ingredients": [
     { "item": "minecraft:iron_ingot" }
   ],
@@ -386,7 +391,7 @@ Create 的鼓风机查的是 `create:blasting` / `create:smoking` / `create:haun
 ```json
 {
   "type": "create_hand_made:bellows_recipe",
-  "fan_type": "haunting",
+  "fan_type": "create:haunting",
   "ingredients": [
     { "tag": "minecraft:sand" }
   ],

@@ -206,7 +206,7 @@ public final class BellowsItemModel implements ItemModel {
         // 介质始终放在「另一只手」
         ItemStack media = player.getItemInHand(myHand == InteractionHand.MAIN_HAND
                 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
-        if (media.isEmpty() || BellowsMediaRegistry.resolve(media) == null) {
+        if (media.isEmpty() || !BellowsMediaRegistry.isMedia(media)) {
             return Anim.NONE;
         }
 

@@ -2,6 +2,7 @@ package com.alben.createhandmade;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -71,6 +72,20 @@ public final class ServerConfig {
 
     // ===================== 风箱 =====================
     public final IntValue bellowsChargeTicks = new IntValue("tools.bellows.charge_ticks", 16, 1, 200);
+    /**
+     * 风箱介质类型的覆盖表（v2 新增）。
+     *
+     * <p>一行一条，格式 {@code "<物品或类型 id>=<类型 id | none | 整数>"}：</p>
+     * <ul>
+     *   <li>{@code "minecraft:lava_bucket=dndesires:fan_seething"} —— 把某一物品钉到某类型；</li>
+     *   <li>{@code "minecraft:lava_bucket=none"} —— 这个物品不再当介质；</li>
+     *   <li>{@code "create_dragons_plus:freezing=none"} —— 整套第三方类型禁用；</li>
+     *   <li>{@code "create_dragons_plus:freezing=10} —— 调整类型优先级（越大越优先）。</li>
+     * </ul>
+     * 解析逻辑见 {@code BellowsMediaRegistry#rules()}。
+     */
+    public final StringListValue bellowsTypeOverrides =
+            new StringListValue("tools.bellows.bellows_type_overrides", List.of());
 
     // ===================== 灌注枪 =====================
     public final IntValue infusionGunLongPressThreshold =
@@ -141,9 +156,9 @@ public final class ServerConfig {
     /** 从 JSON 覆盖内存值（缺省键保持当前值）。 */
     public void apply(JsonObject root) {
         for (Value<?> value : ALL_VALUES) {
-            if (root.has(value.path) && root.get(value.path).isJsonPrimitive()) {
+            if (root.has(value.path)) {
                 try {
-                    value.fromJson(root.getAsJsonPrimitive(value.path));
+                    value.fromJson(root.get(value.path));
                 } catch (Exception ex) {
                     CreateHandMade.LOGGER.warn("Invalid value for config key '{}' — keeping current", value.path);
                 }
@@ -183,9 +198,9 @@ public final class ServerConfig {
 
         protected abstract T clamp(T value);
 
-        protected abstract JsonPrimitive toJson();
+        protected abstract JsonElement toJson();
 
-        protected abstract void fromJson(JsonPrimitive primitive);
+        protected abstract void fromJson(JsonElement json);
     }
 
     public static final class IntValue extends Value<Integer> {
@@ -219,8 +234,8 @@ public final class ServerConfig {
         }
 
         @Override
-        protected void fromJson(JsonPrimitive primitive) {
-            set(primitive.getAsInt());
+        protected void fromJson(JsonElement json) {
+            set(json.getAsInt());
         }
     }
 
@@ -259,8 +274,8 @@ public final class ServerConfig {
         }
 
         @Override
-        protected void fromJson(JsonPrimitive primitive) {
-            set(primitive.getAsDouble());
+        protected void fromJson(JsonElement json) {
+            set(json.getAsDouble());
         }
     }
 
@@ -280,8 +295,58 @@ public final class ServerConfig {
         }
 
         @Override
-        protected void fromJson(JsonPrimitive primitive) {
-            set(primitive.getAsBoolean());
+        protected void fromJson(JsonElement json) {
+            set(json.getAsBoolean());
+        }
+    }
+
+    /**
+     * 字符串列表值（v2 新增）：JSON 里是字符串数组，配置界面暂不提供编辑器。
+     *
+     * <p>用 {@link JsonArray} 而不是逗号拼接：条目本身就含 {@code =} 与 {@code :}，
+     * 拼接后再拆容易出错。</p>
+     */
+    public static final class StringListValue extends Value<List<String>> {
+
+        private StringListValue(String path, List<String> defaultValue) {
+            super(path, defaultValue);
+        }
+
+        @Override
+        protected List<String> clamp(List<String> value) {
+            return value == null ? List.of() : List.copyOf(value);
+        }
+
+        @Override
+        protected JsonElement toJson() {
+            JsonArray array = new JsonArray();
+            for (String entry : current) {
+                array.add(entry);
+            }
+            return array;
+        }
+
+        @Override
+        protected void fromJson(JsonElement json) {
+            if (json == null || json.isJsonNull()) {
+                set(List.of());
+                return;
+            }
+            if (!json.isJsonArray()) {
+                // 也接受单个字符串，方便手写配置。
+                set(List.of(json.getAsString()));
+                return;
+            }
+            List<String> list = new ArrayList<>();
+            for (JsonElement element : json.getAsJsonArray()) {
+                if (element != null && element.isJsonPrimitive()) {
+                    String text = element.getAsString();
+                    if (!text.isBlank()) {
+                        list.add(text.trim());
+                    }
+                }
+            }
+            set(list);
         }
     }
 }

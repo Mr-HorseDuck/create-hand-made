@@ -214,12 +214,11 @@ public class PressHammerItem extends Item {
         //   (sin(yaw), -cos(yaw)) —— 朝向的反向量。
         //   所以要把目标推离玩家，这里必须传「目标 → 玩家」的方向；之前传的是
         //   「玩家 → 目标」，减完之后反而把目标往玩家身上拽。
+        //
+        // 26.2 线：knockback 多了 (DamageSource, float damage) 两个参数
+        // （26.1 线是 3 参数版本 —— 这是两条线唯一需要分叉的调用）。
         Vec3 away = player.position().subtract(target.position());
-        // 26.2 起 knockback 必须带 DamageSource（旧的三参重载已移除）。
-        // 第 5 个 float 不参与蓄力强度计算（方法内部只把 power 乘 1 - KNOCKBACK_RESISTANCE），
-        // 传 0 等价于旧版三参语义：击退强度仍是 2.4 × (1 - 击退抗性)。
-        target.knockback(2.4, away.x, away.z,
-                player.damageSources().playerAttack(player), 0.0f);
+        target.knockback(2.4, away.x, away.z, player.damageSources().playerAttack(player), 0f);
     }
 
     @Nullable

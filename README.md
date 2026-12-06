@@ -34,7 +34,7 @@
 # 2) 编译（用项目自带 wrapper，不要用系统 gradle）
 .\gradlew.bat build
 # 3) 产物
-#    build/libs/create_hand_made-0.5.2-beta.jar
+#    build/libs/create_hand_made-0.6.3-beta.jar
 ```
 
 `build.gradle` 通过 `implementation files("libs/create-fly-${create_fly_version}.jar")` 引用前置，
@@ -299,6 +299,36 @@ Create 的 `ItemStackMixin#appendTooltip` 随后就能按物品在 `TooltipModif
 - 26.2 与 26.1.2 的 `AllItemTooltips.register(Item, String)` / `ItemDescription` 签名逐字一致，
   两条线共用同一份代码。
 
+
+### 3.10 上游 0.6.1 → 0.6.3 的移植
+
+上游 `main` 线（1.21.1 NeoForge）从 0.6.1 到 0.6.3 的内容已并入本项目。核心变化是**风箱介质
+从「四个内置枚举」变成了「任意鼓风类型 + 数据包表」**，其余是物流/堆叠/API 的修补。
+
+| 上游版本 | 内容 | 本项目的落地位置 |
+| --- | --- | --- |
+| 0.6.1 | 风箱介质支持第三方鼓风类型（不再局限于内置四种） | `bellows/BellowsFanTypes`、`bellows/BellowsMediaRegistry`（684 行重写）、`item/BellowsItem` |
+| 0.6.1 | 介质表可同时枚举「物品 / 流体 / 催化剂」，并带优先级 | `bellows/BellowsMediaEntry`（`fluids`/`catalysts`/`priority`） |
+| 0.6.1 | 自动发现：扫 `<ns>:fan_processing_catalysts/*` 与 `<ns>:fan_catalysts/*` | `BellowsMediaRegistry` 的自动发现流程 |
+| 0.6.1 | JEI 里每个第三方鼓风类型一个独立类别 | `compat/jei/display/BellowsExclusiveDisplay`、`compat/jei/category/BellowsExclusiveCategory` |
+| 0.6.1 | 服务端可禁用某类型 / 改优先级 | `ServerConfig` 的 `tools.bellows.bellows_type_overrides`（`<type_id>=none` 或 `<type_id>=整数`） |
+| 0.6.2 | 带液体/进度的物品无法被物流请求打包（值语义） | `InfusionGunContents` / `MortarContents` 手写 `equals`/`hashCode` |
+| 0.6.2 | 手锯「看起来相同却不堆叠」 | `HandSawItem` 切回默认配方时**移除**组件，入包一 tick 自愈 |
+| 0.6.2 | 公开工具 API | `api/CreateHandMadeApi`（`API_VERSION = 1`） |
+| 0.6.2 | 灌注枪液体层改走物品渲染 | `client/InfusionGunFluidModel` + `client/FluidLayerRenderer` |
+| 0.6.3 | 专用服务器吸取流体时崩溃 | 本项目本来就绕过 `FluidFX`，直接建 `FluidParticleData` |
+
+- `recipe/FanType.java` 已删除（上游同步删除）。配方 JSON 的 `fan_type` 现在写**类型 id**
+  （`create:blasting`）；裸名（`blasting`）会自动补 `create:` 前缀，旧数据包照常读。
+  详见 `docs/RECIPE_API.md`。
+- 上游 0.6.2 起要求 Create 6.0.10+。本项目两条线依赖的 Create Fly 是 6.0.9-4 / 6.0.9-2，
+  所需 API 完全重叠，因此 `depends.create` 的下限**不动**。
+- 液体层不是上游的 BEWLR（Create Fly 26.1 已删 `CustomRenderedItemModelRenderer`），
+  而是 `minecraft:composite` + 自定义 `ItemModel` + `SpecialModelRenderer`：
+  `items/infusion_gun.json` 把「枪本体模型」与「液体层模型」拼起来，液体画在枪身正面之后
+  （`z = 0.49`），靠枪贴图的透明窗口露出 —— 等效于上游「先画液体再画枪身」。
+  第一/第三人称手持、掉落物、展示框不画液体（平面液体会像浮空的水方块）。
+
 ---
 
 ## 4. NeoForge → Fabric 的等价替换
@@ -475,7 +505,7 @@ fabric/
 ## 8. 验证状态
 
 - `.\gradlew.bat build` → **BUILD SUCCESSFUL**（Gradle 9.8.2 + Loom 1.19.4 + JDK 25），产出
-  `create_hand_made-0.5.2-beta.jar`（约 538 KB，含 JEI 支持的 24 个 class、Mod Menu 的 2 个 class，
+  `create_hand_made-0.6.3-beta.jar`（约 576 KB，含 JEI 支持的 24 个 class、Mod Menu 的 2 个 class，
 以及 226 KB 的 `mod_logo.png` —— 模组图标 512×512）。
 - **Mod Menu 支持的静态验证（已通过）**：
   - jar 内含 `compat/modmenu/CreateHandMadeModMenu.class` 与 `CreateHandMadeConfigScreen.class`；
@@ -510,8 +540,8 @@ fabric/
   - dev 内想直接看到 JEI：把 JEI 发布 jar 丢进 `run/mods/`（Loom 1.19.4 没有 `modLocalRuntime`）。
 - 资源完整性静态校验：8 个 `assets/create_hand_made/items/<id>.json` 全部指向存在的
   `models/item/<id>.json`，10 个模型的 `parent`（`minecraft:item/handheld` / `generated`）
-  与 `layer0` 纹理在合并后的 Minecraft 资源中均能解析；其中 5 个物品定义使用自定义
-  `ItemModel` 类型（`mortar` / `hand_saw` / `bellows` / `stirring_staff`）。
+  与 `layer0` 纹理在合并后的 Minecraft 资源中均能解析；其中 6 个物品定义使用自定义
+  `ItemModel` 类型（`mortar` / `hand_saw` / `bellows` / `stirring_staff` / `infusion_gun`）。
 - `.\gradlew.bat runClient` → 客户端能正常启动、进入世界：
   - `Reloading ResourceManager: vanilla, create, create_hand_made, ...` 成功
   - 资源重载与进入世界后**没有任何** `Unable to load model` / 模型解析相关的 WARN/ERROR

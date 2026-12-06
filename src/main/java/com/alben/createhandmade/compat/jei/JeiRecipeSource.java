@@ -1,8 +1,9 @@
 package com.alben.createhandmade.compat.jei;
 
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
-import com.alben.createhandmade.recipe.FanType;
+import com.alben.createhandmade.compat.jei.display.BellowsExclusiveDisplay;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
@@ -35,7 +36,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -360,7 +363,7 @@ public final class JeiRecipeSource {
     // ==================== 归一化家族（切片 4） ====================
 
     /**
-     * 风箱熔炼（{@link FanType#BLASTING}）与风箱烟熏（{@link FanType#SMOKING}）的归一化取数。
+     * 风箱熔炼（{@link BellowsFanTypes#BLASTING}）与风箱烟熏（{@link BellowsFanTypes#SMOKING}）的归一化取数。
      *
      * <p><b>去重规则逐句照抄 26.1 的 {@code FanBlastingCategory.getRecipes / addRecipe}</b>
      * （{@code javap -p -c} 核对，指令级对照）：</p>
@@ -390,7 +393,7 @@ public final class JeiRecipeSource {
      *
      * @param fanType 只取这个鼓风类型的 L3 配方，并据此决定扫哪几个原版烹饪类型
      */
-    public static List<BellowsCookingDisplay> bellowsCooking(FanType fanType) {
+    public static List<BellowsCookingDisplay> bellowsCooking(Identifier fanType) {
         RecipeMap map = recipeMap();
         if (map == RecipeMap.EMPTY) {
             return List.of();
@@ -403,14 +406,14 @@ public final class JeiRecipeSource {
         ContextMap context = level == null ? null : SlotDisplayContext.fromLevel(level);
 
         List<BellowsCookingDisplay> list = new ArrayList<>();
-        if (fanType == FanType.BLASTING) {
+        if (BellowsFanTypes.BLASTING.equals(fanType)) {
             for (RecipeHolder<?> holder : blasting) {
                 addCooking(list, holder, level, context, null, smoking);
             }
             for (RecipeHolder<?> holder : singleItemRecipes(map, RecipeType.SMELTING)) {
                 addCooking(list, holder, level, context, blasting, smoking);
             }
-        } else if (fanType == FanType.SMOKING) {
+        } else if (BellowsFanTypes.SMOKING.equals(fanType)) {
             for (RecipeHolder<?> holder : smoking) {
                 addCooking(list, holder, level, context, null, null);
             }
@@ -513,9 +516,15 @@ public final class JeiRecipeSource {
         return ingredient.display().resolveForFirstStack(context);
     }
 
-    /** 本模组 L3 {@code bellows_recipe} 里 {@code fan_type} 匹配的那一支（多产物只取第一个）。 */
+    /**
+     * 本模组 L3 {@code bellows_recipe} 里 {@code fan_type} 匹配的那一支（多产物只取第一个）。
+     *
+     * <p>v2 起 {@code fan_type} 是任意鼓风类型 id，所以这里只做 id 相等比较，
+     * 不再要求它属于模组内置的四个类型 —— 第三方类型的 L3 配方由 JEI 里
+     * 各自的「风箱独占」类别（{@code BellowsExclusiveCategory}）展示。</p>
+     */
     private static void appendBellowsCookingL3(List<BellowsCookingDisplay> target, RecipeMap map,
-                                               FanType fanType) {
+                                               Identifier fanType) {
         RecipeType<?> type = l3Bellows();
         for (RecipeHolder<?> holder : map.values()) {
             if (holder.value().getType() != type) {
@@ -524,7 +533,7 @@ public final class JeiRecipeSource {
             if (!(holder.value() instanceof HandMadeBellowsRecipe recipe)) {
                 continue;
             }
-            if (recipe.fanType() != fanType) {
+            if (!fanType.equals(recipe.fanType())) {
                 continue;
             }
             List<ProcessingOutput> results = recipe.results();
@@ -540,6 +549,78 @@ public final class JeiRecipeSource {
             target.add(new BellowsCookingDisplay(holder.id().identifier(), recipe.ingredient(),
                     ItemStackTemplate.fromNonEmptyStack(stack)));
         }
+    }
+
+    /**
+     * 「风箱独占」类别里能出现的鼓风类型 id（v2 新增）。
+     *
+     * <p>口径：{@code bellows_recipe} 里 {@code fan_type} 既<b>不是</b> Create 内置四种、
+     * 又确实注册在 {@code create:fan_processing_type} 注册表上的类型。内置四种有自己的类别
+     * （熔炼 / 烟熏 / 缠魂 / 喷溅），第三方类型则统一进「风箱独占」。</p>
+     *
+     * <p>返回顺序按配方遍历顺序去重（{@link RecipeMap#values()} 本身稳定），
+     * 这样每次重载后 JEI 的类别顺序不会跳。</p>
+     */
+    public static List<Identifier> exclusiveFanTypes() {
+        RecipeMap map = recipeMap();
+        if (map == RecipeMap.EMPTY) {
+            return List.of();
+        }
+        RecipeType<?> type = l3Bellows();
+        Set<Identifier> ids = new LinkedHashSet<>();
+        for (RecipeHolder<?> holder : map.values()) {
+            if (holder.value().getType() != type) {
+                continue;
+            }
+            if (!(holder.value() instanceof HandMadeBellowsRecipe recipe)) {
+                continue;
+            }
+            Identifier fanType = recipe.fanType();
+            if (BellowsFanTypes.isBuiltIn(fanType) || !BellowsFanTypes.isRegistered(fanType)) {
+                continue;
+            }
+            ids.add(fanType);
+        }
+        return List.copyOf(ids);
+    }
+
+    /**
+     * 某个第三方鼓风类型下的风箱独占配方（多产物全收，不抹概率 —— 独占配方没有烹饪语义）。
+     *
+     * <p>产物为空的配方整条跳过：JEI 里「有输入没产物」的条目会被玩家当成 bug 报上来，
+     * 与服务端 {@code BellowsItem} 的处理也一致（空产物等于没反应）。</p>
+     */
+    public static List<BellowsExclusiveDisplay> bellowsExclusive(Identifier fanType) {
+        RecipeMap map = recipeMap();
+        if (map == RecipeMap.EMPTY) {
+            return List.of();
+        }
+        RecipeType<?> type = l3Bellows();
+        List<BellowsExclusiveDisplay> list = new ArrayList<>();
+        for (RecipeHolder<?> holder : map.values()) {
+            if (holder.value().getType() != type) {
+                continue;
+            }
+            if (!(holder.value() instanceof HandMadeBellowsRecipe recipe)) {
+                continue;
+            }
+            if (!fanType.equals(recipe.fanType())) {
+                continue;
+            }
+            List<ItemStackTemplate> results = new ArrayList<>();
+            for (ProcessingOutput output : recipe.results()) {
+                ItemStack stack = output.create();
+                if (!stack.isEmpty()) {
+                    results.add(ItemStackTemplate.fromNonEmptyStack(stack));
+                }
+            }
+            if (results.isEmpty()) {
+                continue;
+            }
+            list.add(new BellowsExclusiveDisplay(holder.id().identifier(), fanType, recipe.ingredient(),
+                    List.copyOf(results)));
+        }
+        return list;
     }
 
     /**
