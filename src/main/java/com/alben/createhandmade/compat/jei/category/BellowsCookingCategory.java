@@ -52,7 +52,8 @@ import java.util.List;
  *
  * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
  * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code FanBlastingCategory.draw} 的
- * {@code JEI_SHADOW}(46,27) + {@code JEI_LIGHT}(65,39) + {@code JEI_LONG_ARROW}(54,51)，
+ * {@code JEI_SHADOW}(46,27) + {@code JEI_LONG_ARROW}(54,51)，**只画一道影子**（Create 在
+ * {@code (65,39)} 那道 {@code JEI_LIGHT} 我们不用 —— 放大 2 倍的风箱压在两道底纹上会显脏），
  * 风箱放在 {@code (72, 4, 100)}（{@code shake = sin(时间 × 0.4f) × 2f} 上下轻抖）。
  * 不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
  *
@@ -148,8 +149,9 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
     @Override
     public void draw(BellowsCookingDisplay recipe, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
+        // 只画一道影子：Create 的 FanBlastingCategory 在 (65,39) 还有一道 JEI_LIGHT，
+        // 但手工风箱在面板中央画的是 2 倍大的风箱物品，两道影子会叠在物品下面显脏。
         AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
-        AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54, 51);
 
         // 风箱上下轻抖（照抄 1.21 上游）

@@ -238,9 +238,13 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   指杆与搅拌杖轻摇。**纹理坐标一律用 Create 26.1 自己类别的坐标**（那套是按我们的槽位布局摆的，
   箭头才会落在输入槽与输出槽之间）：锯 `(70,6)/(55,55)`、切石 `(31,6)/(16,50)`、
   磨石 `(85,32)/(43,4)/(32,40)`、粉碎 `(72,7)`、压机 `(61,41)/(52,54)`、
-  风扇 `(46,27)/(65,39)`（喷溅那条是两条 `JEI_SHADOW`）+ 带 `shift` 的 `JEI_LONG_ARROW`。
-  工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` 等），**不压任何槽位**。
-  两个工作盆类别只有 `BasinCategory.drawBackground` + 工具，**不画 3D 机器模型**。
+  风扇 `JEI_SHADOW(46,27)` + 带 `shift` 的 `JEI_LONG_ARROW` —— **只画一道影子**，
+  不用 Create 在 `(65,39)` 的第二道底纹（放大 2 倍的物品压上去会显脏）。
+  工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` / 研钵 `(40,4)` 等），**不压任何槽位**。
+  两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin()` 画
+  **只有工作盆**的倾斜方块（`rotate(-15.5f, 22.5f, 0f)` + `scale(23)` + `at(91,30,100)`，
+  对齐上游 `lighting()`/`atLocal()` 那句的观感）；锤子 / 搅拌杖以 `z = 200` 叠在盆前，
+  **不画搅拌器，也不画压机**。
   **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`

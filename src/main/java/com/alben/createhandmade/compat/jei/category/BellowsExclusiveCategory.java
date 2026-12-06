@@ -45,7 +45,7 @@ import java.util.Locale;
  *
  * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
  * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b>（参考 {@code FanBlastingCategory}）——
- * {@code JEI_SHADOW}(46,27) + {@code JEI_LIGHT}(65,39) + {@code JEI_LONG_ARROW}(54 + 7 * shift, 51)，
+ * {@code JEI_SHADOW}(46,27) + {@code JEI_LONG_ARROW}(54 + 7 * shift, 51)，只画一道影子（同其余风箱类别），
  * 风箱放在 {@code (72, 4, 100)}（{@code shake = sin(时间 × 0.4f) × 2f}）。
  * 不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
  */
@@ -144,7 +144,6 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
     public void draw(BellowsExclusiveDisplay recipe, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
-        AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
         // 箭头 x 与槽位共用同一个 shift（上游 FanBlastingCategory 的写法）。
         int shift = 1 - Math.min(3, recipe.results().size());
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);

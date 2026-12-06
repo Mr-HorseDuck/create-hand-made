@@ -1,11 +1,14 @@
 package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
+import com.zurrtum.create.AllBlocks;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.content.kinetics.mixer.CompactingRecipe;
 import com.zurrtum.create.content.kinetics.mixer.MixingRecipe;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.List;
 
@@ -60,5 +63,24 @@ final class BasinSlots {
             return handMade.fluidResults();
         }
         return List.of();
+    }
+
+    /**
+     * 面板中央的<b>工作盆</b>（只画盆，不画搅拌器 / 压机）。
+     *
+     * <p>上游 1.21 是 {@code GuiGameElement.of(AllBlocks.BASIN.getDefaultState())
+     * .lighting(AnimatedKinetics.DEFAULT_LIGHTING).atLocal(0, 1.65, 0).scale(23)}；
+     * 26.1 的 {@code catnip.GuiGameElement} 没有 {@code lighting()} / {@code atLocal()}，
+     * 所以用 {@code rotate(-15.5f, 22.5f, 0f)} + {@code at(91, 30, 100)} + {@code scale(23)}
+     * 复现同样的俯视倾斜观感（倾角三元组与上游一致）。</p>
+     *
+     * <p>工具物品在 {@code z = 200}（更靠前），所以锤子 / 搅拌杖叠在盆前面。</p>
+     */
+    static void drawBasin(GuiGraphicsExtractor graphics) {
+        GuiGameElement.of(AllBlocks.BASIN.defaultBlockState())
+                .rotate(-15.5f, 22.5f, 0f)
+                .scale(23)
+                .<GuiGameElement.GuiBlockStateRenderBuilder>at(91, 30, 100)
+                .render(graphics);
     }
 }
