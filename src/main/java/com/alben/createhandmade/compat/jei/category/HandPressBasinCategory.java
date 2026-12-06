@@ -5,6 +5,7 @@ import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
+import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
@@ -99,7 +100,7 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
     public IDrawable getIcon() {
         // Create 是 (机械压床, 工作盆)；这里换成 (冲压锤, 炼药锅) —— 炼药锅是原版物品，
         // 语义上就是「盆」，不用为此依赖 Create 的 AllItems.BASIN。
-        return new TwoIconRenderer(ModItems.PRESS_HAMMER, Items.CAULDRON);
+        return new TwoIconRenderer(ModItems.PRESS_HAMMER, AllItems.BASIN);
     }
 
     // getHeight() 由 BasinCategory 提供（103），不覆写。
@@ -129,6 +130,6 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
         // Create 在这里画机械压床 + 工作盆 3D 模型（PressBasinRenderState）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.PRESS_HAMMER), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.PRESS_HAMMER), DECOR_X, DECOR_Y);
     }
 }

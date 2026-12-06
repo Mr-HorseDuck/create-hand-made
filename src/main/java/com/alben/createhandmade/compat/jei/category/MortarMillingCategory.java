@@ -114,6 +114,6 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 43, 4);
         AllGuiTextures.JEI_SHADOW.render(graphics, 32, 40);
         // Create 在这里画磨盘 3D 模型（MillstoneRenderState）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.MORTAR), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.MORTAR), DECOR_X, DECOR_Y);
     }
 }

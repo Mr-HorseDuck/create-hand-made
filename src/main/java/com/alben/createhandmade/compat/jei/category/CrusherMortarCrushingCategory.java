@@ -152,6 +152,6 @@ public class CrusherMortarCrushingCategory
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 72, 7);
         // Create 在这里画粉碎轮 3D 模型（CrushWheelRenderState）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.CRUSHER_MORTAR), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.CRUSHER_MORTAR), DECOR_X, DECOR_Y);
     }
 }

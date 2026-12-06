@@ -107,6 +107,6 @@ public class HandPressDepotCategory
         AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
         // Create 在这里画机械压床 3D 模型（PressRenderState，原点 y=-16）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.PRESS_HAMMER), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.PRESS_HAMMER), DECOR_X, DECOR_Y);
     }
 }
