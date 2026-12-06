@@ -235,9 +235,12 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   `GuiGameElement.of(new ItemStack(ModItems.X)).at(x, y, z).scale(2).render(graphics)` **放大 2 倍**，
   并由 `AnimationTickHolder.getTicks()/getPartialTicks()` 驱动抖动：锯沿 45° 斜抖
   （`shake = sin(t × 0.4f) × 2.5f`）、研钵/碾钵/风箱纯 Y 轴抖、冲压锤用 `abs(sin)` 单向砸击、
-  指杆与搅拌杖轻摇。两个工作盆类别（冲压锤成型 / 搅拌杖混合）保留 Create 26.x 的盆体渲染状态
-  （`PressRenderState(73,-16)` / `MixingBasinRenderState(91,-5)`，因为 `catnip.GuiGameElement`
-  没有上游那句 `lighting(...)` / `atLocal(...)`），工具抖动画在上面。
+  指杆与搅拌杖轻摇。**纹理坐标一律用 Create 26.1 自己类别的坐标**（那套是按我们的槽位布局摆的，
+  箭头才会落在输入槽与输出槽之间）：锯 `(70,6)/(55,55)`、切石 `(31,6)/(16,50)`、
+  磨石 `(85,32)/(43,4)/(32,40)`、粉碎 `(72,7)`、压机 `(61,41)/(52,54)`、
+  风扇 `(46,27)/(65,39)`（喷溅那条是两条 `JEI_SHADOW`）+ 带 `shift` 的 `JEI_LONG_ARROW`。
+  工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` 等），**不压任何槽位**。
+  两个工作盆类别只有 `BasinCategory.drawBackground` + 工具，**不画 3D 机器模型**。
   **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`
