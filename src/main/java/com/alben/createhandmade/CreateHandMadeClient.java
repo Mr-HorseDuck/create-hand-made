@@ -1,6 +1,7 @@
 package com.alben.createhandmade;
 
 import com.alben.createhandmade.client.BellowsItemModel;
+import com.alben.createhandmade.client.CreateHandMadeTooltips;
 import com.alben.createhandmade.client.HandSawHudRenderer;
 import com.alben.createhandmade.client.HandSawItemModel;
 import com.alben.createhandmade.client.MortarItemModel;
@@ -32,5 +33,8 @@ public class CreateHandMadeClient implements ClientModInitializer {
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(CreateHandMade.MODID, "hand_saw_hud"),
                 new HandSawHudRenderer());
+
+        // 8 件工具挂进 Create 的 tooltip 体系（语言键早就写好了，只差注册）
+        CreateHandMadeTooltips.register();
     }
 }
