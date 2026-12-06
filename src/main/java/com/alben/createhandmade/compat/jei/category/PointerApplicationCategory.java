@@ -151,6 +151,6 @@ public class PointerApplicationCategory
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126,
                 holder.value().results().size() > 2 ? 10 : 29);
         // Create 在这里画机械手 3D 模型（DeployerRenderState，原点 (75,-10)）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.POINTER), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.POINTER), DECOR_X, DECOR_Y);
     }
 }

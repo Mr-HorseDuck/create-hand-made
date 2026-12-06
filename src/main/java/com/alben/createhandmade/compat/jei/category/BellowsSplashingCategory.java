@@ -123,6 +123,6 @@ public class BellowsSplashingCategory
         AllGuiTextures.JEI_SHADOW.render(graphics, 65, 39);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
         // Create 在这里画鼓风机 3D 模型（FanRenderState）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.BELLOWS), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.BELLOWS), DECOR_X, DECOR_Y);
     }
 }

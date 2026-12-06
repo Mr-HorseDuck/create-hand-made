@@ -126,6 +126,6 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 70, 6);
         AllGuiTextures.JEI_SHADOW.render(graphics, 55, 55);
         // Create 在这里画机械锯 3D 模型（SawRenderState）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.HAND_SAW), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.HAND_SAW), DECOR_X, DECOR_Y);
     }
 }

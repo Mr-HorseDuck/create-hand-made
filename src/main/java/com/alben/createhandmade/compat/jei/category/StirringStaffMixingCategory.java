@@ -5,6 +5,7 @@ import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
+import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
@@ -84,7 +85,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
     @Override
     public IDrawable getIcon() {
         // Create 是 (机械搅拌器, 工作盆)；这里换成 (搅拌杖, 炼药锅)。
-        return new TwoIconRenderer(ModItems.STIRRING_STAFF, Items.CAULDRON);
+        return new TwoIconRenderer(ModItems.STIRRING_STAFF, AllItems.BASIN);
     }
 
     // getHeight() 由 BasinCategory 提供（103），不覆写。
@@ -119,7 +120,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
         // Create 在这里画搅拌器 + 工作盆 3D 模型（MixingBasinRenderState）；手工工具画自己的图标。
-        graphics.item(new ItemStack(ModItems.STIRRING_STAFF), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.STIRRING_STAFF), DECOR_X, DECOR_Y);
     }
 
     /**
@@ -223,7 +224,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                          GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
             // 药水只有一个流体产物 ⇒ count = 1 ⇒ 箭头落在 (136, 32)，与 PotionCategory 相同。
             drawBackground(holder.value(), graphics, 1);
-            graphics.item(new ItemStack(ModItems.STIRRING_STAFF), DECOR_X, DECOR_Y);
+            JeiDecor.item(graphics, new ItemStack(ModItems.STIRRING_STAFF), DECOR_X, DECOR_Y);
         }
     }
 }

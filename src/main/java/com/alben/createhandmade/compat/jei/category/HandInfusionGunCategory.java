@@ -152,7 +152,7 @@ public class HandInfusionGunCategory
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
         // Create 在这里按输入流体的颜色画注液口 3D 模型（SpoutRenderState，原点 (75,1)，
         // 还需要一个全局 idGenerator 轮转）；手工工具换成就地画灌注枪图标。
-        graphics.item(new ItemStack(ModItems.INFUSION_GUN), DECOR_X, DECOR_Y);
+        JeiDecor.item(graphics, new ItemStack(ModItems.INFUSION_GUN), DECOR_X, DECOR_Y);
     }
 
     /**
