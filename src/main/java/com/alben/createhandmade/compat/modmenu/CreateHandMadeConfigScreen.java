@@ -6,6 +6,7 @@ import net.minecraft.client.OptionInstance;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -44,12 +45,16 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
     protected void addOptions() {
         String section = null;
         for (ServerConfig.Value<?> value : ServerConfig.allValues()) {
+            OptionInstance<?> option = optionFor(value);
+            if (option == null) {
+                continue;
+            }
             String owner = sectionOf(value.getPath());
             if (!owner.equals(section)) {
                 section = owner;
                 list.addHeader(Component.translatable(KEY_PREFIX + "tools." + owner));
             }
-            list.addBig(optionFor(value));
+            list.addBig(option);
         }
     }
 
@@ -61,7 +66,21 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
 
     // ===================== 构造 OptionInstance =====================
 
+    /**
+     * 给一条配置造控件；返回 {@code null} 表示这一类值在界面上没有编辑器（例如
+     * {@code bellows_type_overrides} 这种字符串列表，只能手改 JSON）。
+     *
+     * <p>v2 新增的 {@link ServerConfig.StringListValue} 就属于「无编辑器」那一类：
+     * 它是一组 {@code "<item>=<type>"} 规则，原版控件装不下，用一个文本框编辑反而更容易写错，
+     * 所以界面上跳过（JSON 里照常保存/读取）。</p>
+     */
+    @Nullable
     private static OptionInstance<?> optionFor(ServerConfig.Value<?> value) {
+        if (!(value instanceof ServerConfig.BoolValue)
+                && !(value instanceof ServerConfig.IntValue)
+                && !(value instanceof ServerConfig.DoubleValue)) {
+            return null;
+        }
         String captionKey = KEY_PREFIX + value.getPath();
         Component description = Component.translatable(KEY_PREFIX + "tools." + sectionOf(value.getPath()) + ".tooltip");
 

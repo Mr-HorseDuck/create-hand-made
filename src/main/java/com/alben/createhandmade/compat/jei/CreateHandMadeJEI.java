@@ -1,7 +1,9 @@
 package com.alben.createhandmade.compat.jei;
 
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.category.BellowsCookingCategory;
+import com.alben.createhandmade.compat.jei.category.BellowsExclusiveCategory;
 import com.alben.createhandmade.compat.jei.category.BellowsHauntingCategory;
 import com.alben.createhandmade.compat.jei.category.BellowsSplashingCategory;
 import com.alben.createhandmade.compat.jei.category.CrusherMortarCrushingCategory;
@@ -14,14 +16,17 @@ import com.alben.createhandmade.compat.jei.category.MortarMillingCategory;
 import com.alben.createhandmade.compat.jei.category.PointerApplicationCategory;
 import com.alben.createhandmade.compat.jei.category.StirringStaffMixingCategory;
 import com.alben.createhandmade.item.ModItems;
-import com.alben.createhandmade.recipe.FanType;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 本模组的 JEI 插件入口。
@@ -73,12 +78,33 @@ public class CreateHandMadeJEI implements IModPlugin {
             new StirringStaffMixingCategory.Brewing();
     private static final PointerApplicationCategory POINTER_APPLICATION =
             new PointerApplicationCategory();
-    // 归一化家族（切片 4）：一个类两个实例，靠 fanType + 介质图标区分。
+    // 归一化家族（切片 4）：一个类两个实例，靠 fanType（鼓风类型 id）+ 介质图标区分。
     private static final BellowsCookingCategory BELLOWS_BLASTING =
-            new BellowsCookingCategory(FanType.BLASTING, Items.LAVA_BUCKET);
+            new BellowsCookingCategory(BellowsFanTypes.BLASTING, Items.LAVA_BUCKET);
     private static final BellowsCookingCategory BELLOWS_SMOKING =
-            new BellowsCookingCategory(FanType.SMOKING, Items.CAMPFIRE);
+            new BellowsCookingCategory(BellowsFanTypes.SMOKING, Items.CAMPFIRE);
     private static final HandInfusionGunCategory HAND_INFUSION_GUN = new HandInfusionGunCategory();
+
+    /**
+     * 「风箱 · 第三方类型独占」类别实例（v2 新增）。
+     *
+     * <p>惰性构建：这些东西的数量取决于<b>数据包 + 第三方模组</b>（每个非内置的
+     * {@code fan_type} 一个），只能在 JEI 注册时才问 {@link JeiRecipeSource}。
+     * 三处注册（categories / recipes / catalysts）都走同一个缓存列表，
+     * 保证三个阶段看到的实例是同一批。</p>
+     */
+    private List<BellowsExclusiveCategory> exclusiveCategories;
+
+    private List<BellowsExclusiveCategory> exclusiveCategories() {
+        if (exclusiveCategories == null) {
+            List<BellowsExclusiveCategory> list = new ArrayList<>();
+            for (Identifier fanType : JeiRecipeSource.exclusiveFanTypes()) {
+                list.add(new BellowsExclusiveCategory(fanType));
+            }
+            exclusiveCategories = list;
+        }
+        return exclusiveCategories;
+    }
 
     @Override
     public Identifier getPluginUid() {
@@ -128,6 +154,11 @@ public class CreateHandMadeJEI implements IModPlugin {
                 BELLOWS_BLASTING,
                 BELLOWS_SMOKING,
                 HAND_INFUSION_GUN);
+        // v2：每个「非内置鼓风类型」的风箱独占类别（数量运行时才知道，见 exclusiveCategories()）。
+        List<BellowsExclusiveCategory> exclusive = exclusiveCategories();
+        if (!exclusive.isEmpty()) {
+            registration.addRecipeCategories(exclusive.toArray(new IRecipeCategory<?>[0]));
+        }
     }
 
     /**
@@ -154,12 +185,17 @@ public class CreateHandMadeJEI implements IModPlugin {
                 StirringStaffMixingCategory.Brewing.getRecipes());
         registration.addRecipes(ModJeiTypes.POINTER_APPLICATION,
                 PointerApplicationCategory.getRecipes());
-        // 归一化家族：熔炼 / 烟熏共用 BellowsCookingCategory，靠 FanType 决定数据源与显示类型。
+        // 归一化家族：熔炼 / 烟熏共用 BellowsCookingCategory，靠鼓风类型 id 决定数据源与显示类型。
         registration.addRecipes(ModJeiTypes.BELLOWS_BLASTING,
-                BellowsCookingCategory.getRecipes(FanType.BLASTING));
+                BellowsCookingCategory.getRecipes(BellowsFanTypes.BLASTING));
         registration.addRecipes(ModJeiTypes.BELLOWS_SMOKING,
-                BellowsCookingCategory.getRecipes(FanType.SMOKING));
+                BellowsCookingCategory.getRecipes(BellowsFanTypes.SMOKING));
         registration.addRecipes(ModJeiTypes.HAND_INFUSION_GUN, HandInfusionGunCategory.getRecipes());
+        // v2：第三方鼓风类型的独占配方（每个类型一个类别）。
+        for (BellowsExclusiveCategory category : exclusiveCategories()) {
+            registration.addRecipes(category.getRecipeType(),
+                    BellowsExclusiveCategory.getRecipes(category.getFanType()));
+        }
     }
 
     /**
@@ -186,5 +222,9 @@ public class CreateHandMadeJEI implements IModPlugin {
         registration.addCraftingStation(ModJeiTypes.BELLOWS_BLASTING, ModItems.BELLOWS);
         registration.addCraftingStation(ModJeiTypes.BELLOWS_SMOKING, ModItems.BELLOWS);
         registration.addCraftingStation(ModJeiTypes.HAND_INFUSION_GUN, ModItems.INFUSION_GUN);
+        // v2：第三方类型的独占类别同样由风箱触发。
+        for (BellowsExclusiveCategory category : exclusiveCategories()) {
+            registration.addCraftingStation(category.getRecipeType(), ModItems.BELLOWS);
+        }
     }
 }

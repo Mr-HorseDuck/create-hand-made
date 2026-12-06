@@ -1,9 +1,9 @@
 package com.alben.createhandmade.compat.jei.category;
 
+import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
-import com.alben.createhandmade.recipe.FanType;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
@@ -61,7 +61,7 @@ public class BellowsSplashingCategory
         JeiRecipeSource.appendRollable(list, AllRecipeTypes.SPLASHING, null, null);
         JeiRecipeSource.appendRollable(list, JeiRecipeSource.l3Bellows(), null,
                 recipe -> recipe instanceof HandMadeBellowsRecipe bellows
-                        && bellows.fanType() == FanType.SPLASHING);
+                        && BellowsFanTypes.SPLASHING.equals(bellows.fanType()));
         return list;
     }
 

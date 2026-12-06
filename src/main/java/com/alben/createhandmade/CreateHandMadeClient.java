@@ -4,6 +4,7 @@ import com.alben.createhandmade.client.BellowsItemModel;
 import com.alben.createhandmade.client.CreateHandMadeTooltips;
 import com.alben.createhandmade.client.HandSawHudRenderer;
 import com.alben.createhandmade.client.HandSawItemModel;
+import com.alben.createhandmade.client.InfusionGunFluidModel;
 import com.alben.createhandmade.client.MortarItemModel;
 import com.alben.createhandmade.client.StirringStaffItemModel;
 import com.alben.createhandmade.network.client.ClientPayloadHandler;
@@ -28,6 +29,8 @@ public class CreateHandMadeClient implements ClientModInitializer {
         ItemModels.ID_MAPPER.put(HandSawItemModel.TYPE_ID, HandSawItemModel.Unbaked.MAP_CODEC);
         ItemModels.ID_MAPPER.put(BellowsItemModel.TYPE_ID, BellowsItemModel.Unbaked.MAP_CODEC);
         ItemModels.ID_MAPPER.put(StirringStaffItemModel.TYPE_ID, StirringStaffItemModel.Unbaked.MAP_CODEC);
+        // 灌注枪的液体层：与枪本体模型在 items/infusion_gun.json 里用 minecraft:composite 拼起来
+        ItemModels.ID_MAPPER.put(InfusionGunFluidModel.TYPE_ID, InfusionGunFluidModel.Unbaked.MAP_CODEC);
 
         // 手锯 HUD（旧版是 NeoForge 的 RenderGuiEvent.Post）
         HudElementRegistry.addLast(

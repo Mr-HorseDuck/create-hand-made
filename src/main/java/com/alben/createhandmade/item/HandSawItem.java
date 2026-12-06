@@ -26,6 +26,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -592,12 +594,33 @@ public class HandSawItem extends Item {
 
         int current = saw.getOrDefault(ModDataComponents.HAND_SAW_RECIPE_INDEX, 0);
         int next = (current + 1) % recipes.size();
-        saw.set(ModDataComponents.HAND_SAW_RECIPE_INDEX, next);
+        if (next == 0) {
+            // 回到默认配方（序号 1）⇒ 移除组件而不是写入 0：否则会留下一份 index=0 的组件，
+            // 与「全新手锯」看起来完全相同、却因为组件存在与否不同而无法堆叠。
+            saw.remove(ModDataComponents.HAND_SAW_RECIPE_INDEX);
+        } else {
+            saw.set(ModDataComponents.HAND_SAW_RECIPE_INDEX, next);
+        }
 
         level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(),
                 SoundSource.PLAYERS, 0.5f, 1.4f);
 
         return InteractionResult.SUCCESS_SERVER;
+    }
+
+    // ================= 存量数据自愈 =================
+
+    /**
+     * 存量数据自愈：旧版本切换回默认配方时会写入 {@code hand_saw_recipe_index = 0}，
+     * 而全新手锯没有这个组件 —— 两者外观相同却因组件存在与否不同而无法堆叠。
+     * 在服务端把 {@code <= 0} 的组件移除，玩家把旧手锯放进背包一 tick 即可恢复可堆叠。
+     */
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, @Nullable EquipmentSlot slot) {
+        Integer index = stack.get(ModDataComponents.HAND_SAW_RECIPE_INDEX);
+        if (index != null && index <= 0) {
+            stack.remove(ModDataComponents.HAND_SAW_RECIPE_INDEX);
+        }
     }
 
     // ================= 斧头兜底：去皮 / 刮铜 / 去蜡 =================

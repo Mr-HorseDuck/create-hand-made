@@ -528,7 +528,7 @@ public class InfusionGunItem extends Item {
      * 从方块位置读出一个"源流体"（1000mB）。
      * 只处理源方块 + 有方块形式的流体；否则返回空。
      */
-    private static FluidStack getFluidFromSource(Level level, BlockPos pos) {
+    public static FluidStack getFluidFromSource(Level level, BlockPos pos) {
         FluidState state = level.getFluidState(pos);
         if (state.isEmpty()) return FluidStack.EMPTY;
         if (!state.isSource()) return FluidStack.EMPTY;

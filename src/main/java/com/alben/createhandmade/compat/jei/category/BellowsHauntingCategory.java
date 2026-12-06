@@ -1,9 +1,9 @@
 package com.alben.createhandmade.compat.jei.category;
 
+import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
-import com.alben.createhandmade.recipe.FanType;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
@@ -39,7 +39,7 @@ import java.util.List;
  * 鼓风缠魂）+ 本模组 L3 {@code HandMadeBellowsRecipe}，后者用 {@code fan_type} 字段区分四种鼓风。
  * 两个 record 都 implements {@link CreateSingleStackRollableRecipe}，所以
  * <b>不需要</b>上游的 {@code asBellowsProcessingProxy} 那套显示代理 —— L3 靠
- * {@code fanType() == FanType.HAUNTING} 直接筛进来即可，多产物与概率照常渲染。</p>
+ * {@code BellowsFanTypes.HAUNTING.equals(bellows.fanType())} 直接筛进来即可，多产物与概率照常渲染。</p>
  *
  * <p><b>L2 过滤为什么是 null：</b>风箱不是 {@code HandMadeTool} 的枚举常量（见
  * {@code HandMadeTool} 的类注释：风箱走 Create 的 {@code FanProcessingType}，不进 Pool），
@@ -69,7 +69,7 @@ public class BellowsHauntingCategory
         JeiRecipeSource.appendRollable(list, AllRecipeTypes.HAUNTING, null, null);
         JeiRecipeSource.appendRollable(list, JeiRecipeSource.l3Bellows(), null,
                 recipe -> recipe instanceof HandMadeBellowsRecipe bellows
-                        && bellows.fanType() == FanType.HAUNTING);
+                        && BellowsFanTypes.HAUNTING.equals(bellows.fanType()));
         return list;
     }
 

@@ -1,6 +1,14 @@
 {
   "model": {
-    "type": "minecraft:model",
-    "model": "create_hand_made:item/infusion_gun"
+    "type": "minecraft:composite",
+    "models": [
+      {
+        "type": "minecraft:model",
+        "model": "create_hand_made:item/infusion_gun"
+      },
+      {
+        "type": "create_hand_made:infusion_gun_fluid"
+      }
+    ]
   }
 }
