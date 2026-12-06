@@ -9,7 +9,9 @@ import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import com.zurrtum.create.client.foundation.gui.render.SawRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -45,7 +47,7 @@ import java.util.List;
  * <p><b>装饰层：</b>原先这个类别直接继承 {@link BlockCuttingCategory} 的 {@code draw}，显示的是
  * Create 的机械锯 3D 模型（{@code SawRenderState}，原点 (25,26)）。现已覆写 {@code draw}，
  * 保留原来的 {@code JEI_DOWN_ARROW}(31,6) 与 {@code JEI_SHADOW}(16,50)，把 3D 模型换成
- * 手锯物品图标（{@code JeiDecor.item(...)}，坐标 25,26）——
+ * 手锯 3D 模型（{@code SawRenderState}，坐标 25,26）——
  * 与其余 13 个类别「画自己的工具」的做法保持一致。</p>
  */
 public class HandSawStonecuttingCategory extends BlockCuttingCategory {
@@ -149,7 +151,9 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
                      double mouseX, double mouseY) {
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 31, 6);
         AllGuiTextures.JEI_SHADOW.render(graphics, 16, 50);
-        JeiDecor.item(graphics, new ItemStack(ModItems.HAND_SAW), 25, 26);
+        // 装饰层照抄 Create 对应类别：3D 机械锯模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new SawRenderState(new Matrix3x2f(graphics.pose()), 25, 26));
     }
 
     /** 折叠中间状态：首条配方的 id（当显示 UID）+ 输入 + 该输入的全部产物。 */

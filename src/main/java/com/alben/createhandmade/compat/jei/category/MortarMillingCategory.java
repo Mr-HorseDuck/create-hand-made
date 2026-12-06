@@ -15,7 +15,9 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.MillstoneRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -114,6 +116,8 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 43, 4);
         AllGuiTextures.JEI_SHADOW.render(graphics, 32, 40);
         // Create 在这里画磨盘 3D 模型（MillstoneRenderState）；手工工具画自己的图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.MORTAR), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 磨石模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new MillstoneRenderState(new Matrix3x2f(graphics.pose()), 42, 19));
     }
 }

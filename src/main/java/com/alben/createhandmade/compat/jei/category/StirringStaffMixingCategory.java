@@ -17,7 +17,9 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import com.zurrtum.create.client.foundation.gui.render.MixingBasinRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
+import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -120,7 +122,9 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
         // Create 在这里画搅拌器 + 工作盆 3D 模型（MixingBasinRenderState）；手工工具画自己的图标。
-        JeiDecor.item(graphics, new ItemStack(ModItems.STIRRING_STAFF), DECOR_X, DECOR_Y);
+        // 装饰层照抄 Create 对应类别：3D 工作盆模型
+        graphics.guiRenderState.addPicturesInPictureState(
+                new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
     }
 
     /**
@@ -224,7 +228,9 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                          GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
             // 药水只有一个流体产物 ⇒ count = 1 ⇒ 箭头落在 (136, 32)，与 PotionCategory 相同。
             drawBackground(holder.value(), graphics, 1);
-            JeiDecor.item(graphics, new ItemStack(ModItems.STIRRING_STAFF), DECOR_X, DECOR_Y);
+            // 装饰层照抄 Create 对应类别：3D 工作盆模型
+            graphics.guiRenderState.addPicturesInPictureState(
+                    new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
         }
     }
 }
