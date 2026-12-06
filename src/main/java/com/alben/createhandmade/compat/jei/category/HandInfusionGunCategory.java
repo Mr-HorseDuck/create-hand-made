@@ -6,6 +6,8 @@ import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -17,16 +19,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.SpoutRenderState;
-import java.util.Optional;
-import mezz.jei.api.fabric.constants.FabricTypes;
-import mezz.jei.api.fabric.ingredients.fluids.IJeiFluidIngredient;
 import mezz.jei.api.recipe.types.IRecipeType;
-import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
-import net.minecraft.core.component.DataComponentPatch;
-import net.minecraft.world.level.material.Fluid;
-import net.minecraft.world.level.material.Fluids;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -45,12 +38,14 @@ import java.util.List;
  * <p><b>布局逐句照抄 26.1 的 {@code SpoutFillingCategory}</b>（{@code javap -p -c} 核对）：</p>
  * <ul>
  *   <li>输入物品槽 {@code (27, 51)} = {@code ingredient()}；</li>
- *   <li>输入流体槽 {@code (27, 32)} = {@code fluidIngredient()}，槽名固定 {@code "fluid"}
- *       （Create 的 {@code draw} 靠这个名字回找流体，用来给注液口 3D 模型上色）；</li>
+ *   <li>输入流体槽 {@code (27, 32)} = {@code fluidIngredient()}，槽名固定 {@code "fluid"}；</li>
  *   <li>输出槽 {@code (132, 51)} = {@code result()}（{@code ItemStackTemplate}）；</li>
- *   <li>{@code draw}：{@code JEI_SHADOW}(62, 57)、{@code JEI_DOWN_ARROW}(126, 29)、
- *       注液口模型原点 {@code (75, 1)}；高度 70。</li>
+ *   <li>{@code draw}：{@code JEI_SHADOW}(62, 57)、{@code JEI_DOWN_ARROW}(126, 29)；高度 70。</li>
  * </ul>
+ *
+ * <p><b>装饰层：照抄 1.21 上游</b> —— 除上面两处纹理外，再用 {@code GuiGameElement} 把灌注枪物品
+ * 放大 2 倍画在面板上（坐标 {@code (宽度/2 - 13, 22 + dy, 0)}，{@code dy = sin(时间 × 0.4f) × 3f} 轻摇）。
+ * <b>上游没有</b>这段取流体、给注液口 3D 模型上色的代码，所以本项目也一并删掉了。</p>
  *
  * <p><b>为什么显示类型是接口 {@code CreateRecipe<FillingInput>}：</b>数据源两侧 ——
  * {@code AllRecipeTypes.FILLING}（{@code FillingRecipe}）与本模组 L3
@@ -88,9 +83,11 @@ public class HandInfusionGunCategory
     private static final int OUTPUT_Y = 51;
     /** 流体槽名，与 Create 一致（Create 的 draw 靠它回找输入流体）。 */
     private static final String FLUID_SLOT_NAME = "fluid";
-    /** 装饰：x 抄 Create 注液口模型原点 75；y 由 1 改成 8，让 16×16 图标落在注液口中段。 */
-    private static final int DECOR_X = 75;
-    private static final int DECOR_Y = 8;
+
+    /** 摇晃幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 3f;
+    private static final float SHAKE_SPEED = 0.4f;
+
     private static final int HEIGHT = 70;
 
     /**
@@ -159,21 +156,20 @@ public class HandInfusionGunCategory
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
-        // 注液口 3D 模型，颜色取自槽位流体，取不到则回退成水。
-        // 取流体的路线逐句照抄 Create 的 SpoutFillingCategory（javap 实证）：
-        // 槽名 "fluid" → getDisplayedIngredient(FabricTypes.FLUID_STACK) → IJeiFluidIngredient
-        // → getFluidVariant() → getFluid() + getComponentsPatch()。
-        Optional<IJeiFluidIngredient> ingredient = slotsView.findSlotByName(FLUID_SLOT_NAME)
-                .flatMap(slot -> slot.getDisplayedIngredient(FabricTypes.FLUID_STACK));
-        Fluid fluid = Fluids.WATER;
-        DataComponentPatch patch = DataComponentPatch.EMPTY;
-        if (ingredient.isPresent()) {
-            FluidVariant variant = ingredient.get().getFluidVariant();
-            fluid = variant.getFluid();
-            patch = variant.getComponentsPatch();
-        }
-        graphics.guiRenderState.addPicturesInPictureState(
-                new SpoutRenderState(new Matrix3x2f(graphics.pose()), fluid, patch, 75, 1));
+
+        // 灌注枪轻轻上下摇晃（照抄 1.21 上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        ItemStack gunStack = new ItemStack(ModItems.INFUSION_GUN);
+        GuiGameElement.of(gunStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 13,
+                        22 + dy,
+                        0)
+                .scale(2)
+                .render(graphics);
     }
 
     /**

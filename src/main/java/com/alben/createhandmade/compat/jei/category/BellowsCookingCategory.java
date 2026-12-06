@@ -5,6 +5,8 @@ import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
 import com.alben.createhandmade.item.ModItems;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -12,10 +14,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.FanRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import net.minecraft.world.level.material.Fluids;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -29,9 +28,8 @@ import java.util.List;
  *
  * <p><b>一个类、两个实例</b>：26.1 的 {@code FanBlastingCategory} 与 {@code FanSmokingCategory}
  * 布局<b>逐字节相同</b>（{@code javap -p -c} 对照：两者都是输入槽 {@code (21,48)}、
- * 产物槽 {@code (141,48)}、{@code JEI_SHADOW}(46,27)、{@code JEI_LIGHT}(65,39)、
- * {@code JEI_LONG_ARROW}(54,51)、装饰模型原点 {@code (56,4)}、高度 72），差别只有
- * 「数据源 / 标题 / 图标」。所以这里用一个类 + 构造参数 {@code fanType}（鼓风类型 id，v2 起不再用枚举）区分，
+ * 产物槽 {@code (141,48)}、高度 72），差别只有「数据源 / 标题 / 图标」。所以这里用一个类 +
+ * 构造参数 {@code fanType}（鼓风类型 id，v2 起不再用枚举）区分，
  * 注册时仍是<b>两个独立的 {@code IRecipeType}</b>（{@link ModJeiTypes#BELLOWS_BLASTING} /
  * {@link ModJeiTypes#BELLOWS_SMOKING}，UID 与上游一致）。</p>
  *
@@ -52,32 +50,27 @@ import java.util.List;
  * {@code AllRecipeTypes.CAN_BE_AUTOMATED}；烟熏类别只扫 {@code SMOKING}、不去重。
  * L3 配方按 {@code fan_type} 分流，多产物只取第一个（烹饪语义单产物）。</p>
  *
- * <p><b>装饰的中介物（lava / fire）画在哪里：</b>Create 是用
- * {@code FanRenderState(Matrix3x2f, 56, 4, BlockState)} 一次性画「鼓风机 + 熔岩/火」的 3D 模型，
- * 本模组没有那套模型，所以按前几个切片的做法把模型原点换成风箱物品图标
- * （{@code FanRenderState}，坐标仍是 56,4）。介质（熔岩桶 / 营火）只体现在<b>类别图标</b>
- * （{@link TwoIconRenderer} 的第二个图标）上 —— 不再单独在面板里画一个小图标，
- * 免得和 {@code JEI_LONG_ARROW}(54,51) 与 {@code JEI_LIGHT}(65,39) 重叠。</p>
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(62,57) + {@code JEI_DOWN_ARROW}(126,29)，
+ * 再用 {@code GuiGameElement} 把风箱物品放大 2 倍画在面板上（{@code shake = sin(时间 × 0.4f) × 2f}
+ * 上下轻抖）。不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
+ *
+ * <p><b>装饰的中介物（lava / fire）画在哪里：</b>本模组没有 Create 那套「鼓风机 + 熔岩/火」
+ * 一次性渲染的模型，所以介质（熔岩桶 / 营火）只体现在<b>类别图标</b>
+ * （{@link TwoIconRenderer} 的第二个图标）上 —— 不再单独在面板里画一个小图标。</p>
  */
 public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay> {
 
     private static final String TITLE_KEY_BLASTING = "jei.create_hand_made.bellows_blasting";
     private static final String TITLE_KEY_SMOKING = "jei.create_hand_made.bellows_smoking";
 
-    // 三处坐标与 FanBlastingCategory / FanSmokingCategory 完全一致，不要改。
+    // 两处槽位坐标与 FanBlastingCategory / FanSmokingCategory 完全一致，不要改。
     private static final int INPUT_X = 21;
     private static final int INPUT_Y = 48;
     private static final int OUTPUT_X = 141;
     private static final int OUTPUT_Y = 48;
-    private static final int SHADOW_X = 46;
-    private static final int SHADOW_Y = 27;
-    private static final int LIGHT_X = 65;
-    private static final int LIGHT_Y = 39;
-    private static final int ARROW_X = 54;
-    private static final int ARROW_Y = 51;
-    /** 装饰：Create 的 {@code FanRenderState} 原点 (56,4)，这里放风箱图标。 */
-    private static final int DECOR_X = 56;
-    private static final int DECOR_Y = 4;
+    /** 抖动幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 2f;
+    private static final float SHAKE_SPEED = 0.4f;
     /** 与两个 Create 类别一致（都是 72）。 */
     private static final int HEIGHT = 72;
 
@@ -153,14 +146,20 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
     @Override
     public void draw(BellowsCookingDisplay recipe, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, SHADOW_X, SHADOW_Y);
-        AllGuiTextures.JEI_LIGHT.render(graphics, LIGHT_X, LIGHT_Y);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, ARROW_X, ARROW_Y);
-        // Create 在这里画「鼓风机 + 熔岩/火」的 3D 模型（FanRenderState，原点 (56,4)）；
-        // 手工风箱画自己的图标，介质见类注释（只出现在类别图标里）。
-        // 装饰层照抄 Create 对应类别：3D 鼓风机模型，介质为熔岩
-        graphics.guiRenderState.addPicturesInPictureState(
-                new FanRenderState(new Matrix3x2f(graphics.pose()), 56, 4,
-                        Fluids.LAVA.defaultFluidState().createLegacyBlock()));
+        AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
+        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
+
+        // 风箱上下轻抖（照抄 1.21 上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 13,
+                        22 + shake,
+                        0)
+                .scale(2)
+                .render(graphics);
     }
 }

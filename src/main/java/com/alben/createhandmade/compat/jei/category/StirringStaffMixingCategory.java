@@ -7,6 +7,8 @@ import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.content.kinetics.mixer.PotionRecipe;
@@ -43,6 +45,11 @@ import java.util.List;
  * {@link BasinRecipe}，而 {@link ModJeiTypes#STIRRING_STAFF_MIXING} 与
  * {@link ModJeiTypes#STIRRING_STAFF_AUTO_BREWING} 绑的都是
  * {@code RecipeHolder<BasinRecipe>} —— 一个基类覆盖两个类别，不用改类型常量。</p>
+ *
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code BasinCategory.drawBackground}（箭头 + 加热条 +
+ * 加热等级文字）之后，保留本项目的机器渲染状态（{@code MixingBasinRenderState} 原点 {@code (91, -5)}），
+ * 再<b>新增</b>上游的搅拌杖物品抖动：{@code GuiGameElement} 放大 2 倍，坐标
+ * {@code (宽度/2 + 3, 15 + dy, 200)}，{@code dy = sin(时间 × 0.4f) × 3f}（往复摇晃，不是单向砸击）。</p>
  */
 public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
@@ -53,9 +60,10 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
     private static final int RESULT_Y_TALL = 60;
     /** 产物总数超过这个值就换到「高布局」。 */
     private static final int RESULT_COUNT_TALL = 4;
-    /** 装饰：x 抄 Create 的 {@code MixingBasinRenderState} 原点 91；y 由 −5 改为 8。 */
-    private static final int DECOR_X = 91;
-    private static final int DECOR_Y = 8;
+
+    /** 摇晃幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 3f;
+    private static final float SHAKE_SPEED = 0.4f;
 
     /**
      * 源：{@code AllRecipeTypes.MIXING} + L3 {@code HandMadeToolRecipe}
@@ -121,10 +129,23 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size() + BasinSlots.fluidResults(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
-        // Create 在这里画搅拌器 + 工作盆 3D 模型（MixingBasinRenderState）；手工工具画自己的图标。
-        // 装饰层照抄 Create 对应类别：3D 工作盆模型
+        // 搅拌器 + 工作盆的机器渲染状态（保留本项目原有的实现）
         graphics.guiRenderState.addPicturesInPictureState(
                 new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
+
+        // 搅拌杖上下摇晃（照抄 1.21 上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
+        GuiGameElement.of(staffStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f + 3,
+                        15 + dy,
+                        200)
+                .scale(2)
+                .render(graphics);
     }
 
     /**
@@ -162,9 +183,6 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         private static final int INPUT_FLUID_X = 40;
         private static final int OUTPUT_FLUID_X = 142;
         private static final int SLOT_Y = 51;
-        /** 装饰：x 抄 {@code MixingBasinRenderState} 原点 91；y 由 −5 改为 8。 */
-        private static final int DECOR_X = 91;
-        private static final int DECOR_Y = 8;
 
         /**
          * 源：{@code AllRecipeTypes.POTION}（{@code PotionRecipe}）。

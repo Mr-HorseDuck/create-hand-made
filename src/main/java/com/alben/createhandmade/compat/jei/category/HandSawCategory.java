@@ -6,6 +6,8 @@ import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeCuttingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -15,9 +17,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.SawRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -32,8 +32,7 @@ import java.util.List;
  *
  * <p><b>布局坐标照抄 26.1 Create Fly 的 {@code SawingCategory}</b>（用 {@code javap -p -c}
  * 反编译核对的常量）：输入槽 (44,5)、产物单条时 (118,48)、多条时按 2 列 (118 / 137) 向上
- * 每行 -19、{@code JEI_DOWN_ARROW}(70,6)、{@code JEI_SHADOW}(55,55)、装饰模型原点 (64,31)、
- * 高度 70。</p>
+ * 每行 -19、高度 70。</p>
  *
  * <p><b>为什么这样归一化：</b>手锯能切削的两类配方是「Create 的 L1 {@code CuttingRecipe}」与
  * 「本模组的 L3 {@code HandMadeCuttingRecipe}」，两者都 implements
@@ -41,14 +40,19 @@ import java.util.List;
  * 所以不需要上游那套显示代理 —— 一个类别、一种显示类型（{@link RecipeHolder} 包接口）、
  * 两段数据源直接并进同一个列表。</p>
  *
- * <p><b>与 Create 的唯一差别：</b>26.1 的 {@code SawingCategory} 在 (64,31) 画的是机械锯的 3D
- * 模型（{@code SawRenderState}）；这里换成手锯物品图标 —— 本类是「手工」工具，画一台机械锯会
- * 误导玩家。<b>图标坐标沿用装饰模型原点</b>，没有另行发挥。</p>
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code GuiGameElement} 把工具物品放大 2 倍画在面板上
+ * （{@code JEI_SHADOW}(61,21) + {@code JEI_LONG_ARROW}(52,32)，手锯沿 45° 斜向抖动），
+ * 不是 3D 机械锯模型，也不是 16×16 小图标。</p>
  */
 public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
 
     /** 标题键：与 {@code zh_cn.json} / {@code en_us.json} 里已有的键一致（上游同款）。 */
     private static final String TITLE_KEY = "jei.create_hand_made.hand_saw";
+
+    /** 振动幅度（像素）—— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 2.5f;
+    /** 振动频率（tick 周期越小越快）—— 照抄上游常量值。 */
+    private static final float SHAKE_SPEED = 0.4f;
 
     /** 26.1 {@code SawingCategory.setRecipe} 的输入槽坐标。 */
     private static final int INPUT_X = 44;
@@ -60,9 +64,6 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
     private static final int OUTPUT_LEFT_X = 118;
     private static final int OUTPUT_RIGHT_X = 137;
     private static final int OUTPUT_ROW_STEP = 19;
-    /** 装饰模型原点（机械锯 → 手锯图标）。 */
-    private static final int DECOR_X = 64;
-    private static final int DECOR_Y = 31;
 
     /**
      * 本类别要显示的全部配方：{@code AllRecipeTypes.CUTTING} 在前、本模组 L3 并入其后。
@@ -125,11 +126,22 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 70, 6);
-        AllGuiTextures.JEI_SHADOW.render(graphics, 55, 55);
-        // Create 在这里画机械锯 3D 模型（SawRenderState）；手工工具画自己的图标。
-        // 装饰层照抄 Create 对应类别：3D 机械锯模型
-        graphics.guiRenderState.addPicturesInPictureState(
-                new SawRenderState(new Matrix3x2f(graphics.pose()), 64, 31));
+        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 21);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 32);
+
+        // 沿 XY 斜角（45°）方向的微小振动：一个 sin 值同时驱动 X 与 Y，保证沿线振动。
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        // 45° 单位向量 = (cos45, sin45) = (0.7071, 0.7071)
+        float dx = shake * -0.7071f;
+        float dy = shake * 0.7071f;
+
+        ItemStack sawStack = new ItemStack(ModItems.HAND_SAW);
+        GuiGameElement.of(sawStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(getWidth() / 2f - 16 + dx, dy, 0)
+                .scale(2)
+                .render(graphics);
     }
 }

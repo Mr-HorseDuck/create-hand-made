@@ -6,6 +6,8 @@ import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -15,10 +17,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.FanRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import net.minecraft.world.level.block.Blocks;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -34,9 +33,7 @@ import java.util.List;
  * <p><b>布局坐标照抄 26.1 Create Fly 的 {@code FanHauntingCategory}</b>（{@code javap -p -c} 核对）：
  * 单条产物时输入槽 (21,48)、产物 (141,48)；多条时先算
  * {@code shift = 1 - min(3, n)}，输入槽 {@code (21 + shift * 5, 48)}、产物起点
- * {@code (141 + shift * 9, n <= 9 ? 48 : 57)}、按 3 列 (每列 +19) 向上每行 -19；
- * {@code JEI_SHADOW}(46,27)、{@code JEI_LIGHT}(65,39)、{@code JEI_LONG_ARROW}(54 + 7 * shift, 51)、
- * 装饰模型原点 (56,4)、高度 72。</p>
+ * {@code (141 + shift * 9, n <= 9 ? 48 : 57)}、按 3 列 (每列 +19) 向上每行 -19、高度 72。</p>
  *
  * <p><b>为什么这样归一化：</b>风箱缠魂在游戏内吃 {@code AllRecipeTypes.HAUNTING}（Create 的
  * 鼓风缠魂）+ 本模组 L3 {@code HandMadeBellowsRecipe}，后者用 {@code fan_type} 字段区分四种鼓风。
@@ -48,6 +45,10 @@ import java.util.List;
  * {@code HandMadeTool} 的类注释：风箱走 Create 的 {@code FanProcessingType}，不进 Pool），
  * 所以它没有 {@code HandMadeRecipeFilters} 过滤表，这里不传工具 ——
  * 与服务端 {@code HandMadeRecipePool} 的行为一致（风箱没有 L2 入口）。</p>
+ *
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(62,57) + {@code JEI_DOWN_ARROW}(126,29)，
+ * 再用 {@code GuiGameElement} 把风箱物品放大 2 倍画在面板上（{@code shake = sin(时间 × 0.4f) × 2f}）。
+ * 不是 Create 的 3D {@code FanRenderState}（鼓风机 + 灵魂火）模型，也不是 16×16 小图标。</p>
  */
 public class BellowsHauntingCategory
         extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
@@ -62,9 +63,10 @@ public class BellowsHauntingCategory
     /** 产物多于 9 条时整体下移一行，给上方三行腾位置（Create 的原算法）。 */
     private static final int OUTPUT_WRAP_LIMIT = 9;
     private static final int OUTPUT_Y_TALL = 57;
-    /** 装饰：Create 画的是鼓风机 + 灵魂火（FanRenderState 原点 (56,4)）。 */
-    private static final int DECOR_X = 56;
-    private static final int DECOR_Y = 4;
+
+    /** 抖动幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 2f;
+    private static final float SHAKE_SPEED = 0.4f;
 
     /** 源：{@code AllRecipeTypes.HAUNTING} + L3 风箱配方里 {@code fan_type = haunting} 的那部分。 */
     public static List<RecipeHolder<CreateSingleStackRollableRecipe>> getRecipes() {
@@ -128,14 +130,20 @@ public class BellowsHauntingCategory
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        int shift = 1 - Math.min(3, holder.value().results().size());
-        AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
-        AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
-        // Create 在这里画鼓风机 3D 模型（FanRenderState）；手工工具画自己的图标。
-        // 装饰层照抄 Create 对应类别：3D 鼓风机模型，介质为灵魂火
-        graphics.guiRenderState.addPicturesInPictureState(
-                new FanRenderState(new Matrix3x2f(graphics.pose()), 56, 4,
-                        Blocks.SOUL_FIRE.defaultBlockState()));
+        AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
+        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
+
+        // 风箱上下轻抖（照抄 1.21 上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 13,
+                        22 + shake,
+                        0)
+                .scale(2)
+                .render(graphics);
     }
 }

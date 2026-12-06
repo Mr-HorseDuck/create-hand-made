@@ -3,15 +3,15 @@ package com.alben.createhandmade.compat.jei.category;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BlockCuttingCategory;
 import com.zurrtum.create.client.compat.jei.display.BlockCuttingDisplay;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
-import com.zurrtum.create.client.foundation.gui.render.SawRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -28,7 +28,7 @@ import java.util.List;
  *
  * <p><b>布局直接继承 26.1 Create Fly 的 {@link BlockCuttingCategory}</b>，一个坐标常量都不自己写：
  * 输入槽 (5,5)、产物 5 列网格从 (78,48) 起、每列 +19 / 每行 -19（最多 15 个槽）、
- * {@code JEI_DOWN_ARROW}(31,6)、{@code JEI_SHADOW}(16,50)、装饰模型原点 (25,26)、高度 70。
+ * {@code JEI_DOWN_ARROW}(31,6)、{@code JEI_SHADOW}(16,50)、高度 70。
  * 所以本类只覆写「类型 / 标题 / 图标」和折叠器 —— 这是 PLAN §3 #2 与 §7.2 的既定做法。</p>
  *
  * <p><b>为什么要自写折叠器：</b>上游 Create 1.21 的
@@ -44,11 +44,9 @@ import java.util.List;
  * HashMap 键（Create 因此用了自定义 {@code Hash.Strategy}）。这里改用线性查表 + {@code equals}
  * 分组：原版切石两三百条配方、上百个不同输入，等价比较的开销可以忽略。</p>
  *
- * <p><b>装饰层：</b>原先这个类别直接继承 {@link BlockCuttingCategory} 的 {@code draw}，显示的是
- * Create 的机械锯 3D 模型（{@code SawRenderState}，原点 (25,26)）。现已覆写 {@code draw}，
- * 保留原来的 {@code JEI_DOWN_ARROW}(31,6) 与 {@code JEI_SHADOW}(16,50)，把 3D 模型换成
- * 手锯 3D 模型（{@code SawRenderState}，坐标 25,26）——
- * 与其余 13 个类别「画自己的工具」的做法保持一致。</p>
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code GuiGameElement} 把手锯物品放大 2 倍画在面板上
+ * （{@code JEI_DOWN_ARROW}(31,6) / {@code JEI_SHADOW}(16,50)，手锯沿 45° 斜向抖动），
+ * 不是 3D 模型，也不是 16×16 小图标。</p>
  */
 public class HandSawStonecuttingCategory extends BlockCuttingCategory {
 
@@ -57,6 +55,17 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
 
     /** 26.1 {@code BlockCuttingCategory.getRecipes} 的槽位上限：5 列 × 3 行。 */
     private static final int MAX_SLOTS = 15;
+
+    /** 振动幅度（像素）—— 与 {@link HandSawCategory} 保持一致，照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 2.5f;
+
+    /** 振动频率（tick 周期越小越快）—— 与 {@link HandSawCategory} 保持一致。 */
+    private static final float SHAKE_SPEED = 0.4f;
+
+    /** 手锯图标位置：上游在父类机械锯动画坐标（33, 37）的基础上，
+     *  上移半个物品、左移 1/4 个物品（scale(2) 后物品占 32px）。 */
+    private static final float SAW_X = 25f;   // 33 - 8（= 1/4 × 32）
+    private static final float SAW_Y = 21f;   // 37 - 16（= 1/2 × 32）
 
     /**
      * 折叠后的显示列表（净 {@code getRecipes(RecipeMap)} 的等价物，只是数据源换成客户端快照
@@ -137,23 +146,35 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
     }
 
     /**
-     * 装饰层覆写：把 {@link BlockCuttingCategory} 的机械锯 3D 模型（{@code SawRenderState}）换成手锯图标。
+     * 装饰层覆写：照抄 1.21 上游。
      *
-     * <p>不覆写的话这里显示的是 Create 的机械锯，与「手锯切石」这个类别名对不上；26.1 的
-     * {@code BlockCuttingCategory.draw} 只画两样东西（{@code JEI_DOWN_ARROW}(31,6)、
-     * {@code JEI_SHADOW}(16,50)）再加 3D 模型，所以照抄前两行、第三行改画物品即可。
-     * 物品图标走 {@code GuiGraphicsExtractor#item}，与 Create 自己的
-     * {@code TwoIconRenderer} 用的是同一条渲染路径（内部会封成 {@code GuiItemRenderState}
-     * 交给 {@code guiRenderState}，GUI 上下文下解析静态模型）。</p>
+     * <p>箭头与阴影沿用父类坐标（它们是按 177×70 + 左上输入槽的布局摆的），
+     * 第三样不再画 3D 模型，而是用 {@code GuiGameElement} 把手锯放大 2 倍画出来
+     * （沿 45° 斜向抖动，常量与 {@link HandSawCategory} 一致）。</p>
      */
     @Override
     public void draw(BlockCuttingDisplay display, IRecipeSlotsView slotsView, GuiGraphicsExtractor graphics,
                      double mouseX, double mouseY) {
+        // 箭头与阴影沿用父类坐标（它们是按 177×70 + 左上输入槽的布局摆的）
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 31, 6);
+        // 上游写的是 (33 - 17, 37 + 13)，等价于 (16, 50)
         AllGuiTextures.JEI_SHADOW.render(graphics, 16, 50);
-        // 装饰层照抄 Create 对应类别：3D 机械锯模型
-        graphics.guiRenderState.addPicturesInPictureState(
-                new SawRenderState(new Matrix3x2f(graphics.pose()), 25, 26));
+
+        // 沿 XY 斜角（45°）方向的微小振动（照抄 HandSawCategory.draw）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        // 一个 sin 值同时驱动 X 和 Y，保证沿 45° 直线振动
+        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        // 45° 单位向量 = (cos45, sin45) = (0.7071, 0.7071)
+        float dx = shake * -0.7071f;
+        float dy = shake * 0.7071f;
+
+        ItemStack sawStack = new ItemStack(ModItems.HAND_SAW);
+        GuiGameElement.of(sawStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(SAW_X + dx, SAW_Y + dy, 0)
+                .scale(2)
+                .render(graphics);
     }
 
     /** 折叠中间状态：首条配方的 id（当显示 UID）+ 输入 + 该输入的全部产物。 */

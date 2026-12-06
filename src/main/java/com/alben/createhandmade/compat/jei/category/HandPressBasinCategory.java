@@ -7,6 +7,8 @@ import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
@@ -15,7 +17,6 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
 import com.zurrtum.create.client.foundation.gui.render.PressRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
 import org.joml.Matrix3x2f;
@@ -57,10 +58,11 @@ import java.util.List;
  * {@code mergeInGlobalOrder} 之后按全序逐条 {@code matches}。两者都 implements
  * {@link BasinRecipe}，所以 JEI 这边直接并进一个列表、一个显示类型即可。</p>
  *
- * <p><b>装饰</b>：Create 在 {@code (91, -5)} 画机械压床 + 工作盆 3D 模型
- * （{@code PressBasinRenderState}）。这里换成冲压锤物品图标，x 沿用 91；
- * y 由 −5 改为 8 —— 16×16 图标放在 −5 会有 5 px 被面板上沿裁掉（与
- * {@code HandPressDepotCategory} 里 −16 → 8 的处理同理）。</p>
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code BasinCategory.drawBackground}（箭头 + 加热条 +
+ * 加热等级文字）之后，保留本项目的机器渲染状态（工作盆 + 压机，{@code PressRenderState} 原点
+ * {@code (73, -16)}），再<b>新增</b>上游的冲压锤物品抖动：{@code GuiGameElement} 放大 2 倍，
+ * 坐标 {@code (宽度/2 + 3, 15 + dy, 200)}（工作盆占住面板中央，所以工具要右移、下移、并压在工作盆之上），
+ * 动画是 {@code abs(sin)} 的单向砸击。</p>
  *
  * <p><b>{@code HAND_PRESS_BASIN_AUTO_SQUARE}（#5）为什么不在本类里：</b>见
  * {@code CreateHandMadeJEI} 里 R5 那段注释。</p>
@@ -71,9 +73,10 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
 
     /** 产物槽的基准 y（与挤压类一致：与输入网格同高）。 */
     private static final int RESULT_Y = 51;
-    /** 装饰：x 抄 Create 的模型原点 91；y 由 −5 改为 8（原因见类注释）。 */
-    private static final int DECOR_X = 91;
-    private static final int DECOR_Y = 8;
+
+    /** 砸击幅度（像素）与频率 —— 照抄上游常量值（幅度 6f 比置物台大 3 倍）。 */
+    private static final float SHAKE_AMPLITUDE = 6f;
+    private static final float SHAKE_SPEED = 0.15f;
 
     /**
      * 源：{@code AllRecipeTypes.COMPACTING} + L3 {@code HandMadeToolRecipe}
@@ -132,12 +135,23 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
-        // Create 在这里画机械压床 + 工作盆 3D 模型（PressBasinRenderState）；手工工具画自己的图标。
-        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
-
-        // 装饰层照抄 Create 对应类别：3D 机械压机模型
+        // 工作盆 + 压机的机器渲染状态（保留本项目原有的实现）
         graphics.guiRenderState.addPicturesInPictureState(
                 new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16));
+
+        // 冲压锤砸击动画（照抄 1.21 上游）：abs(sin) 单向砸下、再抬起
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float impact = (float) Math.abs(Math.sin((ticks + partialTicks) * SHAKE_SPEED));
+        float dy = impact * SHAKE_AMPLITUDE;
+
+        ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER);
+        GuiGameElement.of(hammerStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f + 3,
+                        15 + dy,
+                        200)
+                .scale(2)
+                .render(graphics);
     }
 }

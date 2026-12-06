@@ -230,13 +230,15 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   指杆用 `ItemApplicationRecipe`；灌注枪用 `CreateRecipe<FillingInput>`。
   只有切石（`BlockCuttingDisplay`）和风箱熔炼/烟熏（自建 `display/BellowsCookingDisplay`）
   需要独立显示类型。上游那套 `asDeployerProxy` / `wrapAsBasin` / `asBellowsCookingProxy` 全部不需要。
-- **装饰**：逐句照抄 Create 自己类别的画法 —— `AllGuiTextures` 的 SHADOW / LIGHT / ARROW
-  纹理按原坐标铺底，机器本体走图片中图片状态类
-  （`graphics.guiRenderState.addPicturesInPictureState(new XxxRenderState(new Matrix3x2f(graphics.pose()), x, y))`）：
-  锯 `SawRenderState(64,31)`（切石 `(25,26)`）、磨石 `Millstone(42,19)`、粉碎轮 `CrushWheel(42,24)`、
-  压机 `Press(73,-16)`、搅拌盆 `MixingBasin(91,-5)`、机械手 `Deployer(75,-10)`、
-  风扇 `Fan(56,4)` + 对应介质方块（熔岩 / 灵魂火 / 水）、注液口 `Spout(75,1)` 按槽位流体上色。
-  **不要**换成 2D 物品图标：那看起来「没画东西」。
+- **装饰**：逐句照抄 **1.21 上游**（`neo-source/.../compat/jei/category/`）—— `AllGuiTextures` 的
+  SHADOW / LONG_ARROW / DOWN_ARROW 按原坐标铺底，工具物品用
+  `GuiGameElement.of(new ItemStack(ModItems.X)).at(x, y, z).scale(2).render(graphics)` **放大 2 倍**，
+  并由 `AnimationTickHolder.getTicks()/getPartialTicks()` 驱动抖动：锯沿 45° 斜抖
+  （`shake = sin(t × 0.4f) × 2.5f`）、研钵/碾钵/风箱纯 Y 轴抖、冲压锤用 `abs(sin)` 单向砸击、
+  指杆与搅拌杖轻摇。两个工作盆类别（冲压锤成型 / 搅拌杖混合）保留 Create 26.x 的盆体渲染状态
+  （`PressRenderState(73,-16)` / `MixingBasinRenderState(91,-5)`，因为 `catnip.GuiGameElement`
+  没有上游那句 `lighting(...)` / `atLocal(...)`），工具抖动画在上面。
+  **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`
   （运行期 `BasinInput` 入口），**没有** `convertShaped` / `convertShapeless`，做不出可显示的
@@ -536,9 +538,9 @@ fabric/
   - 14 个 `TITLE_KEY` 在 `en_us` / `zh_cn` 两个语言文件里齐备。
 - **JEI 的目视验收（尚未做，需要你在正式客户端确认）**：
   1. 卸掉 JEI 启动一次，确认模组照常加载（静态已证无引用，运行期未实测）；
-  2. 装上 JEI 后逐个展开 14 个类别：槽位是否重叠、**3D 机器模型的位置**（应是锯 / 磨石 / 粉碎轮 / 压机 /
-     搅拌盆 / 机械手 / 风扇 / 注液口，而不是工具图标）、是否有空类别、
-     点亮「手锯 / 研钵 / 搅拌杖」等能否反查到对应类别；
+  2. 装上 JEI 后逐个展开 14 个类别：槽位是否重叠、**放大 2 倍的工具物品**（手锯 / 研钵 / 碾钵 /
+     冲压锤 / 搅拌杖 / 指杆 / 灌注枪 / 风箱）是否在面板中央、抖动动画是否流畅（JEI 暂停游戏时也应继续动）、
+     是否有空类别、点亮「手锯 / 研钵 / 搅拌杖」等能否反查到对应类别；
   3. **R11 风险**：L3 独占配方（`tool_recipe` / `stonecutting_recipe` / `bellows_recipe`）是否真的出现在客户端
      `RecipeMap` 里。若缺席，类别会「存在但为空」且**不报错** —— `JeiRecipeSource.recipeMap()` 在
      `hasClientSyncedRecipes() == false` 时会打一条 **debug 级**日志（用 log4j2 配置把
