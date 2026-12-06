@@ -1,17 +1,16 @@
 package com.alben.createhandmade.kubejs;
 
 import com.alben.createhandmade.CreateHandMade;
-import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import dev.latvian.mods.kubejs.fluid.InputFluid;
 import dev.latvian.mods.kubejs.fluid.OutputFluid;
 import dev.latvian.mods.kubejs.item.InputItem;
+import dev.latvian.mods.kubejs.item.OutputItem;
 import dev.latvian.mods.kubejs.recipe.RecipeKey;
 import dev.latvian.mods.kubejs.recipe.component.FluidComponents;
 import dev.latvian.mods.kubejs.recipe.component.ItemComponents;
 import dev.latvian.mods.kubejs.recipe.component.NumberComponent;
 import dev.latvian.mods.kubejs.recipe.component.StringComponent;
 import dev.latvian.mods.kubejs.recipe.schema.RecipeSchema;
-import dev.latvian.mods.kubejs.recipe.schema.RecipeComponentFactoryRegistryEvent;
 import dev.latvian.mods.kubejs.recipe.schema.RegisterRecipeSchemasEvent;
 import net.minecraft.resources.ResourceLocation;
 
@@ -22,14 +21,19 @@ import net.minecraft.resources.ResourceLocation;
  * <p>KubeJS 1.20.1 <b>没有</b> {@code data/<ns>/kubejs/recipe_schema/*.json} 这套静态基线，
  * 也不支持 1.21 才有的 {@code typeOverride} 虚拟类型。它对每个配方序列化器只自动配一份
  * "单个 JSON 对象"的通用 schema —— 也就是说，不写本类的话
- * {@code event.recipes.create_hand_made.tool_recipe(...)} 根本无法按位置传参，{@code results}
- * 里的 {@code chance} 也会被抹平。所以两个 schema 都在这里整份定义。</p>
+ * {@code event.recipes.create_hand_made.tool_recipe(...)} 根本无法按位置传参。所以两个
+ * schema 都在这里整份定义。</p>
+ *
+ * <p>产物用 KubeJS 原生的 {@code ItemComponents.OUTPUT_ARRAY}（元素是
+ * {@link OutputItem}）—— 它本身就带 {@code chance}：{@code RecipeJS#writeOutputItem} 会写
+ * {@code chance} / {@code minRolls} / {@code maxRolls}，所以不需要自定义组件。
+ * 脚本里写 {@code Item.of('id').withChance(0.5)} 或 {@code {item: 'id', chance: 0.5}}
+ * 都能原样落进 JSON。（{@code CreateItem.of(item, chance)} 是 1.21 的 KubeJS Create 才注入的
+ * 全局名，1.20.1 没有，写了会 ReferenceError。）</p>
  *
  * <h3>注册出来的东西</h3>
  * <ul>
- *   <li>组件 {@code create_hand_made:processing_output} —— 能带概率的产物
- *       （见 {@link HandMadeProcessingOutputComponent}）；</li>
- *   <li>{@code create_hand_made:tool_recipe} 的 schema：<br>
+   <li>{@code create_hand_made:tool_recipe} 的 schema：<br>
  *       {@code event.recipes.create_hand_made.tool_recipe(tool, results, ingredients)}；</li>
  *   <li>{@code create_hand_made:bellows_recipe} 的 schema：<br>
  *       {@code event.recipes.create_hand_made.bellows_recipe(fan_type, results, ingredients)}。</li>
@@ -51,7 +55,7 @@ import net.minecraft.resources.ResourceLocation;
  * <pre>{@code
  * event.recipes.create_hand_made.tool_recipe(
  *     'hand_saw',
- *     [CreateItem.of('minecraft:gold_nugget', 0.5), '2x minecraft:iron_nugget'],
+ *     [Item.of('minecraft:gold_nugget').withChance(0.5), '2x minecraft:iron_nugget'],
  *     ['minecraft:iron_ingot']
  * ).processingTime(40)
  * }</pre>
@@ -72,12 +76,6 @@ final class HandMadeKubeSchemas {
 
     private HandMadeKubeSchemas() {}
 
-    /** 注册概率产物组件（{@code create_hand_made:processing_output}）。 */
-    static void registerComponents(RecipeComponentFactoryRegistryEvent event) {
-        event.register(HandMadeProcessingOutputComponent.COMPONENT_TYPE,
-                HandMadeProcessingOutputComponent.INSTANCE);
-    }
-
     /**
      * 覆写 {@code tool_recipe} / {@code bellows_recipe} 的 schema。
      *
@@ -89,8 +87,7 @@ final class HandMadeKubeSchemas {
         // 工具配方：与 Create 的 JSON 键一一对应；tool / results / ingredients 必填，
         // 流体与时长、加热可选（可选键必须排在必填键之后，RecipeSchema 构造器会校验）。
         RecipeKey<String> tool = StringComponent.ANY.key(TOOL_FIELD);
-        RecipeKey<ProcessingOutput[]> results = HandMadeProcessingOutputComponent.INSTANCE.asArray()
-                .key(RESULTS_FIELD);
+        RecipeKey<OutputItem[]> results = ItemComponents.OUTPUT_ARRAY.key(RESULTS_FIELD);
         RecipeKey<InputItem[]> ingredients = ItemComponents.INPUT_ARRAY.key(INGREDIENTS_FIELD);
         RecipeKey<InputFluid[]> fluidIngredients = FluidComponents.INPUT_ARRAY
                 .key(FLUID_INGREDIENTS_FIELD)
@@ -114,6 +111,8 @@ final class HandMadeKubeSchemas {
         RecipeKey<String> fanType = StringComponent.ANY.key(FAN_TYPE_FIELD);
 
         event.register(recipeId("bellows_recipe"), new RecipeSchema(fanType, results, ingredients));
+
+        logState(true);
     }
 
     private static ResourceLocation recipeId(String path) {
@@ -129,8 +128,7 @@ final class HandMadeKubeSchemas {
         logged = enabled;
 
         if (enabled) {
-            CreateHandMade.LOGGER.info("[KubeJS] registered chance-capable tool_recipe / bellows_recipe schemas "
-                    + "and the create_hand_made:processing_output component");
+            CreateHandMade.LOGGER.info("[KubeJS] registered tool_recipe / bellows_recipe schemas");
         }
     }
 }

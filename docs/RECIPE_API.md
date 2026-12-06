@@ -21,7 +21,6 @@
 - `recipe/HandMadeRecipeTypes`：L3 的 `RecipeType` / `RecipeSerializer` 注册
 - `kubejs/HandMadeKubeJS`：KubeJS 事件入口 + 事件组
 - `kubejs/HandMadeKubeSchemas`：`tool_recipe` / `bellows_recipe` 的配方语法糖 schema
-- `kubejs/HandMadeProcessingOutputComponent`：能带 `chance` 的产物组件
 
 ---
 
@@ -281,7 +280,7 @@ HandMadeEvents.toolFilter(event => {
    ```js
    event.recipes.create_hand_made.tool_recipe(
        'hand_saw',                                        // tool
-       [CreateItem.of('minecraft:gold_nugget', 0.5),      // results（能带概率）
+       [Item.of('minecraft:gold_nugget').withChance(0.5), // results（能带概率）
         '2x minecraft:iron_nugget'],
        ['minecraft:iron_ingot']                           // ingredients
    ).processingTime(40).heatRequirement('heated')
@@ -291,11 +290,12 @@ HandMadeEvents.toolFilter(event => {
    物品原料与流体原料是**两把键**（`ingredients` 放物品、`fluid_ingredients` 放流体），
    这是 1.20.1 的 Create 读法，不是混合数组。
 
-   `results` 用的是本模组自己的组件 `create_hand_made:processing_output`（0.7.2 起注册），
-   它把读写换成 Create 的 `ProcessingOutput.serialize()` / `deserialize()`，所以 `chance` 不会被
-   抹平成 1.0；写法可以是 `CreateItem.of(item, chance)`、`{item: '...', chance: 0.25}`、
-   或 `{output: '...', chance: 0.25}`，不写 `chance` 就是 1.0。
-   `chance: 0` 会当场报错（Create 的语义是「不写这条产物」，不是「永远不出」）。
+   `results` 用的是 KubeJS 原生的 `ItemComponents.OUTPUT_ARRAY`（元素是 `OutputItem`），
+   它本身就带概率：`RecipeJS#writeOutputItem` 会写 `chance` / `minRolls` / `maxRolls`，所以
+   `chance` 不会被抹平成 1.0。写法可以是 `Item.of('id').withChance(0.25)`、
+   `{item: '...', chance: 0.25}`，不写 `chance` 就是 1.0。
+   （`CreateItem.of(item, chance)` 是 1.21 的 KubeJS Create 才注入的全局名，1.20.1 没有，
+   写了会 `ReferenceError`。）
 
    **风箱**同理：`event.recipes.create_hand_made.bellows_recipe(fan_type, results, ingredients)`，
    `fan_type` 要写完整的 ResourceLocation（`create:blasting`、`dndesires:sanding`）。

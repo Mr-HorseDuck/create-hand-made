@@ -6,7 +6,6 @@ import dev.latvian.mods.kubejs.KubeJSPlugin;
 import dev.latvian.mods.kubejs.event.EventGroup;
 import dev.latvian.mods.kubejs.event.EventHandler;
 import dev.latvian.mods.kubejs.event.EventJS;
-import dev.latvian.mods.kubejs.recipe.schema.RecipeComponentFactoryRegistryEvent;
 import dev.latvian.mods.kubejs.recipe.schema.RegisterRecipeSchemasEvent;
 import net.minecraft.resources.ResourceLocation;
 
@@ -52,19 +51,9 @@ public class HandMadeKubeJS extends KubeJSPlugin {
     }
 
     /**
-     * 注册能带概率的产物组件（{@code create_hand_made:processing_output}）。
-     *
-     * <p>KubeJS 1.20.1 没有 schema JSON 基线，所有 schema 都只能在 Java 里定义；KubeJS Create 的
-     * {@code CreateItem.of(item, chance)} 返回的正是 Create 的 {@code ProcessingOutput}，
-     * 所以本组件不需要反射、也不需要编译期依赖 kubejs_create。</p>
+     * 覆写 {@code tool_recipe} / {@code bellows_recipe} 的 schema，让脚本能按位置传参、
+     * 产物能带概率（KubeJS 原生 {@code OUTPUT_ARRAY} 负责 chance，无需自定义组件）。
      */
-    @Override
-    public void registerRecipeComponents(RecipeComponentFactoryRegistryEvent event) {
-        HandMadeKubeSchemas.registerComponents(event);
-        HandMadeKubeSchemas.logState(true);
-    }
-
-    /** 覆写 {@code tool_recipe} / {@code bellows_recipe} 的 schema，让 {@code results} 能带概率。 */
     @Override
     public void registerRecipeSchemas(RegisterRecipeSchemasEvent event) {
         HandMadeKubeSchemas.registerSchemas(event);

@@ -73,10 +73,10 @@
   风箱图标 + 需要的介质（物品/流体都认），列宽与手搓工具一致，两者混排不会错位。
   也顺带覆盖了「作者把风箱步骤塞进 Create 自己的序列组装」的情况。
 - **KubeJS 配方语法糖**（`event.recipes.create_hand_made.tool_recipe(...)` /
-  `.bellows_recipe(...)`）：`results` 里终于能写概率了。以前只能用 `event.custom({...})` 贴原始 JSON，
-  因为 KubeJS 自带的物品组件不认识 `chance`、写出来会被静默抹平成 1.0；现在改用本模组自己的
-  `create_hand_made:processing_output` 组件（读写走 Create 的 `ProcessingOutput`），
-  `CreateItem.of(item, 0.5)`、`{item: '...', chance: 0.25}` 都能原样落地。
+  `.bellows_recipe(...)`）：以前只能 `event.custom({...})` 贴原始 JSON 才能按位置传参。
+  现在 `results` 走 KubeJS 原生的 `ItemComponents.OUTPUT_ARRAY`（元素 `OutputItem`，自带
+  `chance` / `minRolls` / `maxRolls`），`Item.of('...').withChance(0.5)`、
+  `{item: '...', chance: 0.25}` 都能原样落地。
   键名与 Create 的 JSON 一一对应：`tool` / `results` / `ingredients` / `fluid_ingredients` /
   `fluid_results` / `processing_time` / `heat_requirement`（1.20.1 的物品与流体原料是两把键，不是混合数组）。
   1.21 那种「每个工具一个专属函数」在这里没有 —— KubeJS 2001 没有虚拟类型机制，`tool` 字段要手写。
@@ -100,10 +100,10 @@
   `chosenTypeId(...)`、`typeLabel(...)`，`selectTypeForTargets(...)` 与
   `selectTypesForEntities(...)` 各加一个 `@Nullable ResourceLocation chosen` 参数；
   lang 中英各 +7 键（「其他」页三处开关的配置名与提示；同时删掉 3 个不再引用的分类名）。
-- KubeJS 侧新增 `kubejs/HandMadeKubeSchemas`（schema 定义）与
-  `kubejs/HandMadeProcessingOutputComponent`（概率产物组件），`HandMadeKubeJS` 多转发
-  `registerRecipeComponents` / `registerRecipeSchemas` 两个钩子。1.20.1 的 KubeJS 2001.x 没有
-  schema JSON 基线也没有 `typeOverride`，所以整份 schema 只能在 Java 里定义。
+- KubeJS 侧新增 `kubejs/HandMadeKubeSchemas`（schema 定义），`HandMadeKubeJS` 多转发
+  `registerRecipeSchemas` 钩子。1.20.1 的 KubeJS 2001.x 没有 schema JSON 基线也没有
+  `typeOverride`，所以整份 schema 只能在 Java 里定义；产物直接用原生的
+  `ItemComponents.OUTPUT_ARRAY`（`OutputItem` 自带 chance），不需要自定义组件。
 - 调试日志补了几条排障用的：`[HandMade-Debug] bellows release:` 打副手介质解析出的类型、
   选中的类型、目标数量与是否加工成功；启动时 `built-in media mappings` 打写死映射的注册状态。
   都只在 `debug.enable_debug` 打开时输出。
