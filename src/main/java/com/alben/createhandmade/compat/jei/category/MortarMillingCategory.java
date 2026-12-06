@@ -38,8 +38,10 @@ import java.util.List;
  * 区分家族）。两者都 implements {@link CreateSingleStackRollableRecipe}，所以直接并进一个列表，
  * L3 用 {@code tool == HandMadeTool.MORTAR} 分流。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(61,21) + {@code JEI_LONG_ARROW}(52,32)，
- * 再用 {@code GuiGameElement} 把研钵物品放大 2 倍画在面板上（纯 Y 轴上下抖动），
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code MillingCategory.draw} 的
+ * {@code JEI_ARROW}(85,32) + {@code JEI_DOWN_ARROW}(43,4) + {@code JEI_SHADOW}(32,40)，
+ * 工具位置 {@code (60, 4, 100)}（纯 Y 轴上下抖动），
  * 不是 Create 的 3D {@code MillstoneRenderState}，也不是 16×16 小图标。</p>
  */
 public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
@@ -113,8 +115,9 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 21);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 32);
+        AllGuiTextures.JEI_ARROW.render(graphics, 85, 32);
+        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 43, 4);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 32, 40);
 
         // 纯 Y 轴上下抖动（照抄上游）
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -123,10 +126,7 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
 
         ItemStack mortarStack = new ItemStack(ModItems.MORTAR);
         GuiGameElement.of(mortarStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f - 16,
-                        dy,
-                        0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(60, 4 + dy, 100)
                 .scale(2)
                 .render(graphics);
     }

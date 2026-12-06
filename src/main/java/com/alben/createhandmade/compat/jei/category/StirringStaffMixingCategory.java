@@ -19,9 +19,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.MixingBasinRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -46,10 +44,11 @@ import java.util.List;
  * {@link ModJeiTypes#STIRRING_STAFF_AUTO_BREWING} 绑的都是
  * {@code RecipeHolder<BasinRecipe>} —— 一个基类覆盖两个类别，不用改类型常量。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code BasinCategory.drawBackground}（箭头 + 加热条 +
- * 加热等级文字）之后，保留本项目的机器渲染状态（{@code MixingBasinRenderState} 原点 {@code (91, -5)}），
- * 再<b>新增</b>上游的搅拌杖物品抖动：{@code GuiGameElement} 放大 2 倍，坐标
- * {@code (宽度/2 + 3, 15 + dy, 200)}，{@code dy = sin(时间 × 0.4f) × 3f}（往复摇晃，不是单向砸击）。</p>
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（{@code BasinCategory.drawBackground}
+ * 的箭头 + 加热条 + 加热等级文字，与我们的槽位布局匹配），工具物品用 {@code GuiGameElement}
+ * 放大 2 倍 + 抖动动画</b> —— 搅拌杖 {@code (91, 15, 200)}，
+ * {@code dy = sin(时间 × 0.4f) × 3f}（往复摇晃，不是单向砸击）。<b>不再画 3D 机器模型</b>
+ * （{@code MixingBasinRenderState} 已删除，用户反馈「还会显示机器」）。</p>
  */
 public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
@@ -129,9 +128,6 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size() + BasinSlots.fluidResults(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
-        // 搅拌器 + 工作盆的机器渲染状态（保留本项目原有的实现）
-        graphics.guiRenderState.addPicturesInPictureState(
-                new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
 
         // 搅拌杖上下摇晃（照抄 1.21 上游）
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -140,10 +136,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
         ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
         GuiGameElement.of(staffStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f + 3,
-                        15 + dy,
-                        200)
+                .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
                 .scale(2)
                 .render(graphics);
     }
@@ -246,9 +239,18 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                          GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
             // 药水只有一个流体产物 ⇒ count = 1 ⇒ 箭头落在 (136, 32)，与 PotionCategory 相同。
             drawBackground(holder.value(), graphics, 1);
-            // 装饰层照抄 Create 对应类别：3D 工作盆模型
-            graphics.guiRenderState.addPicturesInPictureState(
-                    new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
+
+            // 搅拌杖上下摇晃（与外层同一套常量）：纹理坐标用 Create 26.1 的坐标，
+            // 工具物品用 GuiGameElement 放大 2 倍，位置 (91, 15, 200)，不压住任何槽位。
+            float partialTicks = AnimationTickHolder.getPartialTicks();
+            int ticks = AnimationTickHolder.getTicks();
+            float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+            ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
+            GuiGameElement.of(staffStack)
+                    .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
+                    .scale(2)
+                    .render(graphics);
         }
     }
 }

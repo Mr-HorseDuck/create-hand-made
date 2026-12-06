@@ -38,9 +38,10 @@ import java.util.List;
  * （{@code tool = press_hammer_depot}）。两者都是 {@link CreateSingleStackRollableRecipe}，
  * 一个显示类型搞定，无需上游那套 {@code CondensedRecipe} 代理。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(61,21) + {@code JEI_LONG_ARROW}(52,32)，
- * 再用 {@code GuiGameElement} 把冲压锤物品放大 2 倍画在面板上，动画是「砸下去再抬起」的
- * 单向冲击（{@code abs(sin)} 取绝对值，所以锤子只往下掉、不会穿到阴影下面）。
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code PressingCategory.draw} 的
+ * {@code JEI_SHADOW}(61,41) + {@code JEI_LONG_ARROW}(52,54)，冲压锤放在 {@code (72, 6, 100)}，
+ * 动画是「砸下去再抬起」的单向冲击（{@code abs(sin)} 取绝对值，所以锤子只往下掉、不会穿到阴影下面）。
  * 不是 Create 的 3D {@code PressRenderState}（模型原点 y=-16，会画到面板外），也不是 16×16 小图标。</p>
  */
 public class HandPressDepotCategory
@@ -107,8 +108,8 @@ public class HandPressDepotCategory
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 21);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 32);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
 
         // 单向冲击：abs(sin) 让锤子只往下掉、再抬起
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -118,10 +119,7 @@ public class HandPressDepotCategory
 
         ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER);
         GuiGameElement.of(hammerStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f - 16,
-                        dy,
-                        0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(72, 6 + dy, 100)
                 .scale(2)
                 .render(graphics);
     }

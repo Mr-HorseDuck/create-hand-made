@@ -61,8 +61,10 @@ import java.util.List;
  * 「automation 过滤保留在调用方：配方池与 JEI 都不过滤这些『仅手动』配方」就是本层的依据 ——
  * JEI 里要把「仅手动」的配方也展示出来，否则玩家会以为某些应用配方不存在。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(62, 57) + 三元 y 的 {@code JEI_DOWN_ARROW}，
- * 再用 {@code GuiGameElement} 把指杆物品放大 2 倍画在面板上（{@code dy} 轻摇），
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code DeployingCategory.draw} 的
+ * {@code JEI_SHADOW}(62,57) + 三元 y 的 {@code JEI_DOWN_ARROW}(126, …)，指杆放在
+ * {@code (72, 4, 100)}（{@code dy} 轻摇），
  * 不是 Create 的 3D {@code DeployerRenderState}，也不是 16×16 小图标。</p>
  */
 public class PointerApplicationCategory
@@ -166,10 +168,7 @@ public class PointerApplicationCategory
 
         ItemStack pointerStack = new ItemStack(ModItems.POINTER);
         GuiGameElement.of(pointerStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f - 16,
-                        22 + dy,
-                        100)
+                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + dy, 100)
                 .scale(2)
                 .render(graphics);
     }
