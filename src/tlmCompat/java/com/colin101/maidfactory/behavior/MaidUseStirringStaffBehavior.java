@@ -52,6 +52,11 @@ public class MaidUseStirringStaffBehavior implements BehaviorControl<EntityMaid>
             status = Behavior.Status.STOPPED;
             return false;
         }
+
+        if (!MaidConfig.INSTANCE.maidEnableStirringStaff.get()) {
+            status = Behavior.Status.STOPPED;
+            return false;
+        }
         cooldown = MaidFavorabilityHelper.cooldownFor(MaidConfig.INSTANCE.maidStirringStaffCooldown, maid);
 
         ItemStack tool = ((LivingEntity) maid).getItemInHand(InteractionHand.MAIN_HAND);

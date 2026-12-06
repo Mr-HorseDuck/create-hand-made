@@ -62,6 +62,11 @@ public class MaidUseLiquidTransferBehavior implements BehaviorControl<EntityMaid
             status = Behavior.Status.STOPPED;
             return false;
         }
+
+        if (!MaidConfig.INSTANCE.maidEnableInfusionGun.get()) {
+            status = Behavior.Status.STOPPED;
+            return false;
+        }
         cooldown = MaidFavorabilityHelper.cooldownFor(MaidConfig.INSTANCE.maidInfusionGunCooldown, maid);
 
         ItemStack gun = ((LivingEntity) maid).getItemInHand(InteractionHand.MAIN_HAND);

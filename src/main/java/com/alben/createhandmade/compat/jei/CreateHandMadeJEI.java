@@ -85,6 +85,12 @@ public class CreateHandMadeJEI implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         allCategories.clear();
+        // 配置 [compat] enable_jei = false 时完全不注册：allCategories 留空，
+        // registerRecipes / registerRecipeCatalysts 里的 forEach 自然什么都不做。
+        if (!compatEnabled()) {
+            CreateHandMade.LOGGER.info("[HandMade-JEI] 已在配置中关闭（compat.enable_jei = false），跳过全部配方注册");
+            return;
+        }
         // ==================== 手锯切削 ====================
         CreateRecipeCategory.Info<CuttingRecipe> handSawInfo = new CreateRecipeCategory.Info<>(
                 ModJeiTypes.HAND_SAW_CUTTING,
@@ -345,7 +351,15 @@ public class CreateHandMadeJEI implements IModPlugin {
         
     }
 
-        @Override
+        private static boolean compatEnabled() {
+        try {
+            return com.alben.createhandmade.Config.INSTANCE.compatEnableJei.get();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    @Override
     public void registerRecipes(IRecipeRegistration registration) {
         this.ingredientManager = registration.getIngredientManager();
         allCategories.forEach(c -> c.registerRecipes(registration));

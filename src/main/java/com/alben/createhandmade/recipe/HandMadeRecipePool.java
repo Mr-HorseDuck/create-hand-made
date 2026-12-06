@@ -256,6 +256,8 @@ public class HandMadeRecipePool {
 
         // ★ 先算后写：并发时最多多算一次，不会让别的线程读到半成品
         List<Recipe<?>> built = List.copyOf(collectBaseRecipes(tool, level, stonecutting));
+        verbose("base recipes rebuilt for " + tool + ": " + built.size()
+                + " (stonecutting config=" + stonecutting + ")");
         BASE_CACHE.put(tool, new BaseCache(manager, epoch, stonecutting, built));
         return built;
     }
@@ -404,6 +406,20 @@ public class HandMadeRecipePool {
             }
             result.add(r);
         }
+        verbose("filter " + tool + ": " + recipes.size() + " -> " + result.size()
+                + " (data=" + hasDataFilter + ", kubeId=" + hasKubeFilter
+                + ", kubeMod=" + hasKubeModFilter + ")");
         return result;
+    }
+
+    /** 配方查询详细日志，仅当配置 {@code [debug] verbose_recipe = true} 时输出。 */
+    private static void verbose(String message) {
+        try {
+            if (com.alben.createhandmade.Config.INSTANCE.debugVerboseRecipe.get()) {
+                com.alben.createhandmade.CreateHandMade.LOGGER.info("[HandMade-Debug] {}", message);
+            }
+        } catch (Throwable ignored) {
+            // 配置未加载时静默
+        }
     }
 }

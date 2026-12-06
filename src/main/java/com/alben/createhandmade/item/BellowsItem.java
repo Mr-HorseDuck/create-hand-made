@@ -83,11 +83,13 @@ import java.util.function.Consumer;
 @Mod.EventBusSubscriber
 public class BellowsItem extends Item {
 
-    private static final int BLASTING_FIRE_TICKS = 120;
-    private static final int SMOKING_FIRE_TICKS = 40;
-    private static final int HAUNTING_EFFECT_TICKS = 60;
+    /** 兜底值；实际值由配置 {@code [tools.bellows]} 下的秒数项决定（秒 × 20 = tick）。 */
+    private static final int DEFAULT_BLASTING_FIRE_SECONDS = 6;
+    private static final int DEFAULT_SMOKING_FIRE_SECONDS = 2;
+    private static final int DEFAULT_HAUNTING_SECONDS = 3;
 
-    private static final double PUSH_BASE = 5;
+    /** 兜底推力；实际值由配置 {@code [tools.bellows] push_strength} 决定。 */
+    private static final double DEFAULT_PUSH_BASE = 5;
 
     private static final long BELLOWS_RAY_MAX_DISTANCE_SQR = 64L * 64L;
 
@@ -551,13 +553,42 @@ public class BellowsItem extends Item {
 
     // ================= 推力 =================
 
+    // ---- 配置读取（配置未加载时回落到默认值，避免客户端早期调用炸掉） ----
+
+    private static double pushBase() {
+        try {
+            return Config.INSTANCE.bellowsPushStrength.get();
+        } catch (Throwable t) {
+            return DEFAULT_PUSH_BASE;
+        }
+    }
+
+    private static int igniteSeconds(int fallbackSeconds, boolean blasting) {
+        try {
+            int seconds = blasting
+                    ? Config.INSTANCE.bellowsBlastIgniteSeconds.get()
+                    : Config.INSTANCE.bellowsSmokeIgniteSeconds.get();
+            return Math.max(0, seconds);
+        } catch (Throwable t) {
+            return fallbackSeconds;
+        }
+    }
+
+    private static int hauntingTicks() {
+        try {
+            return Math.max(0, Config.INSTANCE.bellowsHauntingSeconds.get()) * 20;
+        } catch (Throwable t) {
+            return DEFAULT_HAUNTING_SECONDS * 20;
+        }
+    }
+
     private static void pushEntity(Entity entity, Vec3 origin, Vec3 target) {
         Vec3 delta = target.subtract(origin);
         if (delta.lengthSqr() < 1e-6) return;
         Vec3 direction = delta.normalize();
 
         double distance = Math.max(1.0, entity.position().distanceTo(origin));
-        double pushStrength = PUSH_BASE / distance;
+        double pushStrength = pushBase() / distance;
 
         if (entity.isShiftKeyDown()) {
             pushStrength *= 0.5;
@@ -613,21 +644,22 @@ public class BellowsItem extends Item {
     // ========== Create 原版 4 种 ==========
     if (type == AllFanProcessingTypes.BLASTING) {
         if (!entity.fireImmune()) {
-            entity.setSecondsOnFire(BLASTING_FIRE_TICKS / 20);
+            entity.setSecondsOnFire(igniteSeconds(DEFAULT_BLASTING_FIRE_SECONDS, true));
             entity.hurt(CreateDamageSources.fanLava(level), 4);
         }
         return;
     }
     if (type == AllFanProcessingTypes.HAUNTING) {
         if (entity instanceof LivingEntity living) {
-            living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, HAUNTING_EFFECT_TICKS, 0, false, false));
-            living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, HAUNTING_EFFECT_TICKS, 1, false, false));
+            int hauntTicks = hauntingTicks();
+            living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, hauntTicks, 0, false, false));
+            living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, hauntTicks, 1, false, false));
         }
         return;
     }
     if (type == AllFanProcessingTypes.SMOKING) {
         if (!entity.fireImmune()) {
-            entity.setSecondsOnFire(SMOKING_FIRE_TICKS / 20);
+            entity.setSecondsOnFire(igniteSeconds(DEFAULT_SMOKING_FIRE_SECONDS, false));
             entity.hurt(CreateDamageSources.fanFire(level), 2);
         }
         return;

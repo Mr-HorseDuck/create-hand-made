@@ -60,6 +60,11 @@ public class MaidUsePressHammerBehavior implements BehaviorControl<EntityMaid> {
             return false;
         }
 
+        if (!MaidConfig.INSTANCE.maidEnablePressHammer.get()) {
+            status = Behavior.Status.STOPPED;
+            return false;
+        }
+
         ItemStack tool = ((LivingEntity) maid).getItemInHand(InteractionHand.MAIN_HAND);
         if (!(tool.getItem() instanceof PressHammerItem)) {
             status = Behavior.Status.STOPPED;

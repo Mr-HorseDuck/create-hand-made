@@ -90,7 +90,8 @@ public class PressHammerItem extends Item {
 
     private static final Object COMPACTING_RECIPE_KEY = new Object();
 
-    private static final float CHARGED_CRIT_MULTIPLIER = 1.5F;
+    /** 兜底倍率；实际值由配置 {@code [tools.press_hammer] crit_damage_percent} 决定（百分比）。 */
+    private static final float DEFAULT_CHARGED_CRIT_MULTIPLIER = 1.5F;
 
     /**
      * 蓄力命中标记：目标 → (蓄力玩家, 蓄力时刻)。
@@ -316,7 +317,16 @@ public class PressHammerItem extends Item {
         }
 
         float originalDamage = event.getAmount();
-        event.setAmount(originalDamage * CHARGED_CRIT_MULTIPLIER);
+        event.setAmount(originalDamage * chargedCritMultiplier());
+    }
+
+    /** 蓄力暴击倍率：配置里是百分比（150 = 1.5 倍）。 */
+    private static float chargedCritMultiplier() {
+        try {
+            return Config.INSTANCE.pressHammerCritDamagePercent.get() / 100.0F;
+        } catch (Throwable t) {
+            return DEFAULT_CHARGED_CRIT_MULTIPLIER;
+        }
     }
 
     private static boolean isVanillaCritCondition(Player player) {

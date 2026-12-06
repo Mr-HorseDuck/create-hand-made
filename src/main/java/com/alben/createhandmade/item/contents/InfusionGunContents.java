@@ -16,7 +16,22 @@ import java.util.Objects;
  */
 public record InfusionGunContents(FluidStack fluid) {
 
-    public static final int CAPACITY = 1000;
+    /** 配置未加载或读取失败时的兜底容量（mB）。 */
+    public static final int DEFAULT_CAPACITY = 1000;
+
+    /**
+     * 当前灌注枪容量（mB）。来自服务端配置 {@code [tools.infusion_gun] capacity}。
+     *
+     * <p>★ SERVER 配置在多人游戏里客户端拿到的是本地文件的值，所以物品图标上的液面
+     * 可能和服务端实际容量不一致；玩法逻辑（装液/上限判断）永远在服务端执行，不受影响。</p>
+     */
+    public static int capacity() {
+        try {
+            return com.alben.createhandmade.Config.INSTANCE.infusionGunCapacity.get();
+        } catch (Throwable t) {
+            return DEFAULT_CAPACITY;
+        }
+    }
 
     /** 1.20.1：NBT 存储 key（替代 DataComponentType） */
     private static final String NBT_KEY = "InfusionGunContents";
@@ -110,7 +125,7 @@ public record InfusionGunContents(FluidStack fluid) {
     }
 
     public int remaining() {
-        return CAPACITY - fluid.getAmount();
+        return capacity() - fluid.getAmount();
     }
 
     /**
@@ -125,7 +140,7 @@ public record InfusionGunContents(FluidStack fluid) {
         }
 
         int current = fluid.isEmpty() ? 0 : fluid.getAmount();
-        int space = CAPACITY - current;
+        int space = capacity() - current;
         if (space <= 0) return this;
 
         int toAdd = Math.min(space, added.getAmount());

@@ -89,7 +89,7 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
                 .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
                 .apply(still);
 
-        float fill = Math.min(1.0F, fluid.getAmount() / (float) InfusionGunContents.CAPACITY);
+        float fill = Math.min(1.0F, fluid.getAmount() / (float) InfusionGunContents.capacity());
         if (fill <= 0.0F)
             return;
 

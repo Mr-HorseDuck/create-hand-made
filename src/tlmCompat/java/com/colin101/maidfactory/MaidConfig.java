@@ -33,6 +33,15 @@ public class MaidConfig {
     public final ForgeConfigSpec.IntValue maidMortarCooldown;
     public final ForgeConfigSpec.IntValue maidParticleLevel;
 
+    public final ForgeConfigSpec.BooleanValue maidEnablePressHammer;
+    public final ForgeConfigSpec.BooleanValue maidEnableInfusionGun;
+    public final ForgeConfigSpec.BooleanValue maidEnableHandSaw;
+    public final ForgeConfigSpec.BooleanValue maidEnableStirringStaff;
+    public final ForgeConfigSpec.BooleanValue maidEnableMortar;
+    public final ForgeConfigSpec.BooleanValue maidEnableCrusherMortar;
+    public final ForgeConfigSpec.BooleanValue maidEnableBellows;
+    public final ForgeConfigSpec.BooleanValue maidEnablePointer;
+
     static {
         Pair<MaidConfig, ForgeConfigSpec> pair = new ForgeConfigSpec.Builder().configure(MaidConfig::new);
         INSTANCE = pair.getLeft();
@@ -92,7 +101,29 @@ public class MaidConfig {
                          "默认: 3")
                 .defineInRange("particle_level", 3, 1, 5);
 
+        maidEnablePressHammer = toolEnabled(builder, "press_hammer", "冲压锤");
+        maidEnableInfusionGun = toolEnabled(builder, "infusion_gun", "灌注枪（液体搬运）");
+        maidEnableHandSaw = toolEnabled(builder, "hand_saw", "手锯");
+        maidEnableStirringStaff = toolEnabled(builder, "stirring_staff", "搅拌杖");
+        maidEnableMortar = toolEnabled(builder, "mortar", "研钵");
+        maidEnableCrusherMortar = toolEnabled(builder, "crusher_mortar", "碾钵");
+        maidEnableBellows = toolEnabled(builder, "bellows", "风箱");
+        maidEnablePointer = toolEnabled(builder, "pointer", "指杆（部署）");
+
         builder.pop();
+    }
+
+    /**
+     * 按工具开/关女仆行为。关掉后那个行为在 {@code tryStart} 第一步就退出，
+     * 女仆不会再去碰这类工具（比原来的「整模组黑名单」精细）。
+     */
+    private static ForgeConfigSpec.BooleanValue toolEnabled(ForgeConfigSpec.Builder builder,
+                                                            String toolId, String toolName) {
+        return builder
+                .comment("是否允许女仆使用" + toolName,
+                         "false = 女仆不会主动用这件工具加工（工具留在手上也不动手）",
+                         "默认: true")
+                .define("enable_" + toolId, true);
     }
 
     /**

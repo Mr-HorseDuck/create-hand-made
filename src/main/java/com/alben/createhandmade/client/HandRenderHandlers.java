@@ -111,7 +111,7 @@ public final class HandRenderHandlers {
             InfusionGunContents contents = InfusionGunItem.getContents(stack);
             if (contents.isEmpty()) return false;
 
-            float ratio = (float) contents.fluid().getAmount() / InfusionGunContents.CAPACITY;
+            float ratio = Math.min(1.0F, (float) contents.fluid().getAmount() / InfusionGunContents.capacity());
 
             int barHeight = 2;
             int barX = xOffset + 2;

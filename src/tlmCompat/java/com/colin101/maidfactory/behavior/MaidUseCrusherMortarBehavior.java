@@ -46,6 +46,11 @@ public class MaidUseCrusherMortarBehavior implements BehaviorControl<EntityMaid>
             return false;
         }
 
+        if (!MaidConfig.INSTANCE.maidEnableCrusherMortar.get()) {
+            status = Behavior.Status.STOPPED;
+            return false;
+        }
+
         ItemStack tool = ((LivingEntity) maid).getItemInHand(InteractionHand.MAIN_HAND);
         if (!(tool.getItem() instanceof CrusherMortarItem)) {
             status = Behavior.Status.STOPPED;

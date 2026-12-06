@@ -60,6 +60,11 @@ public class MaidUseBellowsBehavior implements BehaviorControl<EntityMaid> {
             return false;
         }
 
+        if (!MaidConfig.INSTANCE.maidEnableBellows.get()) {
+            status = Behavior.Status.STOPPED;
+            return false;
+        }
+
         ItemStack tool = ((LivingEntity) maid).getItemInHand(InteractionHand.MAIN_HAND);
         if (!(tool.getItem() instanceof BellowsItem)) {
             status = Behavior.Status.STOPPED;

@@ -783,7 +783,7 @@ public class InfusionGunItem extends Item {
             tooltip.add(Component.translatable("item.create_hand_made.infusion_gun.contents",
                             fluid.getDisplayName(),
                             fluid.getAmount(),
-                            InfusionGunContents.CAPACITY)
+                            InfusionGunContents.capacity())
                     .withStyle(ChatFormatting.AQUA));
         }
     }

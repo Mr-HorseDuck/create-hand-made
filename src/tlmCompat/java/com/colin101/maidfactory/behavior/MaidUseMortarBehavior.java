@@ -46,6 +46,11 @@ public class MaidUseMortarBehavior implements BehaviorControl<EntityMaid> {
             return false;
         }
 
+        if (!MaidConfig.INSTANCE.maidEnableMortar.get()) {
+            status = Behavior.Status.STOPPED;
+            return false;
+        }
+
         ItemStack tool = ((LivingEntity) maid).getItemInHand(InteractionHand.MAIN_HAND);
         if (!(tool.getItem() instanceof MortarItem)) {
             status = Behavior.Status.STOPPED;

@@ -53,11 +53,20 @@ public final class ConfigScreens {
 
         categories.add(new ConfigCategorySpec(tr("press_hammer"), List.of(
                 integer("press_hammer.charge_ticks", 1, 200, 15, c.pressHammerChargeTicks),
-                integer("press_hammer.charge_window_ticks", 1, 200, 20, c.pressHammerChargeWindowTicks)
+                integer("press_hammer.charge_window_ticks", 1, 200, 20, c.pressHammerChargeWindowTicks),
+                integer("press_hammer.crit_damage_percent", 100, 500, 150, c.pressHammerCritDamagePercent)
+        )));
+
+        categories.add(new ConfigCategorySpec(tr("infusion_gun"), List.of(
+                integer("infusion_gun.capacity", 100, 8000, 1000, c.infusionGunCapacity)
         )));
 
         categories.add(new ConfigCategorySpec(tr("bellows"), List.of(
-                integer("bellows.charge_ticks", 1, 200, 10, c.bellowsChargeTicks)
+                integer("bellows.charge_ticks", 1, 200, 10, c.bellowsChargeTicks),
+                integer("bellows.push_strength", 0, 20, 5, c.bellowsPushStrength),
+                integer("bellows.blast_ignite_seconds", 0, 30, 6, c.bellowsBlastIgniteSeconds),
+                integer("bellows.smoke_ignite_seconds", 0, 30, 2, c.bellowsSmokeIgniteSeconds),
+                integer("bellows.haunting_seconds", 0, 30, 3, c.bellowsHauntingSeconds)
         )));
 
         categories.add(new ConfigCategorySpec(tr("mortar"), List.of(
@@ -82,7 +91,10 @@ public final class ConfigScreens {
         categories.add(new ConfigCategorySpec(tr("other"), List.of(
                 bool("guidebook.give_on_first_join", true, c.giveGuideBookOnFirstJoin),
                 bool("debug.enable_debug", false, c.debugEnabled),
-                bool("api.fire_tool_used_events", true, c.apiFireToolUsedEvents)
+                bool("debug.verbose_recipe", false, c.debugVerboseRecipe),
+                bool("api.fire_tool_used_events", true, c.apiFireToolUsedEvents),
+                bool("compat.enable_jei", true, c.compatEnableJei),
+                bool("compat.enable_emi", true, c.compatEnableEmi)
         )));
 
         ConfigSectionProvider maid = maidProvider();

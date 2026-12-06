@@ -298,9 +298,9 @@ public final class CreateHandMadeApi {
 
     // ==================== 灌注枪 ====================
 
-    /** 灌注枪容量（mB）。 */
+    /** 灌注枪容量（mB），跟随服务端配置 {@code [tools.infusion_gun] capacity}。 */
     public static int infusionGunCapacity() {
-        return InfusionGunContents.CAPACITY;
+        return InfusionGunContents.capacity();
     }
 
     /** 读灌注枪内的流体（永不返回 null；空枪返回 FluidStack.EMPTY）。 */

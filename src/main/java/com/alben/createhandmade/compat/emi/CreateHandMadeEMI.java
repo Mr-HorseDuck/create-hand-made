@@ -28,6 +28,10 @@ public class CreateHandMadeEMI implements EmiPlugin {
 
     @Override
     public void register(EmiRegistry registry) {
+        if (!compatEnabled()) {
+            CreateHandMade.LOGGER.info("[HandMade-EMI] 已在配置中关闭（compat.enable_emi = false），跳过全部注册");
+            return;
+        }
         registerCategories(registry);
 
         // 配方池要读 Level（L1 走 RecipeManager、L3 走本模组自己的类型）。
@@ -47,6 +51,14 @@ public class CreateHandMadeEMI implements EmiPlugin {
         PointerEmi.register(registry, level);
         BellowsEmi.register(registry, level);
         SequencedAssemblyEmi.register(registry, level);
+    }
+
+    private static boolean compatEnabled() {
+        try {
+            return com.alben.createhandmade.Config.INSTANCE.compatEnableEmi.get();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     private static void registerCategories(EmiRegistry registry) {

@@ -17,10 +17,18 @@ public class Config {
     // ==================== 冲压锤 ====================
     public final ForgeConfigSpec.IntValue pressHammerChargeTicks;
     public final ForgeConfigSpec.IntValue pressHammerChargeWindowTicks;
+    public final ForgeConfigSpec.IntValue pressHammerCritDamagePercent;
 
     // ==================== 风箱 ====================
     public final ForgeConfigSpec.IntValue bellowsChargeTicks;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> bellowsTypeOverrides;
+    public final ForgeConfigSpec.IntValue bellowsPushStrength;
+    public final ForgeConfigSpec.IntValue bellowsBlastIgniteSeconds;
+    public final ForgeConfigSpec.IntValue bellowsSmokeIgniteSeconds;
+    public final ForgeConfigSpec.IntValue bellowsHauntingSeconds;
+
+    // ==================== 灌注枪 ====================
+    public final ForgeConfigSpec.IntValue infusionGunCapacity;
 
     // ==================== 研钵 ====================
     public final ForgeConfigSpec.IntValue mortarWindupTicks;
@@ -41,9 +49,14 @@ public class Config {
 
     // ==================== 调试 ====================
     public final ForgeConfigSpec.BooleanValue debugEnabled;
+    public final ForgeConfigSpec.BooleanValue debugVerboseRecipe;
 
     // ==================== API ====================
     public final ForgeConfigSpec.BooleanValue apiFireToolUsedEvents;
+
+    // ==================== 兼容显示 ====================
+    public final ForgeConfigSpec.BooleanValue compatEnableJei;
+    public final ForgeConfigSpec.BooleanValue compatEnableEmi;
 
     static {
         Pair<Config, ForgeConfigSpec> pair = new ForgeConfigSpec.Builder().configure(Config::new);
@@ -94,6 +107,12 @@ public class Config {
                          "默认: 20")
                 .defineInRange("charge_window_ticks", 20, 1, 200);
 
+        pressHammerCritDamagePercent = builder
+                .comment("蓄力暴击伤害百分比：蓄力命中时把伤害乘上这个百分比",
+                         "100 = 不加成，150 = 1.5 倍",
+                         "默认: 150")
+                .defineInRange("crit_damage_percent", 150, 100, 500);
+
         builder.pop(); // press_hammer
 
         // ---- 风箱 ----
@@ -119,7 +138,38 @@ public class Config {
                         List.of(),
                         obj -> obj instanceof String);
 
+        bellowsPushStrength = builder
+                .comment("对着生物吹风时的基础推力（会随距离衰减，0 = 不推）",
+                         "默认: 5")
+                .defineInRange("push_strength", 5, 0, 20);
+
+        bellowsBlastIgniteSeconds = builder
+                .comment("鼓风（blasting）点燃生物的持续时间（秒）",
+                         "默认: 6")
+                .defineInRange("blast_ignite_seconds", 6, 0, 30);
+
+        bellowsSmokeIgniteSeconds = builder
+                .comment("烟熏（smoking）点燃生物的持续时间（秒）",
+                         "默认: 2")
+                .defineInRange("smoke_ignite_seconds", 2, 0, 30);
+
+        bellowsHauntingSeconds = builder
+                .comment("缠魂（haunting）给生物的失明/缓慢持续时间（秒）",
+                         "默认: 3")
+                .defineInRange("haunting_seconds", 3, 0, 30);
+
         builder.pop(); // bellows
+
+        // ---- 灌注枪 ----
+        builder.comment("灌注枪设置").push("infusion_gun");
+
+        infusionGunCapacity = builder
+                .comment("灌注枪最多能装多少 mB 流体",
+                         "客户端物品图标上的液面按本地配置画，多人服以服务端为准（可能显示偏差）",
+                         "默认: 1000")
+                .defineInRange("capacity", 1000, 100, 8000);
+
+        builder.pop(); // infusion_gun
 
         // ---- 研钵 ----
         builder.comment("研钵设置").push("mortar");
@@ -202,6 +252,12 @@ public class Config {
                          "默认: false")
                 .define("enable_debug", false);
 
+        debugVerboseRecipe = builder
+                .comment("配方查询详细日志：逐次输出配方池查询与过滤的数量统计",
+                         "排查「配方不见了」时打开；比 debug 总开关更吵，平时关着",
+                         "默认: false")
+                .define("verbose_recipe", false);
+
         builder.pop(); // debug
 
         // ==================== API ====================
@@ -217,6 +273,24 @@ public class Config {
                 .define("fire_tool_used_events", true);
 
         builder.pop(); // api
+
+        // ==================== 兼容显示 ====================
+        builder.comment("第三方配方查看器（JEI / EMI）的页面显示",
+                        "只影响配方页是否注册，不影响任何加工逻辑与玩法").push("compat");
+
+        compatEnableJei = builder
+                .comment("是否向 JEI 注册本模组的配方分类与配方",
+                         "false = JEI 里看不到本模组配方（玩法照旧，工具照样能用）",
+                         "默认: true")
+                .define("enable_jei", true);
+
+        compatEnableEmi = builder
+                .comment("是否向 EMI 注册本模组的配方分类与配方",
+                         "false = EMI 里看不到本模组配方（玩法照旧）",
+                         "默认: true")
+                .define("enable_emi", true);
+
+        builder.pop(); // compat
 
         builder.pop(); // create_hand_made
     }

@@ -9,6 +9,7 @@
 - "禁用连带"指：禁用这个 tool id 的某条配方，会不会影响同一个物品的**另一条**路径。
 - 所有时间参数在 `config/create_hand_made-server.toml` 的 `tools.*` 下，单位 tick（20 tick = 1 秒）。这些参数**服务端权威**：多人游戏里客户端拿到的是服务端同步下来的值。
 - 女仆兼容的运行时参数在存档的 `serverconfig/create_hand_made-maid-server.toml` 里（同样是**服务端权威**，单人可改、多人只读）。女仆兼容的屏蔽名单（`blocked_mods`）已改为代码里写死，不再有对应的配置文件。
+- 女仆的 8 个行为各有一个开关（`[maid]` 下的 `enable_press_hammer` / `enable_infusion_gun` / `enable_hand_saw` / `enable_stirring_staff` / `enable_mortar` / `enable_crusher_mortar` / `enable_bellows` / `enable_pointer`，默认全开）：关掉某件工具后，女仆不会主动用它加工，工具留在她手上也不动手。配置界面的「女仆 · 工具开关」页可以勾选。
 
 ---
 
@@ -105,7 +106,7 @@
   2. 未命中则回落 Create 原生 `FanProcessingType`（`create:blasting` / `smoking` / `splashing` / `haunting`，含第三方注册的类型）。
 - **介质来源**（`data/<ns>/bellows_media/*.json` + 自动发现 + 内置规则）：物品/标签 → 鼓风类型；服务器配置 `bellows.bellows_type_overrides` 可逐行覆盖。
 - **禁用手段**：没有 L2。想删掉某条 L3 风箱配方，直接删/改那个数据包文件；想禁掉某个介质，用配置覆盖或数据包。
-- **配置**：`bellows.charge_ticks`(10) / `bellows.bellows_type_overrides`（每行 `物品或标签=类型id`）。
+- **配置**：`bellows.charge_ticks`(10) / `bellows.bellows_type_overrides`（每行 `物品或标签=类型id`） / `bellows.push_strength`(5) / `bellows.blast_ignite_seconds`(6) / `bellows.smoke_ignite_seconds`(2) / `bellows.haunting_seconds`(3)。
 - **耐久**：只有真吹到东西（加工了物品，或吹到实体且介质对实体有实际效果）才扣。
 
 ---
@@ -161,12 +162,12 @@
 
 | 工具 | L1 | L2 表 | L3 `tool` | 匹配顺序 | 主要配置 |
 |---|---|---|---|---|---|
-| 冲压锤 · 置物台 | `create:pressing` | `press_hammer_depot` | `press_hammer_depot` | L3 → L1 | `press_hammer.charge_ticks` / `charge_window_ticks` |
+| 冲压锤 · 置物台 | `create:pressing` | `press_hammer_depot` | `press_hammer_depot` | L3 → L1 | `press_hammer.charge_ticks` / `charge_window_ticks` / `crit_damage_percent` |
 | 冲压锤 · 工作盆 | `create:compacting` + 压缩合成 | `press_hammer_basin` | `press_hammer_basin` | L3 → L1 | 同上 |
 | 研钵 | `create:milling` | `mortar` | `mortar` | L3 → L1 | `mortar.*` |
 | 碾钵 | `create:crushing` + `milling` | `crusher_mortar` | `crusher_mortar` / `mortar` | L3 → CRUSHING → MILLING | `crusher_mortar.*` |
 | 搅拌杖 | `create:mixing` + 无序合成 | `stirring_staff` | `stirring_staff` | L3 → L1 | `stirring_staff.*` |
-| 灌注枪 | `create:filling` | `infusion_gun` | `infusion_gun`（必须带流体输入） | L3 → L1 | — |
+| 灌注枪 | `create:filling` | `infusion_gun` | `infusion_gun`（必须带流体输入） | L3 → L1 | `infusion_gun.capacity` |
 | 指杆 | `deploying` + `item_application` | `pointer` | `pointer` | L3 → L1 | — |
 | 手锯 · 切削 | `create:cutting` | `hand_saw` | `hand_saw` | **L3（短路）→ L1** | `hand_saw.*` |
 | 手锯 · 切石 | `minecraft:stonecutting` + `stonecutting_recipe` | `hand_saw_stonecutting` | — | 切削全空时回退 | `hand_saw.enable_tree_felling` |

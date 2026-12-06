@@ -5,6 +5,47 @@
 
 ---
 
+## 0.7.3-beta — 2026-12-06
+
+基准：`0.7.2-beta`。这一版把几个原先写死的数值开放成配置项，玩法与配方数据没有变化，
+**协议版本仍是 3**。
+
+### 新增
+
+- **灌注枪容量**（`[tools.infusion_gun] capacity`，默认 1000 mB，范围 100–8000）：
+  物品提示里的「x / 容量」、图标液面、API `infusionGunCapacity()` 都跟着走。
+- **冲压锤蓄力暴击伤害**（`[tools.press_hammer] crit_damage_percent`，默认 150 = 1.5 倍，范围 100–500）。
+- **风箱吹飞力度与点火/缠魂时长**（`[tools.bellows]`）：
+  `push_strength`(5) / `blast_ignite_seconds`(6) / `smoke_ignite_seconds`(2) / `haunting_seconds`(3)。
+- **JEI / EMI 页面开关**（`[compat] enable_jei` / `enable_emi`，默认都 true）：
+  整合包里某个查看器出问题时可以只关页面，不必卸模组；关掉只影响配方页，不影响任何加工逻辑。
+- **配方查询详细日志**（`[debug] verbose_recipe`，默认 false）：逐次输出配方池查询与过滤的数量统计。
+- **女仆按工具开关**（`[maid]` 下的 `enable_press_hammer` / `enable_infusion_gun` / `enable_hand_saw` /
+  `enable_stirring_staff` / `enable_mortar` / `enable_crusher_mortar` / `enable_bellows` / `enable_pointer`，
+  默认全 true）：只关某一件工具时，女仆不会主动用它加工 —— 工具留在她手上也不动手，
+  比原来的「整模组黑名单」精细。
+
+### 内部
+
+- `InfusionGunContents.CAPACITY` 常量改为 `capacity()` 方法（读配置，失败回落 1000），
+  所有读取点（提示、`remaining()`、`withFill()`、两处渲染、API）同步改。
+- `PressHammerItem.CHARGED_CRIT_MULTIPLIER`、`BellowsItem` 的 `PUSH_BASE` / 三个 tick 常量
+  都改为带兜底的配置读取方法（配置未加载时回落默认值，避免客户端早期调用炸掉）。
+- `HandMadeRecipePool` 加 `verbose(...)` 私有方法，只在 `debug.verbose_recipe` 为真时打日志。
+- 女仆 8 个行为在 `tryStart` 第一步读 `maid.enable_*`，关掉即整段跳过；`MaidConfigSectionProvider`
+  新增「工具开关」页（女仆页 3 → 4 页）。
+- 配置界面：「冲压锤」页 +1 项、「风箱」页 +4 项，新增「灌注枪」页，「其他」页 +3 项
+  （verbose_recipe、enable_jei、enable_emi）；lang 中英各 **390 键**。
+
+### 升级注意
+
+- 新增的键在旧存档的 `serverconfig/create_hand_made-server.toml` 里会自动补上默认值，
+  不用手动改；已有键的值保持不变。
+- 灌注枪容量是 SERVER 配置：多人游戏里客户端图标液面按本地文件值画，可能和服务端实际容量不一致，
+  但装液上限判断永远在服务端，不受影响。
+
+---
+
 ## 0.7.2-beta — 2026-12-05
 
 基准：`0.7.1.2-beta`。这一版给风箱补了一个选择介质类型的小功能，并修掉手册主页面
