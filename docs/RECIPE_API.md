@@ -23,7 +23,8 @@
 因此 **L2 对 L1 和 L3 一视同仁**（见「L3 · 与 L2 的叠加」）。
 
 `bellows_recipe`（风箱）**不走这个池**：它在 `BellowsItem` 里直接查询，顺序也是反的（L3 先、L1 后），
-并且**不受 L2 管辖** —— 详见「风箱独占配方」一节。
+并且**不受 L2 管辖** —— 详见「风箱独占配方」一节。风箱的「什么介质吹出什么类型」另有一张数据包表，
+见「风箱介质表（`bellows_media`）与 `bellows_type_overrides`」。
 
 JEI 的分类显示的是同一份候选集，所以上面三层的结果在 JEI 里同样可见。
 
@@ -366,6 +367,7 @@ v2 起 `fan_type` 就是 Create 类型注册表里的 **id**（`CreateRegistries
 > 介质清单不是写死的：它与风箱的介质表（`bellows_media` 数据包 + Create 的触媒标签自动发现，
 > 以及任何 `<命名空间>:fan_processing_catalysts/<类型>` / `<命名空间>:fan_catalysts/<类型>` 标签）一致。
 > 类型不属于上面四个内置值时，JEI 里会单独出现一个「风箱（类型名）」类别。
+> 介质表怎么写、怎么覆盖优先级，见下一章「风箱介质表（`bellows_media`）」。
 
 ### 数据包方式
 
@@ -432,6 +434,83 @@ ServerEvents.recipes(event => {
 - `fan_type: haunting / splashing`：多产物与概率都会显示（类别遍历 `getRollableResults()`，每个产物带概率 tooltip）。
 - `fan_type: blasting / smoking`：类别用的是 `AbstractCookingRecipe`（只有**一个**产物槽），所以 L3 配方写了多产物/概率时，
   JEI 里**只显示第一个产物**（游戏内结算仍然按配方完整执行）。
+
+---
+
+## 风箱介质表（`bellows_media`）
+
+风箱「什么介质能吹出什么类型」不是写死的，而是一张**数据包表**。内置四个文件
+（`data/create_hand_made/bellows_media/{blasting,smoking,haunting,splashing}.json`）只是默认值，
+任何模组/数据包都能往这张表里加条目 —— 三方鼓风类型（DnD、Dragons Plus、More Catalysts…）就是这样接进来的。
+
+### 数据包方式
+
+目录：`data/<你的命名空间>/bellows_media/<任意文件名>.json`
+
+```json
+{
+  "type": "create:blasting",
+  "ingredients": [
+    "minecraft:lava_bucket",
+    "#c:buckets/lava"
+  ],
+  "fluids": [
+    "minecraft:lava"
+  ],
+  "catalysts": "c:fan_processing_catalysts/blasting",
+  "priority": 10
+}
+```
+
+| 字段 | 必填 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `type` | ✅ | 字符串 | 鼓风类型 id，如 `create:blasting`；第三方类型写全名（`dndesires:fan_freezing`）。裸名自动补 `create:` 前缀 |
+| `ingredients` | ⬜ | 字符串数组 | 介质**物品**选择器：`"minecraft:lava_bucket"`（单物品）或 `"#c:buckets/lava"`（物品标签） |
+| `fluids` | ⬜ | 字符串数组 | 介质**流体** id：该流体本身是介质，它的桶物品也算 |
+| `catalysts` | ⬜ | 字符串 | 一个**催化剂标签** id（**不带** `#`）。标签里的方块/物品/流体全部算这个类型的介质，语义与 Create 自己的 `fan_processing_catalysts/<type>` 一致 |
+| `priority` | ⬜ | 整数 | 同一类型被多个文件声明时取**最大值**；值越大越优先（默认 `0`） |
+
+- 三个列表都为空、只有 `type` 的文件会被跳过（不会报错）。
+- 选择器**故意**不用 `Ingredient.CODEC`：数据包重载走的是无注册表的 `JsonOps`，这里先存字符串，
+  真正匹配时再查 `BuiltInRegistries`，所以标签在标签重载之后才解析。
+- 除了这张表，风箱还会**自动发现** Create 自己的触媒标签：
+  `<ns>:fan_processing_catalysts/<类型>` 与 `<ns>:fan_catalysts/<类型>`。装了第三方模组时不用手写 JSON。
+
+### 服务端覆盖：`tools.bellows.bellows_type_overrides`
+
+`config/create_hand_made-server.json` 里的 `tools.bellows.bellows_type_overrides`（字符串数组，一条一行）可以在**不改数据包**的前提下
+禁用某个鼓风类型、或调整它的优先级：
+
+```json
+{
+  "tools": {
+    "bellows": {
+      "bellows_type_overrides": [
+        "create:haunting=none",
+        "create_more_catalysts:mekanism_fan_salout=50",
+        "minecraft:blaze_powder=create:smoking"
+      ]
+    }
+  }
+}
+```
+
+格式是 `<左侧>=<右侧>`，**左侧若是已注册的鼓风类型 id**（内置四个或任何模组注册的）就按**类型级**处理，
+否则按**物品级**处理：
+
+| 左侧 | 右侧 | 效果 |
+| --- | --- | --- |
+| 类型 id | `none` | 禁用该类型（风箱不再把它当介质类型） |
+| 类型 id | 整数 | 该类型的优先级（越大越优先，默认 `0`） |
+| 物品 id | `none` | 该物品不再是任何类型的介质 |
+| 物品 id | 类型 id | 把该物品登记为该类型的介质，并设为**首选**（原本命中的其他类型仍保留作回落，不会被排除） |
+
+- 优先级比较只在一件介质同时命中多个类型时才有意义：配置里的 `preferred` 最高，其次是这里的类型级/物品级覆盖，
+  最后才是类型自带的 `getPriority()`；**同优先级取先出现的**（数据包书写顺序有意义）。
+- 解析失败的条目（缺 `=`、右侧既不是 `none` 也不是整数/合法 id）打一条 WARN 后跳过，不会崩服。
+- 同名条目重复时**第一条生效**，后面的打 WARN。
+- 右侧指向的类型所在模组没装时：装了打 WARN（大概率 id 写错），没装只在 debug 日志里说明。
+- 配置在**模组初始化时读取一次**，改完需重启游戏/服务器才生效。
 
 ---
 
@@ -607,3 +686,20 @@ KubeJS 的 `flat_sized_fluid_ingredient` 组件写出的是 NeoForge 的
 - 反过来，`disabled_by_mod` 里写 `create`，不会影响你放在自己命名空间下的独占配方。
 
 要精确控制就用 `disabled` 写完整 id。
+
+### 风箱对着设备吹了但没反应？
+
+风箱的处理分两段：**介质 → 鼓风类型**（介质表 + 自动发现 + 配置覆盖），**类型 + 目标 → 配方**
+（L3 独占配方 → Create 的 `canProcess`）。按顺序检查：
+
+1. **副手那件物品到底是不是介质** —— 查 `data/<ns>/bellows_media/*.json` 的 `ingredients` / `fluids` / `catalysts`，
+   以及 `<ns>:fan_processing_catalysts/<类型>` / `<ns>:fan_catalysts/<类型>` 标签。注意**打火机只认烟熏**（写死的抑制规则）。
+2. **它被解析成了哪个类型** —— 一件介质可能同时命中多个类型（例如岩浆桶既是 `blasting` 又可能被别的模组登记）。
+   想让某个物品优先走某个类型，用 `tools.bellows.bellows_type_overrides` 写 `"minecraft:lava_bucket=create:blasting"`
+   —— 它把这个类型排到**首选**，其他类型仍保留作回落。
+3. **那条类型 + 目标有没有配方** —— 第三方类型的配方通常由那个模组提供；没有就是「介质对了但没东西可加工」，
+   风箱不会扣耐久（候选被 `canProcess` 淘汰）。
+4. **是不是被禁用了** —— `bellows_type_overrides` 里有没有 `<类型>=none`。`tools.bellows` 下另一个键
+   `charge_ticks` 只影响蓄力时长，不影响类型选择。
+5. **日志** —— 介质表解析失败、`bellows_type_overrides` 写错都会打 WARN；`create_hand_made` 调到 debug
+   还能看到类型选择的细节。

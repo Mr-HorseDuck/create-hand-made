@@ -5,11 +5,12 @@
   "name": "Create: Hand Made",
   "description": "A Create addon adding manual crafting tools. Fabric port for 26.1.2 on top of Create Fly.",
   "authors": [
-    "alben"
+    "alben  colin_101"
   ],
   "contact": {
     "homepage": "https://github.com/Mr-HorseDuck/create-hand-made",
-    "sources": "https://github.com/Mr-HorseDuck/create-hand-made"
+    "sources": "https://github.com/Mr-HorseDuck/create-hand-made",
+    "issues": "https://github.com/Mr-HorseDuck/create-hand-made/issues"
   },
   "license": "MIT",
   "icon": "mod_logo.png",
