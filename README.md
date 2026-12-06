@@ -230,8 +230,13 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   指杆用 `ItemApplicationRecipe`；灌注枪用 `CreateRecipe<FillingInput>`。
   只有切石（`BlockCuttingDisplay`）和风箱熔炼/烟熏（自建 `display/BellowsCookingDisplay`）
   需要独立显示类型。上游那套 `asDeployerProxy` / `wrapAsBasin` / `asBellowsCookingProxy` 全部不需要。
-- **装饰**：Create 原本在工作盆/磨盘位置画 3D 模型（`*RenderState`），这里换成对应工具的
-  物品图标（`GuiGraphicsExtractor#item`），坐标沿用模型原点。
+- **装饰**：逐句照抄 Create 自己类别的画法 —— `AllGuiTextures` 的 SHADOW / LIGHT / ARROW
+  纹理按原坐标铺底，机器本体走图片中图片状态类
+  （`graphics.guiRenderState.addPicturesInPictureState(new XxxRenderState(new Matrix3x2f(graphics.pose()), x, y))`）：
+  锯 `SawRenderState(64,31)`（切石 `(25,26)`）、磨石 `Millstone(42,19)`、粉碎轮 `CrushWheel(42,24)`、
+  压机 `Press(73,-16)`、搅拌盆 `MixingBasin(91,-5)`、机械手 `Deployer(75,-10)`、
+  风扇 `Fan(56,4)` + 对应介质方块（熔岩 / 灵魂火 / 水）、注液口 `Spout(75,1)` 按槽位流体上色。
+  **不要**换成 2D 物品图标：那看起来「没画东西」。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`
   （运行期 `BasinInput` 入口），**没有** `convertShaped` / `convertShapeless`，做不出可显示的
@@ -422,7 +427,7 @@ Create 的 `ItemStackMixin#appendTooltip` 随后就能按物品在 `TooltipModif
 | --- | --- | --- |
 | **KubeJS 支持** | KubeJS 在 Fabric 26.1.2 上不存在 | 已彻底移除：`kubejs` 包、`kubejs.plugins.txt`、`recipe_schema` 全部删除。L3 配方改为纯数据包 JSON。 |
 | **JEI 的两个自动类别** | 26.1 的 `BasinRecipe` 没有 `convertShaped` / `convertShapeless`（只有运行期 `BasinInput` 入口），做不出可显示的 `BasinRecipe` | `hand_press_basin_auto_square` / `stirring_staff_auto_shapeless` 不注册；其余 14 个类别正常（见 3.7）。 |
-| **灌注枪物品栏液体底图** | `GuiGraphicsMixin` 依赖已变更的 26.1 渲染 API（`RenderSystem.setShaderColor` 等） | 物品栏里的灌注枪图标不显示液面。 |
+| **灌注枪物品栏液体底图** | ~~`GuiGraphicsMixin` 依赖已变更的 26.1 渲染 API~~ 已用 `minecraft:composite` 物品模型 + `FluidLayerRenderer`（`SpecialModelRenderer`）重新实现，见 3.10 | 已恢复：枪身之后按液面高度画流体，本体不透明像素在前、液体在后（`FLUID_Z = 0.49`）。 |
 | **`ServerConfigPayload` 客户端同步** | 需要自建 S2C 包 | 目前两端各自读本地 JSON。单人游戏完全一致；多人游戏里客户端与服务器的计时参数若被改过可能不同步（默认值下无影响）。 |
 
 Create 的 `CustomRenderedItemModelRenderer` 那一套在 Create Fly 里已删除，但**全部 3D 手持渲染都已恢复**：
@@ -501,8 +506,9 @@ fabric/
   - 14 个 `TITLE_KEY` 在 `en_us` / `zh_cn` 两个语言文件里齐备。
 - **JEI 的目视验收（尚未做，需要你在正式客户端确认）**：
   1. 卸掉 JEI 启动一次，确认模组照常加载（静态已证无引用，运行期未实测）；
-  2. 装上 JEI 后逐个展开 14 个类别：槽位是否重叠、装饰图标位置（用物品图标替代了 Create 的 3D 模型）、
-     是否有空类别、点亮「手锯 / 研钵 / 搅拌杖」等能否反查到对应类别；
+  2. 装上 JEI 后逐个展开 14 个类别：槽位是否重叠、**3D 机器模型的位置**（应是锯 / 磨石 / 粉碎轮 / 压机 /
+     搅拌盆 / 机械手 / 风扇 / 注液口，而不是工具图标）、是否有空类别、
+     点亮「手锯 / 研钵 / 搅拌杖」等能否反查到对应类别；
   3. **R11 风险**：L3 独占配方（`tool_recipe` / `stonecutting_recipe` / `bellows_recipe`）是否真的出现在客户端
      `RecipeMap` 里。若缺席，类别会「存在但为空」且**不报错** —— `JeiRecipeSource.recipeMap()` 在
      `hasClientSyncedRecipes() == false` 时会打一条 **debug 级**日志（用 log4j2 配置把
