@@ -40,9 +40,10 @@ import java.util.List;
  * 所以不需要上游那套显示代理 —— 一个类别、一种显示类型（{@link RecipeHolder} 包接口）、
  * 两段数据源直接并进同一个列表。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code GuiGameElement} 把工具物品放大 2 倍画在面板上
- * （{@code JEI_SHADOW}(61,21) + {@code JEI_LONG_ARROW}(52,32)，手锯沿 45° 斜向抖动），
- * 不是 3D 机械锯模型，也不是 16×16 小图标。</p>
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code SawingCategory.draw} 的
+ * {@code JEI_DOWN_ARROW}(70,6) + {@code JEI_SHADOW}(55,55)，手锯沿 45° 斜向抖动，
+ * 位置 {@code (66, 16, 100)}。不是 3D 机械锯模型，也不是 16×16 小图标。</p>
  */
 public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
 
@@ -126,8 +127,8 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 21);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 32);
+        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 70, 6);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 55, 55);
 
         // 沿 XY 斜角（45°）方向的微小振动：一个 sin 值同时驱动 X 与 Y，保证沿线振动。
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -140,7 +141,7 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
 
         ItemStack sawStack = new ItemStack(ModItems.HAND_SAW);
         GuiGameElement.of(sawStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(getWidth() / 2f - 16 + dx, dy, 0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(66 + dx, 16 + dy, 100)
                 .scale(2)
                 .render(graphics);
     }

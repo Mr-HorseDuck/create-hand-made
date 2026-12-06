@@ -50,9 +50,11 @@ import java.util.List;
  * {@code AllRecipeTypes.CAN_BE_AUTOMATED}；烟熏类别只扫 {@code SMOKING}、不去重。
  * L3 配方按 {@code fan_type} 分流，多产物只取第一个（烹饪语义单产物）。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(62,57) + {@code JEI_DOWN_ARROW}(126,29)，
- * 再用 {@code GuiGameElement} 把风箱物品放大 2 倍画在面板上（{@code shake = sin(时间 × 0.4f) × 2f}
- * 上下轻抖）。不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code FanBlastingCategory.draw} 的
+ * {@code JEI_SHADOW}(46,27) + {@code JEI_LIGHT}(65,39) + {@code JEI_LONG_ARROW}(54,51)，
+ * 风箱放在 {@code (72, 4, 100)}（{@code shake = sin(时间 × 0.4f) × 2f} 上下轻抖）。
+ * 不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
  *
  * <p><b>装饰的中介物（lava / fire）画在哪里：</b>本模组没有 Create 那套「鼓风机 + 熔岩/火」
  * 一次性渲染的模型，所以介质（熔岩桶 / 营火）只体现在<b>类别图标</b>
@@ -146,8 +148,9 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
     @Override
     public void draw(BellowsCookingDisplay recipe, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
-        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
+        AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54, 51);
 
         // 风箱上下轻抖（照抄 1.21 上游）
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -155,10 +158,7 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
         float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
 
         GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f - 13,
-                        22 + shake,
-                        0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + shake, 100)
                 .scale(2)
                 .render(graphics);
     }

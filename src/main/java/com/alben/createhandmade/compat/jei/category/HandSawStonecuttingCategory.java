@@ -44,9 +44,10 @@ import java.util.List;
  * HashMap 键（Create 因此用了自定义 {@code Hash.Strategy}）。这里改用线性查表 + {@code equals}
  * 分组：原版切石两三百条配方、上百个不同输入，等价比较的开销可以忽略。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code GuiGameElement} 把手锯物品放大 2 倍画在面板上
- * （{@code JEI_DOWN_ARROW}(31,6) / {@code JEI_SHADOW}(16,50)，手锯沿 45° 斜向抖动），
- * 不是 3D 模型，也不是 16×16 小图标。</p>
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code BlockCuttingCategory.draw} 的
+ * {@code JEI_DOWN_ARROW}(31,6) + {@code JEI_SHADOW}(16,50)，手锯沿 45° 斜向抖动，
+ * 位置 {@code (30, 10, 100)}。不是 3D 模型，也不是 16×16 小图标。</p>
  */
 public class HandSawStonecuttingCategory extends BlockCuttingCategory {
 
@@ -62,10 +63,9 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
     /** 振动频率（tick 周期越小越快）—— 与 {@link HandSawCategory} 保持一致。 */
     private static final float SHAKE_SPEED = 0.4f;
 
-    /** 手锯图标位置：上游在父类机械锯动画坐标（33, 37）的基础上，
-     *  上移半个物品、左移 1/4 个物品（scale(2) 后物品占 32px）。 */
-    private static final float SAW_X = 25f;   // 33 - 8（= 1/4 × 32）
-    private static final float SAW_Y = 21f;   // 37 - 16（= 1/2 × 32）
+    /** 手锯物品的绘制位置：落在输入槽 (5,5) 与产物网格 (78,48) 之间，不压住任何槽位。 */
+    private static final float SAW_X = 30f;
+    private static final float SAW_Y = 10f;
 
     /**
      * 折叠后的显示列表（净 {@code getRecipes(RecipeMap)} 的等价物，只是数据源换成客户端快照
@@ -146,18 +146,17 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
     }
 
     /**
-     * 装饰层覆写：照抄 1.21 上游。
+     * 装饰层覆写：纹理坐标取 Create 26.1 {@code BlockCuttingCategory} 的原值。
      *
-     * <p>箭头与阴影沿用父类坐标（它们是按 177×70 + 左上输入槽的布局摆的），
-     * 第三样不再画 3D 模型，而是用 {@code GuiGameElement} 把手锯放大 2 倍画出来
-     * （沿 45° 斜向抖动，常量与 {@link HandSawCategory} 一致）。</p>
+     * <p>箭头 {@code JEI_DOWN_ARROW}(31,6) 与阴影 {@code JEI_SHADOW}(16,50) 是按 177×70 +
+     * 左上输入槽的布局摆的，与我们的槽位坐标同源；第三样不再画 3D 模型，而是用
+     * {@code GuiGameElement} 把手锯放大 2 倍画出来（沿 45° 斜向抖动，常量与
+     * {@link HandSawCategory} 一致）。</p>
      */
     @Override
     public void draw(BlockCuttingDisplay display, IRecipeSlotsView slotsView, GuiGraphicsExtractor graphics,
                      double mouseX, double mouseY) {
-        // 箭头与阴影沿用父类坐标（它们是按 177×70 + 左上输入槽的布局摆的）
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 31, 6);
-        // 上游写的是 (33 - 17, 37 + 13)，等价于 (16, 50)
         AllGuiTextures.JEI_SHADOW.render(graphics, 16, 50);
 
         // 沿 XY 斜角（45°）方向的微小振动（照抄 HandSawCategory.draw）
@@ -172,7 +171,7 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
 
         ItemStack sawStack = new ItemStack(ModItems.HAND_SAW);
         GuiGameElement.of(sawStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(SAW_X + dx, SAW_Y + dy, 0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(SAW_X + dx, SAW_Y + dy, 100)
                 .scale(2)
                 .render(graphics);
     }

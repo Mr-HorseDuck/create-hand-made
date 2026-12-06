@@ -43,9 +43,10 @@ import java.util.Locale;
  * <p><b>槽位坐标与缠魂/喷溅类别一致</b>（输入 (21,48)、产物起点 (141,48)、按 3 列向上排、高度 72）：
  * 风箱的多产物展示在三个类别里长得一样，玩家不用重新学。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b>（参考 {@code BellowsStandardProcessingCategory}）——
- * {@code JEI_SHADOW}(62,57) + {@code JEI_DOWN_ARROW}(126,29)，再用 {@code GuiGameElement}
- * 把风箱物品放大 2 倍画在面板上（{@code shake = sin(时间 × 0.4f) × 2f}）。
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b>（参考 {@code FanBlastingCategory}）——
+ * {@code JEI_SHADOW}(46,27) + {@code JEI_LIGHT}(65,39) + {@code JEI_LONG_ARROW}(54 + 7 * shift, 51)，
+ * 风箱放在 {@code (72, 4, 100)}（{@code shake = sin(时间 × 0.4f) × 2f}）。
  * 不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
  */
 public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDisplay> {
@@ -142,8 +143,11 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
     @Override
     public void draw(BellowsExclusiveDisplay recipe, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
-        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
+        AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
+        // 箭头 x 与槽位共用同一个 shift（上游 FanBlastingCategory 的写法）。
+        int shift = 1 - Math.min(3, recipe.results().size());
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
 
         // 风箱上下轻抖（照抄 1.21 上游）
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -151,10 +155,7 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
         float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
 
         GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f - 13,
-                        22 + shake,
-                        0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + shake, 100)
                 .scale(2)
                 .render(graphics);
     }

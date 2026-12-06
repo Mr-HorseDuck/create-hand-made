@@ -17,9 +17,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.PressRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -58,11 +56,11 @@ import java.util.List;
  * {@code mergeInGlobalOrder} 之后按全序逐条 {@code matches}。两者都 implements
  * {@link BasinRecipe}，所以 JEI 这边直接并进一个列表、一个显示类型即可。</p>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— {@code BasinCategory.drawBackground}（箭头 + 加热条 +
- * 加热等级文字）之后，保留本项目的机器渲染状态（工作盆 + 压机，{@code PressRenderState} 原点
- * {@code (73, -16)}），再<b>新增</b>上游的冲压锤物品抖动：{@code GuiGameElement} 放大 2 倍，
- * 坐标 {@code (宽度/2 + 3, 15 + dy, 200)}（工作盆占住面板中央，所以工具要右移、下移、并压在工作盆之上），
- * 动画是 {@code abs(sin)} 的单向砸击。</p>
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（{@code BasinCategory.drawBackground}
+ * 的箭头 + 加热条 + 加热等级文字，与我们的槽位布局匹配），工具物品用 {@code GuiGameElement}
+ * 放大 2 倍 + 抖动动画</b> —— 冲压锤 {@code (91, 15, 200)}，
+ * 动画是 {@code abs(sin)} 的单向砸击。<b>不再画 3D 机器模型</b>（{@code PressRenderState}
+ * 已删除，用户反馈「还会显示机器」）。</p>
  *
  * <p><b>{@code HAND_PRESS_BASIN_AUTO_SQUARE}（#5）为什么不在本类里：</b>见
  * {@code CreateHandMadeJEI} 里 R5 那段注释。</p>
@@ -135,9 +133,6 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
-        // 工作盆 + 压机的机器渲染状态（保留本项目原有的实现）
-        graphics.guiRenderState.addPicturesInPictureState(
-                new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16));
 
         // 冲压锤砸击动画（照抄 1.21 上游）：abs(sin) 单向砸下、再抬起
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -147,10 +142,7 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
 
         ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER);
         GuiGameElement.of(hammerStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f + 3,
-                        15 + dy,
-                        200)
+                .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
                 .scale(2)
                 .render(graphics);
     }

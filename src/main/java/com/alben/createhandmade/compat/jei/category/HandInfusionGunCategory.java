@@ -43,8 +43,9 @@ import java.util.List;
  *   <li>{@code draw}：{@code JEI_SHADOW}(62, 57)、{@code JEI_DOWN_ARROW}(126, 29)；高度 70。</li>
  * </ul>
  *
- * <p><b>装饰层：照抄 1.21 上游</b> —— 除上面两处纹理外，再用 {@code GuiGameElement} 把灌注枪物品
- * 放大 2 倍画在面板上（坐标 {@code (宽度/2 - 13, 22 + dy, 0)}，{@code dy = sin(时间 × 0.4f) × 3f} 轻摇）。
+ * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
+ * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 除上面两处纹理外，灌注枪画在
+ * {@code (72, 2, 100)}（{@code dy = sin(时间 × 0.4f) × 3f} 轻摇）。
  * <b>上游没有</b>这段取流体、给注液口 3D 模型上色的代码，所以本项目也一并删掉了。</p>
  *
  * <p><b>为什么显示类型是接口 {@code CreateRecipe<FillingInput>}：</b>数据源两侧 ——
@@ -164,10 +165,7 @@ public class HandInfusionGunCategory
 
         ItemStack gunStack = new ItemStack(ModItems.INFUSION_GUN);
         GuiGameElement.of(gunStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(
-                        getWidth() / 2f - 13,
-                        22 + dy,
-                        0)
+                .<GuiGameElement.GuiItemRenderBuilder>at(72, 2 + dy, 100)
                 .scale(2)
                 .render(graphics);
     }
