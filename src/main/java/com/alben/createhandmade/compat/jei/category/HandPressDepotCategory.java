@@ -6,6 +6,8 @@ import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadePressingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -15,9 +17,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.PressRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -31,17 +31,17 @@ import java.util.List;
  * 冲压锤 · 置物台 / 传送带（#3）。
  *
  * <p><b>布局坐标照抄 26.1 Create Fly 的 {@code PressingCategory}</b>（{@code javap -p -c} 核对）：
- * 输入槽 (27,51)、产物 {@code 131 + 19 * i} 同一行 y=51、{@code JEI_SHADOW}(61,41)、
- * {@code JEI_LONG_ARROW}(52,54)、装饰模型原点 (73,-16)、高度 70。</p>
+ * 输入槽 (27,51)、产物 {@code 131 + 19 * i} 同一行 y=51、高度 70。</p>
  *
  * <p><b>为什么这样归一化：</b>置物台压印在游戏内是 {@code PressHammerItem.findPressingRecipe}
  * （{@code AllRecipeTypes.PRESSING}）+ 本模组 L3 {@code HandMadePressingRecipe}
  * （{@code tool = press_hammer_depot}）。两者都是 {@link CreateSingleStackRollableRecipe}，
  * 一个显示类型搞定，无需上游那套 {@code CondensedRecipe} 代理。</p>
  *
- * <p><b>装饰的坐标处理（与其它类别不同，特此说明）：</b>Create 的机械压床模型原点 y 是
- * <b>-16</b>（模型从面板上方垂下来），换成 16×16 的物品图标后 y=-16 会整块画到面板外，
- * 所以图标落到模型实际可见的区域顶端 y=8，x 仍是 73。</p>
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(61,21) + {@code JEI_LONG_ARROW}(52,32)，
+ * 再用 {@code GuiGameElement} 把冲压锤物品放大 2 倍画在面板上，动画是「砸下去再抬起」的
+ * 单向冲击（{@code abs(sin)} 取绝对值，所以锤子只往下掉、不会穿到阴影下面）。
+ * 不是 Create 的 3D {@code PressRenderState}（模型原点 y=-16，会画到面板外），也不是 16×16 小图标。</p>
  */
 public class HandPressDepotCategory
         extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
@@ -53,9 +53,10 @@ public class HandPressDepotCategory
     private static final int OUTPUT_START_X = 131;
     private static final int OUTPUT_Y = 51;
     private static final int OUTPUT_STEP = 19;
-    /** 装饰：x 抄模型原点 73；y 由 -16 改为 8（原因见类注释）。 */
-    private static final int DECOR_X = 73;
-    private static final int DECOR_Y = 8;
+
+    /** 冲击幅度（像素）与频率 —— 照抄上游常量值（频率 0.15f 比研钵慢，砸得更「重」）。 */
+    private static final float SHAKE_AMPLITUDE = 2f;
+    private static final float SHAKE_SPEED = 0.15f;
 
     /** 源：{@code AllRecipeTypes.PRESSING} + L3 {@code HandMadePressingRecipe}（置物台那一支）。 */
     public static List<RecipeHolder<CreateSingleStackRollableRecipe>> getRecipes() {
@@ -106,11 +107,22 @@ public class HandPressDepotCategory
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
-        // Create 在这里画机械压床 3D 模型（PressRenderState，原点 y=-16）；手工工具画自己的图标。
-        // 装饰层照抄 Create 对应类别：3D 机械压机模型
-        graphics.guiRenderState.addPicturesInPictureState(
-                new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16));
+        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 21);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 32);
+
+        // 单向冲击：abs(sin) 让锤子只往下掉、再抬起
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float impact = (float) Math.abs(Math.sin((ticks + partialTicks) * SHAKE_SPEED));
+        float dy = impact * SHAKE_AMPLITUDE;
+
+        ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER);
+        GuiGameElement.of(hammerStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 16,
+                        dy,
+                        0)
+                .scale(2)
+                .render(graphics);
     }
 }

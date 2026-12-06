@@ -6,6 +6,8 @@ import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -15,9 +17,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.CrushWheelRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -31,8 +31,7 @@ import java.util.List;
  * 碾钵 · 粉碎 + 研磨（#8）。
  *
  * <p><b>布局坐标照抄 26.1 Create Fly 的 {@code CrushingCategory}</b>（{@code javap -p -c} 核对）：
- * 输入槽 (51,3)、产物从 {@code 3 + (179 - 19 * n) / 2} 起、同一行 y=83、每个 +19、
- * {@code JEI_DOWN_ARROW}(72,7)、装饰模型原点 (42,24)、高度 100。</p>
+ * 输入槽 (51,3)、产物从 {@code 3 + (179 - 19 * n) / 2} 起、同一行 y=83、每个 +19、高度 100。</p>
  *
  * <p><b>为什么这样归一化：</b>游戏内 {@code CrusherMortarItem.findRecipe} 是「先 CRUSHING、
  * 匹配不到再 MILLING」，所以这里的数据源顺序也是
@@ -44,7 +43,9 @@ import java.util.List;
  * MILLING 的共同父类），26.1 的 Create Fly 没有这个类，共同父类换成
  * {@link CreateSingleStackRollableRecipe}（B 阶段已核实）。</p>
  *
- * <p>装饰：Create 在 (42,24) 画粉碎轮 3D 模型（{@code CrushWheelRenderState}），这里换成碾钵图标。</p>
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(61,29) + {@code JEI_LONG_ARROW}(52,40)，
+ * 再用 {@code GuiGameElement} 把碾钵物品放大 2 倍画在面板上（Y 轴上下抖动、比研钵更靠下 8px），
+ * 不是 Create 的 3D {@code CrushWheelRenderState}，也不是 16×16 小图标。</p>
  */
 public class CrusherMortarCrushingCategory
         extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
@@ -59,8 +60,10 @@ public class CrusherMortarCrushingCategory
     private static final int OUTPUT_SPACING = 19;
     private static final int OUTPUT_TOTAL_WIDTH = 179;
     private static final int OUTPUT_START_OFFSET = 3;
-    private static final int DECOR_X = 42;
-    private static final int DECOR_Y = 24;
+
+    /** Y 轴上下抖动幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 2f;
+    private static final float SHAKE_SPEED = 0.4f;
 
     /**
      * 源：CRUSHING 在前、去重后的 MILLING 在后、最后并入手工 L3 粉碎配方。
@@ -152,10 +155,21 @@ public class CrusherMortarCrushingCategory
     @Override
     public void draw(RecipeHolder<CreateSingleStackRollableRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 72, 7);
-        // Create 在这里画粉碎轮 3D 模型（CrushWheelRenderState）；手工工具画自己的图标。
-        // 装饰层照抄 Create 对应类别：3D 粉碎轮模型
-        graphics.guiRenderState.addPicturesInPictureState(
-                new CrushWheelRenderState(new Matrix3x2f(graphics.pose()), 42, 24));
+        AllGuiTextures.JEI_SHADOW.render(graphics, 61, 29);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 40);
+
+        // 纯 Y 轴上下抖动（照抄上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        ItemStack crusherStack = new ItemStack(ModItems.CRUSHER_MORTAR);
+        GuiGameElement.of(crusherStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 16,
+                        dy + 8,
+                        0)
+                .scale(2)
+                .render(graphics);
     }
 }

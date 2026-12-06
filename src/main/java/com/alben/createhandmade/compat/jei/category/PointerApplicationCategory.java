@@ -6,6 +6,8 @@ import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeApplicationRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -16,9 +18,7 @@ import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.DeployerRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -39,7 +39,7 @@ import java.util.List;
  *   <li>产物：单条 → {@code addChanceSlot(132, 51)}；多条 → 两列 {@code 132 / 151}，
  *       每行 −19（{@code 51 + (i / 2) * -19}）；</li>
  *   <li>{@code JEI_SHADOW}(62, 57)、{@code JEI_DOWN_ARROW} 的 x=126，
- *       y = {@code results.size() > 2 ? 10 : 29}；装饰模型原点 {@code (75, -10)}；高度 70。</li>
+ *       y = {@code results.size() > 2 ? 10 : 29}；高度 70。</li>
  * </ul>
  *
  * <p><b>为什么这样归一化：</b>指杆在游戏内（{@code PointerItem.findRecipe}）依次查
@@ -60,6 +60,10 @@ import java.util.List;
  * <p><b>不额外过 {@code CAN_BE_AUTOMATED}：</b>服务端 {@code PointerItem.findRecipe} 里那句
  * 「automation 过滤保留在调用方：配方池与 JEI 都不过滤这些『仅手动』配方」就是本层的依据 ——
  * JEI 里要把「仅手动」的配方也展示出来，否则玩家会以为某些应用配方不存在。</p>
+ *
+ * <p><b>装饰层：照抄 1.21 上游</b> —— {@code JEI_SHADOW}(62, 57) + 三元 y 的 {@code JEI_DOWN_ARROW}，
+ * 再用 {@code GuiGameElement} 把指杆物品放大 2 倍画在面板上（{@code dy} 轻摇），
+ * 不是 Create 的 3D {@code DeployerRenderState}，也不是 16×16 小图标。</p>
  */
 public class PointerApplicationCategory
         extends CreateCategory<RecipeHolder<ItemApplicationRecipe>> {
@@ -75,9 +79,10 @@ public class PointerApplicationCategory
     private static final int OUTPUT_RIGHT_X = 151;
     private static final int OUTPUT_Y = 51;
     private static final int OUTPUT_ROW_STEP = 19;
-    /** 装饰：x 抄 Create 的 {@code DeployerRenderState} 原点 75；y 由 −10 改为 8。 */
-    private static final int DECOR_X = 75;
-    private static final int DECOR_Y = 8;
+
+    /** 摇晃幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 3f;
+    private static final float SHAKE_SPEED = 0.4f;
 
     /**
      * 源：{@code DEPLOYING} → {@code ITEM_APPLICATION} → L3 {@code HandMadeApplicationRecipe}
@@ -152,9 +157,20 @@ public class PointerApplicationCategory
         // 产物超过两条时箭头要上移 19（给第二行产物腾位置）——Create 的写法是直接三元。
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126,
                 holder.value().results().size() > 2 ? 10 : 29);
-        // Create 在这里画机械手 3D 模型（DeployerRenderState，原点 (75,-10)）；手工工具画自己的图标。
-        // 装饰层照抄 Create 对应类别：3D 机械手模型
-        graphics.guiRenderState.addPicturesInPictureState(
-                new DeployerRenderState(new Matrix3x2f(graphics.pose()), 75, -10));
+        // Create 在这里画机械手 3D 模型；手工工具画自己的图标。
+
+        // 指杆轻轻上下摇晃（照抄 1.21 上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        ItemStack pointerStack = new ItemStack(ModItems.POINTER);
+        GuiGameElement.of(pointerStack)
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 16,
+                        22 + dy,
+                        100)
+                .scale(2)
+                .render(graphics);
     }
 }

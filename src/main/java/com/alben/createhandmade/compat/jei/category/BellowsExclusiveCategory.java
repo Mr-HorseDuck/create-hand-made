@@ -4,6 +4,8 @@ import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.compat.jei.display.BellowsExclusiveDisplay;
 import com.alben.createhandmade.item.ModItems;
+import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -11,10 +13,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import com.zurrtum.create.client.foundation.gui.render.FanRenderState;
 import mezz.jei.api.recipe.types.IRecipeType;
-import net.minecraft.world.level.material.Fluids;
-import org.joml.Matrix3x2f;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -41,9 +40,13 @@ import java.util.Locale;
  * （上游也是靠反射拿别人的 lang）。这里把类型 id 直接美化成可读文本，
  * 例如 {@code create_dragons_plus:coloring_red} → 「Coloring Red（create_dragons_plus）」。</p>
  *
- * <p><b>坐标与缠魂/喷溅类别一致</b>（输入 (21,48)、产物起点 (141,48)、按 3 列向上排、
- * {@code JEI_SHADOW}(46,27)、{@code JEI_LIGHT}(65,39)、{@code JEI_LONG_ARROW}(54 + 7*shift, 51)、
- * 装饰原点 (56,4)、高度 72）：风箱的多产物展示在三个类别里长得一样，玩家不用重新学。</p>
+ * <p><b>槽位坐标与缠魂/喷溅类别一致</b>（输入 (21,48)、产物起点 (141,48)、按 3 列向上排、高度 72）：
+ * 风箱的多产物展示在三个类别里长得一样，玩家不用重新学。</p>
+ *
+ * <p><b>装饰层：照抄 1.21 上游</b>（参考 {@code BellowsStandardProcessingCategory}）——
+ * {@code JEI_SHADOW}(62,57) + {@code JEI_DOWN_ARROW}(126,29)，再用 {@code GuiGameElement}
+ * 把风箱物品放大 2 倍画在面板上（{@code shake = sin(时间 × 0.4f) × 2f}）。
+ * 不是 Create 的 3D {@code FanRenderState} 鼓风机模型，也不是 16×16 小图标。</p>
  */
 public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDisplay> {
 
@@ -55,8 +58,10 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
     /** 产物多于 9 条时整体下移一行（与缠魂 / 喷溅类别同一个算法）。 */
     private static final int OUTPUT_WRAP_LIMIT = 9;
     private static final int OUTPUT_Y_TALL = 57;
-    private static final int DECOR_X = 56;
-    private static final int DECOR_Y = 4;
+
+    /** 抖动幅度（像素）与频率 —— 照抄上游常量值。 */
+    private static final float SHAKE_AMPLITUDE = 2f;
+    private static final float SHAKE_SPEED = 0.4f;
 
     /** 这个实例服务哪种第三方鼓风类型。 */
     private final Identifier fanType;
@@ -137,15 +142,21 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
     @Override
     public void draw(BellowsExclusiveDisplay recipe, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
-        int shift = 1 - Math.min(3, recipe.results().size());
-        AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
-        AllGuiTextures.JEI_LIGHT.render(graphics, 65, 39);
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
-        // Create 在这里画鼓风机的 3D 模型；手工风箱画自己的图标（与其它风箱类别一致）。
-        // 装饰层照抄 Create 对应类别：3D 鼓风机模型，介质为水
-        graphics.guiRenderState.addPicturesInPictureState(
-                new FanRenderState(new Matrix3x2f(graphics.pose()), 56, 4,
-                        Fluids.WATER.defaultFluidState().createLegacyBlock()));
+        AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
+        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
+
+        // 风箱上下轻抖（照抄 1.21 上游）
+        float partialTicks = AnimationTickHolder.getPartialTicks();
+        int ticks = AnimationTickHolder.getTicks();
+        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
+
+        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
+                .<GuiGameElement.GuiItemRenderBuilder>at(
+                        getWidth() / 2f - 13,
+                        22 + shake,
+                        0)
+                .scale(2)
+                .render(graphics);
     }
 
     /**
