@@ -66,10 +66,14 @@
 ## 灌注枪 Infusion Gun
 
 - **操作**：右键流体源抽取 → 右键目标方块/物品注入；也能直接执行填充配方。
+- **清空**：**对着空气**（准心没指到任何方块）潜行 + 右键 → 把枪里的流体直接倒掉，
+  准心上方给一行提示。对着方块潜行右键仍按原行为走（放液体源 / 慢速抽液），不会被抢。
+  由 `[tools.infusion_gun] clear_on_sneak`（默认开）控制。
 - **配方来源**：L3（`tool: infusion_gun`，`FillingRecipe` 家族，**必须声明至少一个流体输入**，否则加载期报错）→ L1 序列组装 / `create:filling` → L2 过滤。
 - **放置/抽取有保护检查**：放流体前走 `player.mayInteract` 与 `ForgeEventFactory.fireFluidPlaceBlockEvent`（被保护插件取消则放弃），抽流体只查 `mayInteract`。
 - **禁用连带**：`infusion_gun` 表作用于灌注枪的填充路径（L1 与 L3 都算）；枪本身的"抽/注流体"是方块交互，不走配方，无法用 L2 禁用。
-- **配置**：无专属时间参数（充液沿用填充配方自身的 `processingTime`）。
+- **配置**：`infusion_gun.capacity`（容量 100–8000 mB，默认 1000）、
+  `infusion_gun.clear_on_sneak`（空气潜行右键清空，默认开）；充液时长沿用填充配方自身的 `processingTime`。
 
 ---
 
@@ -167,7 +171,7 @@
 | 研钵 | `create:milling` | `mortar` | `mortar` | L3 → L1 | `mortar.*` |
 | 碾钵 | `create:crushing` + `milling` | `crusher_mortar` | `crusher_mortar` / `mortar` | L3 → CRUSHING → MILLING | `crusher_mortar.*` |
 | 搅拌杖 | `create:mixing` + 无序合成 | `stirring_staff` | `stirring_staff` | L3 → L1 | `stirring_staff.*` |
-| 灌注枪 | `create:filling` | `infusion_gun` | `infusion_gun`（必须带流体输入） | L3 → L1 | `infusion_gun.capacity` |
+| 灌注枪 | `create:filling` | `infusion_gun` | `infusion_gun`（必须带流体输入） | L3 → L1 | `infusion_gun.capacity` / `clear_on_sneak` |
 | 指杆 | `deploying` + `item_application` | `pointer` | `pointer` | L3 → L1 | — |
 | 手锯 · 切削 | `create:cutting` | `hand_saw` | `hand_saw` | **L3（短路）→ L1** | `hand_saw.*` |
 | 手锯 · 切石 | `minecraft:stonecutting` + `stonecutting_recipe` | `hand_saw_stonecutting` | — | 切削全空时回退 | `hand_saw.enable_tree_felling` |

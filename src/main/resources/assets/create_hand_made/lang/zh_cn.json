@@ -12,6 +12,7 @@
   "item.create_hand_made.infusion_gun": "灌注枪",
   "item.create_hand_made.infusion_gun.empty": "空",
   "item.create_hand_made.infusion_gun.contents": "%s：%s / %s mB",
+  "item.create_hand_made.infusion_gun.cleared": "已清空：%s（%s mB）",
   "item.create_hand_made.bellows": "风箱",
   "item.create_hand_made.hand_saw": "手锯",
   "item.create_hand_made.hand_saw.no_recipe": "此物品没有切削配方",
@@ -54,6 +55,8 @@
   "item.create_hand_made.infusion_gun.tooltip.behaviour4": "_吸走_整格流体",
   "item.create_hand_made.infusion_gun.tooltip.condition5": "短按右键点击其它位置时",
   "item.create_hand_made.infusion_gun.tooltip.behaviour5": "放出一格_流体源_",
+  "item.create_hand_made.infusion_gun.tooltip.condition6": "对着空气潜行右键时",
+  "item.create_hand_made.infusion_gun.tooltip.behaviour6": "_倒掉_枪内流体",
 
   "item.create_hand_made.bellows.tooltip.summary": "用于以_副手介质_施加鼓风效果的工具。",
   "item.create_hand_made.bellows.tooltip.condition1": "副手持有介质，长按右键点击置物台或传送带时",
@@ -181,6 +184,8 @@
 
   "config.create_hand_made.infusion_gun.capacity": "灌注枪容量",
   "config.create_hand_made.infusion_gun.capacity.tooltip": "灌注枪最多能装多少 mB 流体。物品图标上的液面按本地配置画，多人服以服务端为准",
+  "config.create_hand_made.infusion_gun.clear_on_sneak": "对着空气潜行右键清空",
+  "config.create_hand_made.infusion_gun.clear_on_sneak.tooltip": "准心没指到方块时，潜行右键把枪里的流体直接倒掉（不返回，也不会落地）",
 
   "config.create_hand_made.bellows.charge_ticks": "风箱蓄力时长",
   "config.create_hand_made.bellows.charge_ticks.tooltip": "按住右键多久后可以释放（tick）",

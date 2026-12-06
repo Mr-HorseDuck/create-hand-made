@@ -17,7 +17,7 @@
     {
       "type": "patchouli:text",
       "title": "Tips",
-      "text": "$(li)The fluid layer is rendered by the item itself, so it shows up in logistics grids too.$(li)Placing fluid respects $(c)mayInteract$() and the fluid placement event — protection plugins still work.$(li)Use a filter to control which outputs are accepted."
+      "text": "$(li)The fluid layer is rendered by the item itself, so it shows up in logistics grids too.$(li)Placing fluid respects $(c)mayInteract$() and the fluid placement event — protection plugins still work.$(li)Use a filter to control which outputs are accepted.$(li)Sneak + right-click at nothing to discard the fluid in the gun (togglable via $(c)clear_on_sneak$())."
     }
   ]
 }

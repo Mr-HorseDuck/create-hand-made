@@ -5,6 +5,33 @@
 
 ---
 
+## 0.7.4-beta — 2026-12-06
+
+基准：`0.7.3-beta`。这一版给灌注枪补了一个「把枪里的液体倒掉」的入口，
+再把上一版漏记的 KubeJS 清理补进变更记录。玩法与配方数据没有变化，**协议版本仍是 3**。
+
+### 新增
+
+- **灌注枪可以清空液体**：**对着空气**（准心没指到任何方块）**潜行 + 右键**，把枪里的流体直接倒掉
+  —— 不可回收、不落地、不溢进背包，准心上方给一行提示「已清空：水（1000 mB）」。
+  - 只在「没指到方块」时生效：对着方块潜行右键仍是原来的行为（放液体源 / 慢速抽液），不会抢操作。
+  - 枪里没液体时不吞这一手，也不提示。
+  - 配置项 `[tools.infusion_gun] clear_on_sneak`（默认 `true`），配置界面的「灌注枪」页有对应开关。
+    关掉后完全回到旧行为。
+
+### 内部
+
+- `InfusionGunItem.use(...)` 的「没指到方块」分支改写：先判 `isShiftKeyDown() && clearOnSneakEnabled()
+  && !getContents(gun).isEmpty()`，命中就走新增的 `clearContents(...)`；否则照旧 `pass`。
+- 新增 `InfusionGunItem.clearOnSneakEnabled()`（读配置，失败回落 `true`）与
+  `clearContents(Level, Player, ItemStack)`：先取 `fluid` / `amount` 快照再 `setContents(gun, null)`，
+  只有服务端改 NBT 并发 actionbar 消息（`displayClientMessage(..., true)`），客户端只回 `consume`，
+  避免「本地清空 → 服务端回滚」的闪动。
+- lang 中英各 +5 键（配置项 2 条、清空提示 1 条、物品 tooltip 的 condition6/behaviour6）→ **395 键**。
+- 手册灌注枪「要点」页与 `docs/TOOL_REFERENCE.md` 同步补这条操作。
+
+---
+
 ## 0.7.3-beta — 2026-12-06
 
 基准：`0.7.2-beta`。这一版把几个原先写死的数值开放成配置项，玩法与配方数据没有变化，
@@ -25,8 +52,20 @@
   默认全 true）：只关某一件工具时，女仆不会主动用它加工 —— 工具留在她手上也不动手，
   比原来的「整模组黑名单」精细。
 
+### 修复
+
+- **KubeJS 语法糖的产物组件做了简化**：`results` 改用 KubeJS 原生的
+  `ItemComponents.OUTPUT_ARRAY`（元素 `OutputItem` 自带 `chance` / `minRolls` / `maxRolls`，
+  `RecipeJS#writeOutputItem` 会写出去），删掉上一版多余的自定义组件。
+  文档里 `CreateItem.of(item, chance)` 的例子改成 `Item.of(item).withChance(chance)` ——
+  `CreateItem` 是 1.21 的 KubeJS Create 才注入的全局名，1.20.1 写它会 `ReferenceError`。
+  写出来的 JSON 形状不变，老脚本照常能跑。
+
 ### 内部
 
+- 删 `kubejs/HandMadeProcessingOutputComponent`（约 260 行）；`HandMadeKubeJS` 少一个
+  `registerRecipeComponents` 钩子；`HandMadeKubeSchemas` 的 `results` 键类型改为
+  `ItemComponents.OUTPUT_ARRAY`。
 - `InfusionGunContents.CAPACITY` 常量改为 `capacity()` 方法（读配置，失败回落 1000），
   所有读取点（提示、`remaining()`、`withFill()`、两处渲染、API）同步改。
 - `PressHammerItem.CHARGED_CRIT_MULTIPLIER`、`BellowsItem` 的 `PUSH_BASE` / 三个 tick 常量

@@ -29,6 +29,7 @@ public class Config {
 
     // ==================== 灌注枪 ====================
     public final ForgeConfigSpec.IntValue infusionGunCapacity;
+    public final ForgeConfigSpec.BooleanValue infusionGunClearOnSneak;
 
     // ==================== 研钵 ====================
     public final ForgeConfigSpec.IntValue mortarWindupTicks;
@@ -168,6 +169,12 @@ public class Config {
                          "客户端物品图标上的液面按本地配置画，多人服以服务端为准（可能显示偏差）",
                          "默认: 1000")
                 .defineInRange("capacity", 1000, 100, 8000);
+
+        infusionGunClearOnSneak = builder
+                .comment("对着空气潜行右键时，是否清空枪内流体（直接作废：不返回、不落地）",
+                         "只在准心没有指向任何方块时生效；对着方块潜行右键仍是放液体源 / 慢速抽液",
+                         "默认: true")
+                .define("clear_on_sneak", true);
 
         builder.pop(); // infusion_gun
 

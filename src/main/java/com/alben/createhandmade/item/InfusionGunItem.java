@@ -169,6 +169,12 @@ public class InfusionGunItem extends Item {
 
         BlockHitResult hit = getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY);
         if (hit.getType() != HitResult.Type.BLOCK) {
+            // 准心没指到方块：潜行右键把枪里的液体倒掉（clear_on_sneak 可关）。
+            // 放在这里而不是更靠后，是因为抽液 / 放液体源 / 注液三支都要求 hit 是方块，
+            // 清空与它们天然互斥，不会抢走任何既有操作。
+            if (player.isShiftKeyDown() && clearOnSneakEnabled() && !getContents(gun).isEmpty()) {
+                return clearContents(level, player, gun);
+            }
             return InteractionResultHolder.pass(gun);
         }
 
@@ -204,6 +210,53 @@ public class InfusionGunItem extends Item {
                     new PressInfo(pos, PressInfo.InteractionMode.CONTAINER, face));
         }
         player.startUsingItem(hand);
+        return InteractionResultHolder.consume(gun);
+    }
+
+    // ================= 清空（对着空气潜行右键） =================
+
+    /**
+     * 是否允许「对着空气潜行右键清空枪内液体」。
+     *
+     * <p>读取失败（配置未加载 / 客户端早期调用）时按开启处理，与
+     * {@link InfusionGunContents#capacity()} 同一套防御风格。</p>
+     */
+    private static boolean clearOnSneakEnabled() {
+        try {
+            return com.alben.createhandmade.Config.INSTANCE.infusionGunClearOnSneak.get();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * 把枪里的液体直接作废并发一行 actionbar 提示。
+     *
+     * <p>只有服务端改 NBT 与发消息：客户端只回 {@code consume} 让手臂不挥，
+     * 避免「本地清空 → 服务端回滚」的闪动。</p>
+     */
+    private static InteractionResultHolder<ItemStack> clearContents(Level level, Player player, ItemStack gun) {
+        InfusionGunContents contents = getContents(gun);
+        if (contents.isEmpty()) {
+            return InteractionResultHolder.pass(gun);
+        }
+
+        if (level.isClientSide) {
+            return InteractionResultHolder.consume(gun);
+        }
+
+        // ★ 先取快照再清空，否则提示里没有流体名与数量
+        FluidStack fluid = contents.fluid().copy();
+        int amount = contents.amount();
+
+        setContents(gun, null);
+
+        player.displayClientMessage(Component.translatable(
+                        "item.create_hand_made.infusion_gun.cleared",
+                        fluid.getDisplayName(),
+                        amount)
+                .withStyle(ChatFormatting.GREEN), true);
+
         return InteractionResultHolder.consume(gun);
     }
 

@@ -58,7 +58,8 @@ public final class ConfigScreens {
         )));
 
         categories.add(new ConfigCategorySpec(tr("infusion_gun"), List.of(
-                integer("infusion_gun.capacity", 100, 8000, 1000, c.infusionGunCapacity)
+                integer("infusion_gun.capacity", 100, 8000, 1000, c.infusionGunCapacity),
+                bool("infusion_gun.clear_on_sneak", true, c.infusionGunClearOnSneak)
         )));
 
         categories.add(new ConfigCategorySpec(tr("bellows"), List.of(
