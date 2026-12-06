@@ -277,6 +277,28 @@ Mod Menu 自己扫 entrypoint 时才实例化 `CreateHandMadeModMenu`，没装�
 - 返回父界面在 26.2 只有 `Minecraft#setScreenAndShow`（`setScreen` 已删除），
   它内部是 `Gui#setScreen` + `renderFrame(false)`；26.1.2 两个方法都有，所以统一用前者。
 
+### 3.9 物品提示（tooltip，`client/CreateHandMadeTooltips`）
+
+8 件工具的提示内容**直接复用 Create 自己的提示体系**，而不是手写 `appendHoverText`：
+`CreateHandMadeClient` 里调一次 `AllItemTooltips.register(item, "item.create_hand_made.<tool>")`，
+Create 的 `ItemStackMixin#appendTooltip` 随后就能按物品在 `TooltipModifier.REGISTRY` 里查到
+`ItemDescription.Modifier`，把语言文件里的摘要与「条件 → 行为」逐行排出来 —— 灰底摘要、术语斜体、
+分隔线全部与原版 Create 物品一致。
+
+| 语言键 | 含义 |
+| --- | --- |
+| `item.create_hand_made.<tool>.tooltip.summary` | 一句话摘要 |
+| `item.create_hand_made.<tool>.tooltip.conditionN` | 使用条件 |
+| `item.create_hand_made.<tool>.tooltip.behaviourN` | 该条件下的效果 |
+
+- 这套键在移植前就随上游写好了，但一直**没有任何东西去读**：Create Fly 只渲染注册过
+  `TooltipModifier` 的物品，其余物品原样返回，所以之前物品提示里只有名字和耐久条。
+- 8 件工具全部登记（含注液枪 —— 它另有 `appendHoverText` 显示储液量，两段内容并存）。
+- 跟随 Create 客户端配置里的 `tooltips` 开关，关掉后与 Create 自身物品一起消失。
+- 注册代码必须留在客户端（`com.zurrtum.create.client` 包），专用服务端不加载。
+- 26.2 与 26.1.2 的 `AllItemTooltips.register(Item, String)` / `ItemDescription` 签名逐字一致，
+  两条线共用同一份代码。
+
 ---
 
 ## 4. NeoForge → Fabric 的等价替换
