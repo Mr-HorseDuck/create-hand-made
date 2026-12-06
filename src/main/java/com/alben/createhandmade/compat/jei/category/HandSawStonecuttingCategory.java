@@ -6,10 +6,14 @@ import com.alben.createhandmade.item.ModItems;
 import com.zurrtum.create.client.compat.jei.category.BlockCuttingCategory;
 import com.zurrtum.create.client.compat.jei.display.BlockCuttingDisplay;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
+import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
 import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.types.IRecipeType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -38,11 +42,11 @@ import java.util.List;
  * HashMap 键（Create 因此用了自定义 {@code Hash.Strategy}）。这里改用线性查表 + {@code equals}
  * 分组：原版切石两三百条配方、上百个不同输入，等价比较的开销可以忽略。</p>
  *
- * <p><b>已知的外观遗留：</b>{@code draw} 也是从 {@link BlockCuttingCategory} 继承的，所以装饰仍是
- * Create 的机械锯 3D 模型（{@code SawRenderState}，原点 (25,26)）。本类按 PLAN 的约定只覆写
- * 「类型 / 标题 / 图标 + 折叠器」，没有动 {@code draw}；若后续要把装饰换成手锯图标，
- * 只需追加一个 {@code draw} 覆写（把 {@code SawRenderState} 换成
- * {@code graphics.item(new ItemStack(ModItems.HAND_SAW), 25, 26)}）。</p>
+ * <p><b>装饰层：</b>原先这个类别直接继承 {@link BlockCuttingCategory} 的 {@code draw}，显示的是
+ * Create 的机械锯 3D 模型（{@code SawRenderState}，原点 (25,26)）。现已覆写 {@code draw}，
+ * 保留原来的 {@code JEI_DOWN_ARROW}(31,6) 与 {@code JEI_SHADOW}(16,50)，把 3D 模型换成
+ * 手锯物品图标（{@code graphics.item(new ItemStack(ModItems.HAND_SAW), 25, 26)}）——
+ * 与其余 13 个类别「画自己的工具」的做法保持一致。</p>
  */
 public class HandSawStonecuttingCategory extends BlockCuttingCategory {
 
@@ -128,6 +132,24 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
     public IDrawable getIcon() {
         // Create 的原图标是 (机械锯, 石砖台阶)；手锯切石 → 手锯 + 同一个示例产物。
         return new TwoIconRenderer(ModItems.HAND_SAW, Items.STONE_BRICK_STAIRS);
+    }
+
+    /**
+     * 装饰层覆写：把 {@link BlockCuttingCategory} 的机械锯 3D 模型（{@code SawRenderState}）换成手锯图标。
+     *
+     * <p>不覆写的话这里显示的是 Create 的机械锯，与「手锯切石」这个类别名对不上；26.1 的
+     * {@code BlockCuttingCategory.draw} 只画两样东西（{@code JEI_DOWN_ARROW}(31,6)、
+     * {@code JEI_SHADOW}(16,50)）再加 3D 模型，所以照抄前两行、第三行改画物品即可。
+     * 物品图标走 {@code GuiGraphicsExtractor#item}，与 Create 自己的
+     * {@code TwoIconRenderer} 用的是同一条渲染路径（内部会封成 {@code GuiItemRenderState}
+     * 交给 {@code guiRenderState}，GUI 上下文下解析静态模型）。</p>
+     */
+    @Override
+    public void draw(BlockCuttingDisplay display, IRecipeSlotsView slotsView, GuiGraphicsExtractor graphics,
+                     double mouseX, double mouseY) {
+        AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 31, 6);
+        AllGuiTextures.JEI_SHADOW.render(graphics, 16, 50);
+        graphics.item(new ItemStack(ModItems.HAND_SAW), 25, 26);
     }
 
     /** 折叠中间状态：首条配方的 id（当显示 UID）+ 输入 + 该输入的全部产物。 */
