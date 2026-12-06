@@ -1,46 +1,43 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
-import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
-import net.minecraft.client.renderer.state.gui.pip.OversizedItemRenderState;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
-import org.joml.Matrix3x2f;
-
 /**
- * 类别装饰层里画物品的唯一入口。
+ * JEI 类别面板上的「装饰物品」绘制助手。
  *
- * <p>为什么不用 {@code graphics.item(stack, x, y)}：26.x 的渲染管线把一帧拆成「状态提取」和「渲染」两段，
- * JEI 回调 {@code IRecipeCategory#draw} 时主通道（{@code GuiRenderState} 的普通元素列表）已经提取完毕，
- * 这时再往 {@code guiRenderState} 里塞 {@code GuiItemRenderState} 不会进入本帧的绘制列表——表现就是
- * 「纹理装饰（箭头、阴影）正常，物品装饰全部空白」。Create Fly 自己的 JEI 类别在同一个 JEI/同一台机器上
- * 一律走 {@code addPicturesInPictureState}（pip 通道，在主通道之后单独渲染），因此这里的做法与它保持一致：
- * 把物品包成 {@link GuiItemRenderState}，再装进 pip 专用的 {@link OversizedItemRenderState}。</p>
+ * <p>本模组每个 JEI 类别都会在面板上画一个代表物品（手锯、研钵、风箱……），坐标见各类别的
+ * {@code DECOR_X}/{@code DECOR_Y}。这张面板是 JEI 自己合成的假屏幕，不是真正的容器界面，
+ * 因此画物品要走「假物品」通道。</p>
  *
- * <p>物品尺寸按 16×16 的背景格计算，pip 的缩放系数正好是 1，视觉上与原版槽位一致。</p>
+ * <h2>为什么用 {@code fakeItem}</h2>
+ * <p>JEI 自己画配方槽位里的物品用的就是这一条：{@code mezz.jei.library.render.ItemStackRenderer#render}
+ * 的字节码是 {@code graphics.fakeItem(stack, x, y)} → {@code graphics.itemDecorations(...)}。
+ * 槽位物品能正常显示，本身就证明这条路在 JEI 的类别绘制上下文里是通的。</p>
+ *
+ * <p>{@code item} 与 {@code fakeItem} 的差别只在传给 {@code ItemModelResolver} 的「持有者/所在世界」
+ * （前者是 {@code Minecraft#player} 与 {@code Minecraft#level}，后者是 {@code null}）。对假屏幕来说
+ * 后者更准确，也不会把玩家的手持状态带进面板。</p>
+ *
+ * <p>不要照搬 Create 的画法（{@code graphics.guiRenderState.addPicturesInPictureState(new XxxRenderState(...))}）：
+ * 那种「图片中图片」状态类是按屏幕绝对坐标和裁剪区算边界的，放进本模组的类别会被裁掉，导致物品不可见。</p>
  */
 final class JeiDecor {
-    private static final int ICON_SIZE = 16;
 
-    private JeiDecor() {
-    }
+    private JeiDecor() {}
 
     /**
-     * 在类别面板的 (x, y) 处画一个 16×16 的物品图标。
+     * 在类别面板的 {@code (x, y)} 处画一个物品（左上角对齐，尺寸 16×16）。
+     *
+     * @param graphics 类别 {@code draw} 方法拿到的绘制器
+     * @param stack    要画的物品；空栈直接跳过
+     * @param x        面板内横坐标
+     * @param y        面板内纵坐标
      */
     static void item(GuiGraphicsExtractor graphics, ItemStack stack, int x, int y) {
         if (stack.isEmpty()) {
             return;
         }
-        Minecraft minecraft = Minecraft.getInstance();
-        TrackingItemStackRenderState itemState = new TrackingItemStackRenderState();
-        minecraft.getItemModelResolver().updateForTopItem(itemState, stack, ItemDisplayContext.GUI,
-                minecraft.level, null, 0);
-        GuiItemRenderState state = new GuiItemRenderState(new Matrix3x2f(graphics.pose()), itemState, x, y, null);
-        graphics.guiRenderState.addPicturesInPictureState(
-                new OversizedItemRenderState(state, x, y, x + ICON_SIZE, y + ICON_SIZE));
+        graphics.fakeItem(stack, x, y);
     }
 }
