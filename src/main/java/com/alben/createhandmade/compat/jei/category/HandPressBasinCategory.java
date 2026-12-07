@@ -133,7 +133,7 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
-        BasinSlots.drawBasin(graphics, recipe.heat());
+        BasinSlots.drawBasin(graphics);
 
         // 冲压锤砸击动画（照抄 1.21 上游）：abs(sin) 单向砸下、再抬起
         float partialTicks = AnimationTickHolder.getPartialTicks();

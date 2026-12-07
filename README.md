@@ -241,13 +241,14 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   风扇 `JEI_SHADOW(46,27)` + 带 `shift` 的 `JEI_LONG_ARROW` —— **只画一道影子**，
   不用 Create 在 `(65,39)` 的第二道底纹（放大 2 倍的物品压上去会显脏）。
   工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` / 研钵 `(40,4)` 等），**不压任何槽位**。
-  两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin(graphics, recipe.heat())`，
-  画**工作盆 + 需要时盆下的烈焰燃烧器**：
-  - 盆走物品路径（`GuiGameElement.of(new ItemStack(AllItems.BASIN))` + `at(72,30,100)` + `scale(2)` = 32 px，
+  两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin(graphics)`，只补**工作盆**：
+  - 盆走物品路径（`GuiGameElement.of(new ItemStack(AllItems.BASIN))` + `at(90, 37, 100)` + `scale(2)` = 32 px，
     带 GUI 光照）；锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
-  - 燃烧器走 Create 自己的 `BasinBlazeBurnerRenderState(new Matrix3x2f(graphics.pose()), 73, 56, heat.visualizeAsBlazeBurner())`
-    —— 就是 Create 的 `BasinCategory.draw` 用的那个（`PictureInPictureRenderState`，占位 30×36）；
-    `HeatCondition.NONE` 时不画。26.1 没有上游 1.21 的 `AnimatedBlazeBurner`，这个类是等价物。
+  - **燃烧器不要自己画**：`BasinCategory.drawBackground` 已经画了
+    `BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, recipe.heat().visualizeAsBlazeBurner())`
+    （javap 实证，offset 94-120），连带 `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` /
+    `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` / 加热等级文字。再补一个就是盆下**两个**燃烧器。
+    盆的位置因此对准它：燃烧器占 `91..121 × 69..105`，32 px 的盆放 `(90, 37)`，底边正好压在燃烧器顶边。
   - **不要**用方块状态路径画盆：`javap -p -c` 实测 `BlockTransformRenderKey.update` 的
     `size = scale * 16.0f + padding`，`scale(23)` 会画出 368 px 的巨块盖住整个面板；
     且 `BlockTransformElementRenderer` 硬写 `createFullDark()`，方块状态路径一律无光照（盆永远是灰黑色）。
