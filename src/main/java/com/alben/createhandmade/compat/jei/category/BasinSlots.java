@@ -3,13 +3,16 @@ package com.alben.createhandmade.compat.jei.category;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
+import com.zurrtum.create.client.foundation.gui.render.BasinBlazeBurnerRenderState;
 import com.zurrtum.create.content.kinetics.mixer.CompactingRecipe;
 import com.zurrtum.create.content.kinetics.mixer.MixingRecipe;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
+import com.zurrtum.create.content.processing.recipe.HeatCondition;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix3x2f;
 
 import java.util.List;
 
@@ -40,6 +43,16 @@ final class BasinSlots {
 
     private BasinSlots() {
     }
+
+    /** 工作盆：物品路径，{@code scale(2)} = 32 px。 */
+    private static final int BASIN_X = 72;
+    private static final int BASIN_Y = 30;
+    private static final int BASIN_Z = 100;
+    private static final int BASIN_SCALE = 2;
+
+    /** 烈焰燃烧器：{@code BasinBlazeBurnerRenderState} 占位 30 x 36，水平居中于盆、顶边压在盆底。 */
+    private static final int BURNER_X = 73;
+    private static final int BURNER_Y = 56;
 
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
@@ -86,8 +99,32 @@ final class BasinSlots {
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
         GuiGameElement.of(new ItemStack(AllItems.BASIN))
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 30, 100)
-                .scale(2)
+                .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
+                .scale(BASIN_SCALE)
                 .render(graphics);
+    }
+
+    /**
+     * 画「盆 + 需要时盆下的烈焰燃烧器」，顺序固定为先燃烧器后盆，让盆压住燃烧器顶边。
+     *
+     * <p><b>燃烧器为什么不用 {@code GuiGameElement}：</b>1.21 上游用的是
+     * {@code AnimatedBlazeBurner}（带火焰动画），Create Fly 26.1 把它换成了 GUI 内建的
+     * {@code BasinBlazeBurnerRenderState}——{@code com.zurrtum.create.client.compat.jei.category.BasinCategory.draw}
+     * 的字节码里就是 {@code new BasinBlazeBurnerRenderState(new Matrix3x2f(graphics.pose()), 91, 69,
+     * recipe.getRequiredHeat().visualizeAsBlazeBurner())}。它是
+     * {@code PictureInPictureRenderState}，占位 {@code 30 x 36}（构造器 {@code ScreenRectangle(x, y, 30, 30)}、
+     * {@code y1() = y + 36}），内部 {@code scale() = 23.0f}。</p>
+     */
+    static void drawBasin(GuiGraphicsExtractor graphics, HeatCondition heat) {
+        drawBurner(graphics, heat);
+        drawBasin(graphics);
+    }
+
+    private static void drawBurner(GuiGraphicsExtractor graphics, HeatCondition heat) {
+        if (heat == null || heat == HeatCondition.NONE) {
+            return;
+        }
+        graphics.guiRenderState.addPicturesInPictureState(new BasinBlazeBurnerRenderState(
+                new Matrix3x2f(graphics.pose()), BURNER_X, BURNER_Y, heat.visualizeAsBlazeBurner()));
     }
 }
