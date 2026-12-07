@@ -1,7 +1,7 @@
 package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
-import com.zurrtum.create.AllBlocks;
+import com.zurrtum.create.AllItems;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.content.kinetics.mixer.CompactingRecipe;
 import com.zurrtum.create.content.kinetics.mixer.MixingRecipe;
@@ -9,6 +9,7 @@ import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
@@ -68,19 +69,25 @@ final class BasinSlots {
     /**
      * 面板中央的<b>工作盆</b>（只画盆，不画搅拌器 / 压机）。
      *
-     * <p>上游 1.21 是 {@code GuiGameElement.of(AllBlocks.BASIN.getDefaultState())
-     * .lighting(AnimatedKinetics.DEFAULT_LIGHTING).atLocal(0, 1.65, 0).scale(23)}；
-     * 26.1 的 {@code catnip.GuiGameElement} 没有 {@code lighting()} / {@code atLocal()}，
-     * 所以用 {@code rotate(-15.5f, 22.5f, 0f)} + {@code at(91, 30, 100)} + {@code scale(23)}
-     * 复现同样的俯视倾斜观感（倾角三元组与上游一致）。</p>
+     * <p><b>为什么走物品路径而不是方塊状态路径：</b>{@code javap -p -c} 实测
+     * {@code GuiGameElement$GuiBlockStateRenderBuilder.render} 把 {@code scale} 交给
+     * {@code BlockTransformRenderKey.update}，其第一条指令就是
+     * {@code size = scale * 16.0f + padding} —— 即 {@code scale(23)} 会画出
+     * <b>368 px</b> 的方塊，整块盖住面板（用户截图里那块巨大的灰色板就是它）。
+     * 而且 {@code BlockTransformElementRenderer.prepare} 里硬写
+     * {@code SinglePosVirtualBlockGetter.createFullDark()}，方塊状态路径<b>一律不带光照</b>，
+     * 所以盆永远是灰黑色。</p>
+     *
+     * <p>改成走物品路径：{@code GuiGameElement.of(ItemStack)} 的 {@code scale(2)} 是 32 px，
+     * 且经过 {@code ItemModelResolver} 的 GUI 光照解析 —— 和面板里的工具物品同一条渲染路径，
+     * 也就是玩家在物品栏里看到的那个立体工作盆。</p>
      *
      * <p>工具物品在 {@code z = 200}（更靠前），所以锤子 / 搅拌杖叠在盆前面。</p>
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
-        GuiGameElement.of(AllBlocks.BASIN.defaultBlockState())
-                .rotate(-15.5f, 22.5f, 0f)
-                .scale(23)
-                .<GuiGameElement.GuiBlockStateRenderBuilder>at(91, 30, 100)
+        GuiGameElement.of(new ItemStack(AllItems.BASIN))
+                .<GuiGameElement.GuiItemRenderBuilder>at(72, 30, 100)
+                .scale(2)
                 .render(graphics);
     }
 }
