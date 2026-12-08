@@ -11,6 +11,7 @@ import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
+import com.zurrtum.create.client.foundation.gui.render.PressRenderState;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
@@ -23,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import org.joml.Matrix3x2f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -133,7 +135,12 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         int resultCount = BasinSlots.results(recipe).size();
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
-        BasinSlots.drawBasin(graphics);
+
+        // 工作盆 + 机械压机：与 Create Fly 自己的 PressingCategory 完全同一个渲染状态，
+        // 坐标也一样（javap 实证：PressingCategory.draw 里 new PressRenderState(new Matrix3x2f(pose), 73, -16)）。
+        // 注意盆和机器在这个状态对象里是一体的——Create Fly 没有单独画盆的状态。
+        graphics.guiRenderState.addPicturesInPictureState(
+                new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16));
 
         // 冲压锤砸击动画（照抄 1.21 上游）：abs(sin) 单向砸下、再抬起
         float partialTicks = AnimationTickHolder.getPartialTicks();
