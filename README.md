@@ -242,16 +242,22 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   不用 Create 在 `(65,39)` 的第二道底纹（放大 2 倍的物品压上去会显脏）。
   工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` / 研钵 `(40,4)` 等），**不压任何槽位**。
   两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin(graphics)`，只补**工作盆**：
-  - 盆走物品路径（`GuiGameElement.of(new ItemStack(AllItems.BASIN))` + `at(90, 37, 100)` + `scale(2)` = 32 px，
-    带 GUI 光照）；锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
+  - 盆走**方块状态路径**并带倾角，照抄 1.21 上游 `StirringStaffMixingCategory.java:64-76`：
+    `translate(w/2+3, 34)` + `Axis.XP.rotationDegrees(-15.5f)` + `Axis.YP.rotationDegrees(22.5f)` +
+    `GuiGameElement.of(AllBlocks.BASIN.getDefaultState()).scale(23)`。
+    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(2.3f).at(87, 32, 100)`；
+    锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
+  - **`scale` 语义两版不同，不能照抄 23**：`javap -p -c` 实测 26.1 的
+    `BlockTransformRenderKey.update` 第一条指令就是 `size = scale * 16.0f + padding`——
+    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」，所以要 `/16`。
+    `2.3 ⇒ 37 px`，与 1.21 截图里盆宽约占面板 1/5 的比例一致；照抄 23 会画出 368 px 的巨块盖住整个面板。
   - **燃烧器不要自己画**：`BasinCategory.drawBackground` 已经画了
     `BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, recipe.heat().visualizeAsBlazeBurner())`
     （javap 实证，offset 94-120），连带 `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` /
     `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` / 加热等级文字。再补一个就是盆下**两个**燃烧器。
-    盆的位置因此对准它：燃烧器占 `91..121 × 69..105`，32 px 的盆放 `(90, 37)`，底边正好压在燃烧器顶边。
-  - **不要**用方块状态路径画盆：`javap -p -c` 实测 `BlockTransformRenderKey.update` 的
-    `size = scale * 16.0f + padding`，`scale(23)` 会画出 368 px 的巨块盖住整个面板；
-    且 `BlockTransformElementRenderer` 硬写 `createFullDark()`，方块状态路径一律无光照（盆永远是灰黑色）。
+    盆的位置因此对准它：燃烧器占 `91..121 × 69..105`，中心 x = 106，37 px 的盆放 `(87, 32)`，底边正好压在燃烧器顶边。
+  - **光照缺口**：26.1 的 `BlockTransformElementRenderer.prepare` 硬写 `createFullDark()`，
+    没有 1.21 的 `lighting(DEFAULT_LIGHTING)` / `atLocal(0, 1.65, 0)`，所以盆会比上游略暗——能力缺口，不是参数问题。
   **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`
