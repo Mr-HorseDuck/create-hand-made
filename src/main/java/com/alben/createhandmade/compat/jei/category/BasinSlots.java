@@ -1,7 +1,7 @@
 package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
-import com.zurrtum.create.AllItems;
+import com.zurrtum.create.AllBlocks;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.content.kinetics.mixer.CompactingRecipe;
 import com.zurrtum.create.content.kinetics.mixer.MixingRecipe;
@@ -9,7 +9,6 @@ import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
@@ -41,11 +40,14 @@ final class BasinSlots {
     private BasinSlots() {
     }
 
-    /** 工作盆：物品路径，{@code scale(2)} = 32 px。位置对准 {@code drawBackground} 的燃烧器。 */
-    private static final int BASIN_X = 90;
-    private static final int BASIN_Y = 37;
+    /** 工作盆：方块状态路径，{@code scale} 语义是 16 px 的倍数，2.3 ⇒ 37 px。 */
+    private static final int BASIN_X = 87;
+    private static final int BASIN_Y = 32;
     private static final int BASIN_Z = 100;
-    private static final int BASIN_SCALE = 2;
+    private static final float BASIN_SCALE = 2.3f;
+    /** 1.21 上游的倾角：X -15.5°、Y 22.5°。 */
+    private static final float BASIN_X_ROT = -15.5f;
+    private static final float BASIN_Y_ROT = 22.5f;
 
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
@@ -73,33 +75,47 @@ final class BasinSlots {
     }
 
     /**
-     * 画面板中央的工作盆。
+     * 画面板中央的工作盆（照抄 1.21 上游的摆位与倾角）。
      *
-     * <p><b>燃烧器不在这里画</b>：{@code BasinCategory.drawBackground} 已经画过
+     * <p><b>1.21 上游的样子</b>（{@code neo-source/.../StirringStaffMixingCategory.java:64-76}）：
+     * <pre>{@code
+     * ms.translate(getBackground().getWidth() / 2f + 3, 34, 100);
+     * ms.mulPose(Axis.XP.rotationDegrees(-15.5f));
+     * ms.mulPose(Axis.YP.rotationDegrees(22.5f));
+     * GuiGameElement.of(AllBlocks.BASIN.getDefaultState())
+     *         .lighting(AnimatedKinetics.DEFAULT_LIGHTING)
+     *         .atLocal(0, 1.65, 0)
+     *         .scale(23)
+     *         .render(graphics);
+     * }</pre>
+     * 也就是「倾斜 {-15.5°X, 22.5°Y} 的 3D 方块」。所以必须走<b>方块状态路径</b>；
+     * 物品路径画出来是平面图标，不是那个盆。</p>
+     *
+     * <p><b>两个版本 {@code scale} 的语义不同，不能照抄 23：</b>{@code javap -p -c} 实测 26.1 的
+     * {@code BlockTransformRenderKey.update} 第一条指令是 {@code size = scale * 16.0f + padding}
+     * —— {@code scale(23)} 会画出 <b>368 px</b> 的巨块盖住整个面板。1.21 的 {@code scale} 是「像素」，
+     * 26.1 的 {@code scale} 是「16 px 的倍数」，换算要除以 16。这里取 {@code 2.3f} ⇒ 37 px，
+     * 与 1.21 截图里盆宽约占面板 1/5 的比例一致。</p>
+     *
+     * <p><b>位置对准 {@code drawBackground} 的燃烧器：</b>燃烧器在 {@code (91, 69)}，占 {@code 91..121 × 69..105}，
+     * 中心 x = 106。盆 37 px ⇒ 左上角 {@code (106 - 18.5, 69 - 37) = (87.5, 32)}，底边正好压在燃烧器顶边。</p>
+     *
+     * <p><b>燃烧器不要自己画</b>：{@code BasinCategory.drawBackground} 已经画过
      * {@code BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, heat.visualizeAsBlazeBurner())}
-     * （javap 实证：该方法 offset 94-120），连带 {@code JEI_HEAT_BAR(80,88)} / {@code JEI_NO_HEAT_BAR(80,88)} /
-     * {@code JEI_SHADOW(81,68)} / 加热等级文字。这里只补盆，且位置对准那个燃烧器：
-     * 燃烧器占 {@code 91..121 x 69..105}，盆 32 px 居中其上 → {@code (90, 37)}，底边正好压在燃烧器顶边。</p>
+     * （javap 实证：offset 94-120），连带 {@code JEI_HEAT_BAR(80,88)} / {@code JEI_NO_HEAT_BAR(80,88)} /
+     * {@code JEI_SHADOW(81,68)} / 加热等级文字。</p>
      *
-     * <p><b>为什么走物品路径而不是方块状态路径：</b>{@code javap -p -c} 实测
-     * {@code GuiGameElement$GuiBlockStateRenderBuilder.render} 把 {@code scale} 交给
-     * {@code BlockTransformRenderKey.update}，其第一条指令就是
-     * {@code size = scale * 16.0f + padding} —— 即 {@code scale(23)} 会画出
-     * <b>368 px</b> 的方块，整块盖住面板（用户截图里那块巨大的灰色板就是它）。
-     * 而且 {@code BlockTransformElementRenderer.prepare} 里硬写
-     * {@code SinglePosVirtualBlockGetter.createFullDark()}，方块状态路径<b>一律不带光照</b>，
-     * 所以盆永远是灰黑色。</p>
-     *
-     * <p>改成走物品路径：{@code GuiGameElement.of(ItemStack)} 的 {@code scale(2)} 是 32 px，
-     * 且经过 {@code ItemModelResolver} 的 GUI 光照解析 —— 和面板里的工具物品同一条渲染路径，
-     * 也就是玩家在物品栏里看到的那个立体工作盆。</p>
+     * <p><b>光照：</b>26.1 的 {@code BlockTransformElementRenderer.prepare} 硬写
+     * {@code SinglePosVirtualBlockGetter.createFullDark()}，没有 1.21 的 {@code lighting}/{@code atLocal}，
+     * 所以盆会比上游略暗——这是 26.1 侧的能力缺口，不是参数问题。</p>
      *
      * <p>工具物品在 {@code z = 200}（更靠前），所以锤子 / 搅拌杖叠在盆前面。</p>
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
-        GuiGameElement.of(new ItemStack(AllItems.BASIN))
-                .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
+        GuiGameElement.of(AllBlocks.BASIN.defaultBlockState())
+                .rotate(BASIN_X_ROT, BASIN_Y_ROT, 0f)
                 .scale(BASIN_SCALE)
+                .<GuiGameElement.GuiBlockStateRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
                 .render(graphics);
     }
 }
