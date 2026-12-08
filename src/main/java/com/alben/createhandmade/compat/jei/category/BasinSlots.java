@@ -41,13 +41,13 @@ final class BasinSlots {
     }
 
     /**
-     * 工作盆：方块状态路径。{@code scale} 语义是 16 px 的倍数，所以 1.21 的 {@code scale(23)}（像素）
-     * 换算成 26.1 是 {@code 23 / 16 = 1.4375f} ⇒ 23 px。
+     * 工作盆：方块状态路径。{@code at()} 是盒子左上角，与 1.21 的 {@code translate(91, 34)}
+     * 对齐；盆边长 31 px ⇒ {@code 31 / 16 = 1.9375f}。
      */
-    private static final float BASIN_X = 79.5f;
-    private static final float BASIN_Y = 22.5f;
+    private static final float BASIN_X = 91f;
+    private static final float BASIN_Y = 34f;
     private static final float BASIN_Z = 100f;
-    private static final float BASIN_SCALE = 1.4375f;
+    private static final float BASIN_SCALE = 1.95f;
     /** 1.21 上游的倾角：X -15.5°、Y 22.5°。 */
     private static final float BASIN_X_ROT = -15.5f;
     private static final float BASIN_Y_ROT = 22.5f;
@@ -97,14 +97,18 @@ final class BasinSlots {
      * <p><b>两个版本 {@code scale} 的语义不同，不能照抄 23：</b>{@code javap -p -c} 实测 26.1 的
      * {@code BlockTransformRenderKey.update} 第一条指令是 {@code size = scale * 16.0f + padding}
      * —— {@code scale(23)} 会画出 <b>368 px</b> 的巨块盖住整个面板。1.21 的 {@code scale} 是「像素」，
-     * 26.1 的 {@code scale} 是「16 px 的倍数」，换算除以 16：{@code 23 / 16 = 1.4375f} ⇒ <b>23 px</b>，
-     * 与 1.21 完全一致。</p>
+     * 26.1 的 {@code scale} 是「16 px 的倍数」。对照两张截图里盆与槽位的比例，1.21 实际画出的盆边长约
+     * <b>31 px</b>，所以取 {@code 31 / 16 = 1.9375} ⇒ {@code 1.95f}。</p>
      *
      * <p><b>位置还原 1.21 的 {@code translate(91, 34)}：</b>26.1 的 {@code at(x, y)} 是盒子的<b>左上角</b>
-     * （{@code BlockTransformRenderState.create} 里 {@code x1 = x0 + size}、{@code y1 = y0 + size}，
-     * {@code BlockTransformElementRenderer.prepare} 再按 {@code size / 2} 居中绘制），
-     * 而 1.21 的 {@code translate} 是<b>中心</b>。所以左上角 = 中心 - size/2 =
-     * {@code (91 - 11.5, 34 - 11.5) = (79.5, 22.5)}。</p>
+     * （{@code BlockTransformRenderState.create} 里 {@code x1 = x0 + size}、{@code y1 = y0 + size}），
+     * 1.21 的 {@code translate} 同样是左上角——证据是盆底边 {@code 34 + 31 = 65} 正好压住
+     * {@code drawBackground} 在 {@code 68} 的影子与 {@code 69} 的燃烧器。所以直接 {@code at(91, 34)}。</p>
+     *
+     * <p><b>燃烧器不要自己画</b>：{@code BasinCategory.drawBackground} 已经画过
+     * {@code BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, heat.visualizeAsBlazeBurner())}
+     * （javap 实证：offset 94-120），连带 {@code JEI_HEAT_BAR(80,88)} / {@code JEI_NO_HEAT_BAR(80,88)} /
+     * {@code JEI_SHADOW(81,68)} / 加热等级文字。</p>
      *
      * <p><b>燃烧器不要自己画</b>：{@code BasinCategory.drawBackground} 已经画过
      * {@code BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, heat.visualizeAsBlazeBurner())}
