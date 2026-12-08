@@ -245,20 +245,21 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   - 盆走**方块状态路径**并带倾角，照抄 1.21 上游 `StirringStaffMixingCategory.java:64-76`：
     `translate(w/2+3, 34)` + `Axis.XP.rotationDegrees(-15.5f)` + `Axis.YP.rotationDegrees(22.5f)` +
     `GuiGameElement.of(AllBlocks.BASIN.getDefaultState()).scale(23)`。
-    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(1.4375f).at(79.5f, 22.5f, 100f)`；
+    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(1.95f).at(91f, 34f, 100f)`；
     锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
   - **`scale` 语义两版不同，不能照抄 23**：`javap -p -c` 实测 26.1 的
     `BlockTransformRenderKey.update` 第一条指令就是 `size = scale * 16.0f + padding`——
-    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」，换算**除以 16**：
-    `23 / 16 = 1.4375f` ⇒ **23 px**，与 1.21 等大。照抄 23 会画出 368 px 的巨块盖住整个面板。
-  - **`at()` 是左上角，1.21 的 `translate` 是中心**：`BlockTransformRenderState.create` 里
-    `x1 = x0 + size`、`y1 = y0 + size`，`BlockTransformElementRenderer.prepare` 再按 `size / 2` 居中绘制。
-    所以左上角 = 中心 − size/2 = `(91 − 11.5, 34 − 11.5) = (79.5, 22.5)`。写成 `(87, 32)` 会让盆右移 14.5、下移 16.5。
+    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」。按两张截图里盆与槽位的比例反推，
+    1.21 实际画出的盆边长约 **31 px**，所以取 `31 / 16 = 1.9375` ⇒ `1.95f`。
+    照抄 23 会画出 368 px 的巨块盖住整个面板；取 1.4375（23 px）又会让盆明显偏小、浮在影子上方。
+  - **两版的锚点都是左上角，直接 `at(91, 34)`**：`BlockTransformRenderState.create` 里
+    `x1 = x0 + size`、`y1 = y0 + size`；1.21 的 `translate(91, 34)` 同样是左上角——
+    证据是 `34 + 31 = 65` 的盆底边正好压住 `drawBackground` 在 `68` 的影子与 `69` 的燃烧器。
   - **燃烧器不要自己画**：`BasinCategory.drawBackground` 已经画了
     `BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, recipe.heat().visualizeAsBlazeBurner())`
     （javap 实证，offset 94-120），连带 `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` /
     `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` / 加热等级文字。再补一个就是盆下**两个**燃烧器。
-    盆按 1.21 的 `translate(91, 34)` 定位，即左上角 `(79.5, 22.5)`。
+    盆按 1.21 的 `translate(91, 34)` 定位，即左上角 `(91, 34)`。
   - **光照缺口**：26.1 的 `BlockTransformElementRenderer.prepare` 硬写 `createFullDark()`，
     没有 1.21 的 `lighting(DEFAULT_LIGHTING)` / `atLocal(0, 1.65, 0)`，所以盆会比上游略暗——能力缺口，不是参数问题。
   **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
