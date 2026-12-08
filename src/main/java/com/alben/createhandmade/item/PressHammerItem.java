@@ -36,6 +36,7 @@ import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUseAnimation;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.ClipContext;
@@ -144,7 +145,12 @@ public class PressHammerItem extends Item {
             return false;
         }
 
-        player.swing(player.getUsedItemHand(), true);
+        // 26.3 起 LivingEntity#swing 只剩 (InteractionHand, SwingAnimation, boolean) 形态，
+        // 原来由物品自带的那种「挥动动画」被拆成了 attack / interact 两份动画数据；
+        // 这里走的是 use()，语义上是「使用物品的挥动」，取物品的 interact 动画。
+        InteractionHand swingHand = player.getUsedItemHand();
+        SwingAnimation swingAnimation = player.getItemInHand(swingHand).getInteractAnimation();
+        player.swing(swingHand, swingAnimation, true);
 
         // 生物
         double entityReach = player.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE);
@@ -202,10 +208,11 @@ public class PressHammerItem extends Item {
             float extra = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.5f;
             if (extra > 0) {
                 // 同一 tick 内第二次 hurt 会被无敌帧吃掉，这里临时清零
-                int prevInvulnerable = target.invulnerableTime;
-                target.invulnerableTime = 0;
+                // 26.3 起 invulnerableTime 字段变 private，改用 get/set。
+                int prevInvulnerable = target.getInvulnerableTime();
+                target.setInvulnerableTime(0);
                 target.hurtServer(serverLevel, player.damageSources().playerAttack(player), extra);
-                target.invulnerableTime = prevInvulnerable;
+                target.setInvulnerableTime(prevInvulnerable);
             }
         }
 

@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.item.ModelRenderProperties;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ResolvableModel;
 import net.minecraft.client.resources.model.ResolvedModel;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.client.resources.model.geometry.QuadCollection;
 import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.resources.Identifier;
@@ -173,7 +174,8 @@ public final class StirringStaffItemModel implements ItemModel {
         bodyLayer.setExtents(this.extents);
         bodyLayer.setLocalTransform(base);
         this.properties.applyToLayer(bodyLayer, displayContext);
-        bodyLayer.prepareQuadList().addAll(this.quads.getAll());
+        // 26.3 起 LayerRenderState 不再暴露可变 quad 列表，改为整体 setQuads(ItemQuads)。
+        bodyLayer.setQuads(ItemQuads.split(this.quads.getAll()));
         if (item.hasFoil()) {
             bodyLayer.setFoilType(ItemStackRenderState.FoilType.STANDARD);
             output.setAnimated();

@@ -3,12 +3,15 @@ package com.alben.createhandmade.mixin.client;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.HandSawItem;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.ItemInHandRenderer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import com.mojang.blaze3d.vertex.PoseStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,30 +29,39 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * </ul>
  *
  * <p>取消条件与两个模型里画预览的条件严格对应，且都必须带「那只手确实有物品」这一条：
- * 原版 {@code ItemInHandRenderer.renderArmWithItem} 只在手上<b>没有物品</b>时才画手臂
- * （{@code if (itemStack.isEmpty()) renderPlayerArm(...)}）；副手持物时取消渲染只等于不画那件物品
+ * 原版只在手上<b>没有物品</b>时才画手臂；副手持物时取消渲染只等于不画那件物品
  * （手臂本来就不画），但如果那只手是空的，取消就会把手臂也藏掉。</p>
  *
  * <p>旧版对应的是 NeoForge 的 {@code RenderHandEvent}（{@code event.setCanceled(true)}）；
- * Fabric 没有等价事件，只能 mixin 到那只手的渲染入口（该方法是 private）。
- * <b>26.2 起方法名从 {@code renderArmWithItem} 改为 {@code submitArmWithItem}</b>，
- * 参数表完全一致（{@code AbstractClientPlayer;FFInteractionHand;FItemStack;FPoseStack;SubmitNodeCollector;I}）。</p>
+ * Fabric 没有等价事件，只能 mixin 到那只手的渲染入口（该方法是 private）。</p>
+ *
+ * <p><b>26.3 起整个 {@code ItemInHandRenderer} 类被拆掉</b>，第一人称手部渲染搬到了
+ * {@link FirstPersonHandsAndItemsRenderer}，入口方法仍是 {@code submitArmWithItem}，但参数表换成
+ * 「两个 render state」的形态：{@code AbstractClientPlayer} 参数没有了（玩家状态被提取进
+ * {@link PlayerRenderState} / {@link FirstPersonHandsAndItemsRenderState}），所以这里的判定改成读
+ * {@link Minecraft#player}——渲染就在客户端渲染线程上跑，当前 LocalPlayer 是可靠的，
+ * 而且 {@code isUsingItem()} / {@code getUsedItemHand()} 这些交互状态本来就不在 render state 里。</p>
  */
-@Mixin(ItemInHandRenderer.class)
-public abstract class ItemInHandRendererMixin {
+@Mixin(FirstPersonHandsAndItemsRenderer.class)
+public abstract class FirstPersonHandsAndItemsRendererMixin {
 
     @Inject(
-            method = "submitArmWithItem(Lnet/minecraft/client/player/AbstractClientPlayer;FF"
-                    + "Lnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;F"
+            method = "submitArmWithItem(Lnet/minecraft/client/renderer/state/level/PlayerRenderState;"
+                    + "Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;"
+                    + "FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;F"
                     + "Lcom/mojang/blaze3d/vertex/PoseStack;"
                     + "Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V",
             at = @At("HEAD"),
             cancellable = true
     )
     private void createHandMade$hidePreviewedHand(
-            AbstractClientPlayer player, float frameInterp, float xRot, InteractionHand hand,
-            float attack, ItemStack itemStack, float inverseArmHeight, PoseStack poseStack,
-            SubmitNodeCollector submitNodeCollector, int lightCoords, CallbackInfo ci) {
+            PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState handsState,
+            float frameInterp, float xRot, InteractionHand hand, float attack, ItemStack itemStack,
+            float inverseArmHeight, PoseStack poseStack, SubmitNodeCollector submitNodeCollector,
+            int lightCoords, CallbackInfo ci) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return;
+
         if (createHandMade$shouldHideSawOffhand(player, hand)) {
             ci.cancel();
             return;
@@ -60,7 +72,7 @@ public abstract class ItemInHandRendererMixin {
     }
 
     /** 手锯：副手 + 主手手持手锯且正在使用它（= 切削中）+ 副手有原料。 */
-    private static boolean createHandMade$shouldHideSawOffhand(AbstractClientPlayer player, InteractionHand hand) {
+    private static boolean createHandMade$shouldHideSawOffhand(LocalPlayer player, InteractionHand hand) {
         // 只处理副手
         if (hand != InteractionHand.OFF_HAND) return false;
 
@@ -77,7 +89,7 @@ public abstract class ItemInHandRendererMixin {
     }
 
     /** 风箱：正在使用某只手的风箱 + 本次渲染的是「另一只手」+ 那只手放着合法介质。 */
-    private static boolean createHandMade$shouldHideBellowsMedia(AbstractClientPlayer player, InteractionHand hand,
+    private static boolean createHandMade$shouldHideBellowsMedia(LocalPlayer player, InteractionHand hand,
                                                                 ItemStack itemStack) {
         if (!player.isUsingItem()) return false;
         if (!(player.getUseItem().getItem() instanceof BellowsItem)) return false;

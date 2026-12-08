@@ -1,7 +1,7 @@
-# Create: Hand Made — Fabric 26.2 移植版
+# Create: Hand Made — Fabric 26.3 移植版
 
 把 [Mr-HorseDuck/create-hand-made](https://github.com/Mr-HorseDuck/create-hand-made)（NeoForge 1.21.1）
-移植到 **Minecraft 26.2 + Fabric**，Create 前置由 **Create（Forge/NeoForge 版）** 换成
+移植到 **Minecraft 26.3 + Fabric**，Create 前置由 **Create（Forge/NeoForge 版）** 换成
 **Create Fly**（`com.zurrtum.create`，mod id 仍是 `create`）。
 
 ---
@@ -10,16 +10,16 @@
 
 | 项目 | 版本 |
 | --- | --- |
-| Minecraft | 26.2 |
+| Minecraft | 26.3 |
 | 模组加载器 | Fabric Loader 0.20.1 |
-| Fabric API | 0.161.0+26.2 |
-| Create 前置 | Create Fly 26.2-6.0.9-2（mod id `create`，版本 `6.0.9-2`） |
+| Fabric API | 0.169.0+26.3 |
+| Create 前置 | Create Fly 26.3-6.0.9-3（mod id `create`，版本 `6.0.9-3`） |
 | Java | 25 |
-| JEI（可选） | 30.48.0.244（`jei-26.2-fabric`，编译期 `compileOnly`，不打包、不设硬依赖） |
-| Mod Menu（可选） | 20.0.4（编译期 `compileOnly`，只在装了 Mod Menu 时提供配置界面入口） |
+| JEI（可选） | 31.25.0.136（`jei-26.3-fabric`，编译期 `compileOnly`，不打包、不设硬依赖） |
+| Mod Menu（可选） | 21.0.2（编译期 `compileOnly`，只在装了 Mod Menu 时提供配置界面入口） |
 | Gradle | 9.8.2（wrapper 已钉；Loom 1.19.x 要求 ≥ 9.8.0） |
-| Fabric Loom | 1.19.4（钉死 stable，不再用 `1.19-SNAPSHOT`） |
-| Gradle 守护进程 JVM | 25（`gradle/gradle-daemon-jvm.properties`；Loom 1.19.x 的插件字节码要求 JVM 25，用 JAVA_HOME 的 JDK 21 会在配置阶段失败） |
+| Fabric Loom | 1.19.7（钉死 stable） |
+| Gradle 守护进程 JVM | 25（`gradle/gradle-daemon-jvm.properties`；Loom 1.19.x 的插件字节码要求 JVM 25） |
 
 26.1 起 Minecraft 不再混淆、使用官方 Mojang 映射，因此 Loom 配置里没有 `mappings` 段，
 依赖统一用 `implementation` / `compileOnly`。
@@ -30,7 +30,7 @@
 
 ```powershell
 # 1) 把 Create Fly 的 jar 放到 fabric/libs/ 下
-#    create-fly-26.2-6.0.9-2.jar
+#    create-fly-26.3-6.0.9-3.jar
 # 2) 编译（用项目自带 wrapper，不要用系统 gradle）
 .\gradlew.bat build
 # 3) 产物
@@ -156,8 +156,8 @@ Fabric 26.1 没有那套 API，改用 26.1 自己的扩展点：
   把锯子按 `SAW_TARGET` 前伸并做小幅摆动；副手原料用一个
   `FixedItemRenderer`（`SpecialModelRenderer` + 子 `ItemStackRenderState`）预览。
   相位与音效共用 `StickyUseSession`，手别恒为 `MAIN_HAND`。
-- **必须取消副手原版渲染**：26.1 里副手物品由 `ItemInHandRenderer.renderArmWithItem`
-  绘制，方法是 private，Fabric 没有等价事件 → `mixin/client/ItemInHandRendererMixin`
+- **必须取消副手原版渲染**：26.3 里副手物品由 `FirstPersonHandsAndItemsRenderer.submitArmWithItem`
+  绘制，方法是 private，Fabric 没有等价事件 → `mixin/client/FirstPersonHandsAndItemsRendererMixin`
   在 HEAD 处按同一条件 `cancel()`，否则预览层会和原版副手物品叠成两份。
 - 坐标系仍按 3.4 的共轭公式；副手预览层是 `FIXED` 变换的子图层，
   自带 `T(-0.5)`，所以那一层**不补**尾部 `T(-0.5)`。
@@ -179,7 +179,7 @@ Fabric 26.1 没有那套 API，改用 26.1 自己的扩展点：
   朝向为 `YP 90° · XP 45°`（都乘 `modifier`），左手末尾再追加 180°。
 - 只在「正在使用这一手的风箱 + 另一只手放着合法介质」时显示预览；
   `BellowsMediaRegistry.resolve()` 为空就不画。
-- 介质那只手的原版渲染由 `ItemInHandRendererMixin` 取消（与 3.5 手锯共用同一个注入点），
+- 介质那只手的原版渲染由 `FirstPersonHandsAndItemsRendererMixin` 取消（与 3.5 手锯共用同一个注入点），
   否则会看到两份介质。
 
 **搅拌杖 `create_hand_made:stirring_staff`（`client/StirringStaffItemModel`）**
@@ -230,35 +230,13 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   指杆用 `ItemApplicationRecipe`；灌注枪用 `CreateRecipe<FillingInput>`。
   只有切石（`BlockCuttingDisplay`）和风箱熔炼/烟熏（自建 `display/BellowsCookingDisplay`）
   需要独立显示类型。上游那套 `asDeployerProxy` / `wrapAsBasin` / `asBellowsCookingProxy` 全部不需要。
-- **装饰**：逐句照抄 **1.21 上游**（`neo-source/.../compat/jei/category/`）—— `AllGuiTextures` 的
-  SHADOW / LONG_ARROW / DOWN_ARROW 按原坐标铺底，工具物品用
-  `GuiGameElement.of(new ItemStack(ModItems.X)).at(x, y, z).scale(2).render(graphics)` **放大 2 倍**，
-  并由 `AnimationTickHolder.getTicks()/getPartialTicks()` 驱动抖动：锯沿 45° 斜抖
-  （`shake = sin(t × 0.4f) × 2.5f`）、研钵/碾钵/风箱纯 Y 轴抖、冲压锤用 `abs(sin)` 单向砸击、
-  指杆与搅拌杖轻摇。**纹理坐标一律用 Create 26.1 自己类别的坐标**（那套是按我们的槽位布局摆的，
-  箭头才会落在输入槽与输出槽之间）：锯 `(70,6)/(55,55)`、切石 `(31,6)/(16,50)`、
-  磨石 `(85,32)/(43,4)/(32,40)`、粉碎 `(72,7)`、压机 `(61,41)/(52,54)`、
-  风扇 `JEI_SHADOW(46,27)` + 带 `shift` 的 `JEI_LONG_ARROW` —— **只画一道影子**，
-  不用 Create 在 `(65,39)` 的第二道底纹（放大 2 倍的物品压上去会显脏）。
-  工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` / 研钵 `(40,4)` 等），**不压任何槽位**。
-  两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin(graphics)`，只补**工作盆**：
-  - 盆走**方块状态路径**并带倾角，照抄 1.21 上游 `StirringStaffMixingCategory.java:64-76`：
-    `translate(w/2+3, 34)` + `Axis.XP.rotationDegrees(-15.5f)` + `Axis.YP.rotationDegrees(22.5f)` +
-    `GuiGameElement.of(AllBlocks.BASIN.getDefaultState()).scale(23)`。
-    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(2.3f).at(87, 32, 100)`；
-    锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
-  - **`scale` 语义两版不同，不能照抄 23**：`javap -p -c` 实测 26.1 的
-    `BlockTransformRenderKey.update` 第一条指令就是 `size = scale * 16.0f + padding`——
-    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」，所以要 `/16`。
-    `2.3 ⇒ 37 px`，与 1.21 截图里盆宽约占面板 1/5 的比例一致；照抄 23 会画出 368 px 的巨块盖住整个面板。
-  - **燃烧器不要自己画**：`BasinCategory.drawBackground` 已经画了
-    `BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, recipe.heat().visualizeAsBlazeBurner())`
-    （javap 实证，offset 94-120），连带 `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` /
-    `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` / 加热等级文字。再补一个就是盆下**两个**燃烧器。
-    盆的位置因此对准它：燃烧器占 `91..121 × 69..105`，中心 x = 106，37 px 的盆放 `(87, 32)`，底边正好压在燃烧器顶边。
-  - **光照缺口**：26.1 的 `BlockTransformElementRenderer.prepare` 硬写 `createFullDark()`，
-    没有 1.21 的 `lighting(DEFAULT_LIGHTING)` / `atLocal(0, 1.65, 0)`，所以盆会比上游略暗——能力缺口，不是参数问题。
-  **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
+- **装饰**：逐句照抄 Create 自己类别的画法 —— `AllGuiTextures` 的 SHADOW / LIGHT / ARROW
+  纹理按原坐标铺底，机器本体走图片中图片状态类
+  （`graphics.guiRenderState.addPicturesInPictureState(new XxxRenderState(new Matrix3x2f(graphics.pose()), x, y))`）：
+  锯 `SawRenderState(64,31)`（切石 `(25,26)`）、磨石 `Millstone(42,19)`、粉碎轮 `CrushWheel(42,24)`、
+  压机 `Press(73,-16)`、搅拌盆 `MixingBasin(91,-5)`、机械手 `Deployer(75,-10)`、
+  风扇 `Fan(56,4)` + 对应介质方块（熔岩 / 灵魂火 / 水）、注液口 `Spout(75,1)` 按槽位流体上色。
+  **不要**换成 2D 物品图标：那看起来「没画东西」。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`
   （运行期 `BasinInput` 入口），**没有** `convertShaped` / `convertShapeless`，做不出可显示的
@@ -473,6 +451,38 @@ Create 的 `ItemStackMixin#appendTooltip` 随后就能按物品在 `TooltipModif
 
 ---
 
+## 5.2 26.2 → 26.3 的差异（升级到 26.3 时改的七处）
+
+从 26.2 线升到 26.3 线，**业务代码动了 9 个文件（其中 1 个 mixin 重写、1 个新增）、4 个模型文件的
+一行、外加两个 mixin 目标**，其余全是版本号。26.3 的 API 变动集中在第一人称渲染与实体状态：
+
+| 变化 | 26.2 | 26.3 | 处理 |
+| --- | --- | --- | --- |
+| 第一人称手部渲染整类被拆 | `ItemInHandRenderer` | **`FirstPersonHandsAndItemsRenderer`** | mixin 类跟着改名 |
+| 手部渲染入口方法 | `renderArmWithItem(AbstractClientPlayer, ...)` → `submitArmWithItem(AbstractClientPlayer, ...)` | **`submitArmWithItem(PlayerRenderState, FirstPersonHandsAndItemsRenderState, ...)`**（玩家状态被提取进 render state，`AbstractClientPlayer` 参数没有了） | `FirstPersonHandsAndItemsRendererMixin` 改描述符；判定所需的玩家改从 `Minecraft.getInstance().player` 取（渲染就在客户端渲染线程上跑） |
+| 伤害标记字段被删 | `Entity.hurtMarked`（public 字段） | 只剩 `protected void markHurt()` | 新增 `mixin/EntityAccessor`（`@Invoker("markHurt")`），`BellowsItem` 改走 accessor |
+| 无敌帧字段变 private | `Entity.invulnerableTime`（public 字段） | `getInvulnerableTime()` / `setInvulnerableTime(int)` | `PressHammerItem` 改访问器 |
+| 挥动动画只剩三参形态 | `LivingEntity#swing(InteractionHand, boolean)` | `swing(InteractionHand, SwingAnimation, boolean)` | `PressHammerItem` 传物品的 `getInteractAnimation()`；26.3 把「挥动动画」拆成了 attack / interact 两份，`use()` 路径取 interact |
+| 丢弃物品的方法搬了家 | `Player#drop(ItemStack, boolean)` | **`LivingEntity#drop(ItemStack, boolean, Prediction)`** | `HandSawItem` 传 `Prediction.SERVER_ONLY`（服务端权威，与 Create Fly 自身一致） |
+| 图层的 quad 列表改为整体设置 | `LayerRenderState#prepareQuadList()`（可变列表） | **`setQuads(ItemQuads)`** | 4 个 `ItemModel` 改成 `layer.setQuads(ItemQuads.split(quads.getAll()))`，`split` 按材质把 quad 分成 solid / translucent 两桶（Create Fly 的模型同一写法） |
+| 背包回填要多一个预测模式 | `Inventory#placeItemBackInInventory(ItemStack)` | `(ItemStack, Prediction)` | `CrusherMortarItem` / `MortarItem` 传 `Prediction.SERVER_ONLY` |
+| 末影人类名大小写变了 | `EnderMan` | **`Enderman`**（包路径不变） | `BellowsItem` 的 `instanceof` 与 import |
+
+**「静默」的一项**：26.3 把 Blaze3D 的渲染类拆去了 `com.mojang.renderpearl.api`（268 个类）。
+本模组**没有**在源码里点名那些搬家的类（只用 `RenderPipelines.GUI_TEXTURED`、
+`Sheets.translucentItemSheet()`、`TextureAtlasSprite` 这类入口），所以这次拆分对源码是透明的，
+一处也没改——但下次若升级 renderpearl 线，需要重新核对 `GuiGraphicsExtractor` 的 `blit` 重载。
+
+**JEI / Mod Menu 侧零代码改动**：JEI 从 `30.48.0.244` 升到 `31.25.0.136`（`jei-26.3-fabric`），
+15 个被导入的 API 类**没有**一个成员被删；Mod Menu 从 `20.0.4` 升到 `21.0.2`，
+`ModMenuApi` / `ConfigScreenFactory` 的签名逐字一致。
+
+**Create Fly 侧零代码改动**：26.3 的 Create 源树与 26.2 相比 719 个文件有差异，但本模组导入的 14 个
+Create 类里没有一个删掉了本模组用到的成员（`PotionRecipe#register` 被删，但本模组只在 javadoc 里提过它）。
+前置因此只是换了 jar：`create-fly-26.3-6.0.9-3.jar`（版本号 `6.0.9-3`，26.3 线重排过 build 号）。
+
+---
+
 ## 6. 已知缺失 / 暂缓项
 
 | 项 | 原因 | 影响 |
@@ -487,10 +497,11 @@ Create 的 `CustomRenderedItemModelRenderer` 那一套在 Create Fly 里已删�
 灌注枪的旧渲染器本身是空操作（旋转被注释掉，只有 `pushPose` → 画原模型 → `popPose`），
 所以普通 JSON 模型与上游等价，不需要自定义类型。
 
-启用的 mixin 共两个：
+启用的 mixin 共三个：
 
 - `BasinBlockEntityMixin` —— 让手动搅拌时工作盆里的流体在客户端也动起来。
-- `client/ItemInHandRendererMixin` —— 手锯切削 / 风箱蓄力时取消「已被预览副本替代」的那只手的原版渲染（见 3.5、3.6）。
+- `client/FirstPersonHandsAndItemsRendererMixin` —— 手锯切削 / 风箱蓄力时取消「已被预览副本替代」的那只手的原版渲染（见 3.5、3.6）。
+- `EntityAccessor` —— 26.3 删除了 `Entity.hurtMarked` 字段，用 `@Invoker("markHurt")` 调用 protected 方法，语义与 26.2 完全一致。
 
 ---
 
@@ -500,7 +511,7 @@ Create 的 `CustomRenderedItemModelRenderer` 那一套在 Create Fly 里已删�
 fabric/
 ├─ build.gradle / gradle.properties / settings.gradle
 ├─ gradle/gradle-daemon-jvm.properties  ← 钉 Gradle 守护进程用 JDK 25
-├─ libs/create-fly-26.2-6.0.9-2.jar     ← 需自行放入
+├─ libs/create-fly-26.3-6.0.9-3.jar     ← 需自行放入
 ├─ src/main/java/com/alben/createhandmade/
 │  ├─ CreateHandMade.java                 主入口 + 事件接线
 │  ├─ CreateHandMadeClient.java           客户端入口（粒子工厂 + 网络接收器）
@@ -512,7 +523,8 @@ fabric/
 │  ├─ compat/modmenu/                     Mod Menu 入口 + 原生配置界面
 │  ├─ item/                               8 个工具 + 注册 + 手锯配方缓存
 │  ├─ mixin/BasinBlockEntityMixin.java
-│  ├─ mixin/client/ItemInHandRendererMixin.java
+│  ├─ mixin/EntityAccessor.java
+│  ├─ mixin/client/FirstPersonHandsAndItemsRendererMixin.java
 │  ├─ network/                            6 个 S2C 包
 │  ├─ particle/
 │  ├─ recipe/                             配方池 / 类型 / 序列化器 / L3 record
@@ -558,9 +570,9 @@ fabric/
   - 14 个 `TITLE_KEY` 在 `en_us` / `zh_cn` 两个语言文件里齐备。
 - **JEI 的目视验收（尚未做，需要你在正式客户端确认）**：
   1. 卸掉 JEI 启动一次，确认模组照常加载（静态已证无引用，运行期未实测）；
-  2. 装上 JEI 后逐个展开 14 个类别：槽位是否重叠、**放大 2 倍的工具物品**（手锯 / 研钵 / 碾钵 /
-     冲压锤 / 搅拌杖 / 指杆 / 灌注枪 / 风箱）是否在面板中央、抖动动画是否流畅（JEI 暂停游戏时也应继续动）、
-     是否有空类别、点亮「手锯 / 研钵 / 搅拌杖」等能否反查到对应类别；
+  2. 装上 JEI 后逐个展开 14 个类别：槽位是否重叠、**3D 机器模型的位置**（应是锯 / 磨石 / 粉碎轮 / 压机 /
+     搅拌盆 / 机械手 / 风扇 / 注液口，而不是工具图标）、是否有空类别、
+     点亮「手锯 / 研钵 / 搅拌杖」等能否反查到对应类别；
   3. **R11 风险**：L3 独占配方（`tool_recipe` / `stonecutting_recipe` / `bellows_recipe`）是否真的出现在客户端
      `RecipeMap` 里。若缺席，类别会「存在但为空」且**不报错** —— `JeiRecipeSource.recipeMap()` 在
      `hasClientSyncedRecipes() == false` 时会打一条 **debug 级**日志（用 log4j2 配置把

@@ -14,6 +14,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -128,7 +129,7 @@ public class CrusherMortarItem extends Item {
             List<ItemStack> results = rollable.assemble(recipeInput, level.getRandom());
             for (ItemStack result : results) {
                 if (!result.isEmpty()) {
-                    player.getInventory().placeItemBackInInventory(result);
+                    player.getInventory().placeItemBackInInventory(result, Prediction.SERVER_ONLY);
                 }
             }
         }
@@ -166,7 +167,7 @@ public class CrusherMortarItem extends Item {
 
         ItemStack input = contents.stack();
         if (!input.isEmpty()) {
-            player.getInventory().placeItemBackInInventory(input);
+            player.getInventory().placeItemBackInInventory(input, Prediction.SERVER_ONLY);
         }
         stack.remove(ModDataComponents.MORTAR_CONTENTS);
         return true;

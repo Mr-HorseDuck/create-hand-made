@@ -4,6 +4,7 @@ import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
+import com.alben.createhandmade.mixin.EntityAccessor;
 import com.alben.createhandmade.network.BellowsBlastPacket;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.zurrtum.create.AllDamageSources;
@@ -35,7 +36,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.sheep.Sheep;
-import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
@@ -346,7 +347,8 @@ public class BellowsItem extends Item {
         entity.fallDistance = 0;
 
         // 强制服务端把速度改变同步给客户端，否则玩家推不动
-        entity.hurtMarked = true;
+        // 26.3 起 Entity.hurtMarked 字段被删，只剩 protected 的 markHurt()（内部即置该标记），走 accessor。
+        ((EntityAccessor) entity).createHandMade$markHurt();
     }
 
     // ================= 效果施加（参考 AllFanProcessingTypes） =================
@@ -388,10 +390,11 @@ public class BellowsItem extends Item {
             }
         } else if (BellowsFanTypes.SPLASHING.equals(typeId)) {
             // 洗涤：怕水的生物受伤 + 灭火。
-            // 用 isSensitiveToWater() 代替原版的「EnderMan / 雪傀儡 / 烈焰人」三个写死判断：
+            // 用 isSensitiveToWater() 代替原版的「末影人 / 雪傀儡 / 烈焰人」三个写死判断：
             // 语义完全一致（这三个生物的该方法都返回 true），而且避开了两条线 EntityType 常量名
-            // 与实体类所在子包不一致的坑。EnderMan 额外显式判一次（它的该方法在某些版本被覆写成 false）。
-            boolean waterSensitive = entity instanceof EnderMan
+            // 与实体类所在子包不一致的坑。末影人额外显式判一次（它的该方法在某些版本被覆写成 false）。
+            // 26.3 起类名从 EnderMan 改为 Enderman（大小写变了，包路径不变）。
+            boolean waterSensitive = entity instanceof Enderman
                     || (entity instanceof LivingEntity living && living.isSensitiveToWater());
             if (waterSensitive) {
                 entity.hurtServer(serverLevel, entity.damageSources().drown(), 2);

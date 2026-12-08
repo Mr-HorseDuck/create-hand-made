@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.item.ModelRenderProperties;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ResolvableModel;
 import net.minecraft.client.resources.model.ResolvedModel;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.client.resources.model.geometry.QuadCollection;
 import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.resources.Identifier;
@@ -119,7 +120,9 @@ public final class BellowsItemModel implements ItemModel {
         bodyLayer.setExtents(this.extents);
         bodyLayer.setLocalTransform(new Matrix4f(this.transformation));
         this.properties.applyToLayer(bodyLayer, displayContext);
-        bodyLayer.prepareQuadList().addAll(this.quads.getAll());
+        // 26.3 起 LayerRenderState 不再暴露可变 quad 列表，改为整体 setQuads(ItemQuads)；
+        // ItemQuads.split 会按材质把 quad 分成 solid / translucent 两桶（与 Create Fly 的模型同一写法）。
+        bodyLayer.setQuads(ItemQuads.split(this.quads.getAll()));
         if (item.hasFoil()) {
             bodyLayer.setFoilType(ItemStackRenderState.FoilType.STANDARD);
             output.setAnimated();

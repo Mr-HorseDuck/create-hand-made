@@ -32,7 +32,7 @@ dependencies {
     compileOnly "com.terraformersmc:modmenu:${modmenu_version}"
 
     // dev 运行时（runClient 里真的加载 JEI）：
-    // Loom 1.19.4 没有 modLocalRuntime / modRuntimeOnly 这类配置（配置阶段直接报
+    // Loom 1.19.x 没有 modLocalRuntime / modRuntimeOnly 这类配置（配置阶段直接报
     // "Could not find method modLocalRuntime()"），所以本行保持注释。
     // 需要 dev 内验证时，把 JEI 发布 jar 丢进 run/mods/ 即可（不改构建脚本）。
     // modLocalRuntime "mezz.jei:jei-${minecraft_version}-fabric:${jei_version}"

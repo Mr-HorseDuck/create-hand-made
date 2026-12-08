@@ -26,6 +26,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -444,7 +445,9 @@ public class HandSawItem extends Item {
         for (ItemStack result : results) {
             if (result.isEmpty()) continue;
             if (!player.getInventory().add(result.copy())) {
-                player.drop(result.copy(), false);
+                // 26.3 起 Player#drop(ItemStack, boolean) 被删，改走 LivingEntity 上的三参形态；
+                // 背包满时掉在脚下是服务端权威行为，用 SERVER_ONLY 预测模式。
+                player.drop(result.copy(), false, Prediction.SERVER_ONLY);
             }
         }
 

@@ -4,10 +4,11 @@
   "package": "com.alben.createhandmade.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "BasinBlockEntityMixin"
+    "BasinBlockEntityMixin",
+    "EntityAccessor"
   ],
   "client": [
-    "client.ItemInHandRendererMixin"
+    "client.FirstPersonHandsAndItemsRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

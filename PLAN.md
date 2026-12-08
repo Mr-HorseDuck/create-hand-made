@@ -825,3 +825,76 @@ prepareCraft(...) / prepareFluidCraft(...) / addRecipeRemainder(...) / matchFlui
 2. **S4**：JEI 里 14 个类别的槽位坐标、图标位置（装饰物品图标代替 3D 模型）、类别是否为空、点亮物品反查催化剂。
 3. **R11**：L3 配方是否真的出现在客户端 `RecipeMap` 里 —— 若缺席，对应类别会「存在但为空」且不报错。
 4. `runClient` 未做：Loom 1.19.4 无 `modLocalRuntime`，dev 类路径里没有 JEI（§8.2 本来就是可选）。
+
+---
+
+# 附录 P — 26.2 → 26.3 移植记录（2026-12-07）
+
+> 本附录只记「26.3 线改了什么、为什么」；上文 §0–§F 仍是 26.1.2 / JEI 阶段的历史记录。
+> 核实方式：对 26.2 与 26.3 两个**未混淆** client jar 逐类 `javap -p` 比对（165 个 `net.minecraft.*` 导入
+> 全覆盖），再按编译器实际报错收敛。`.\gradlew.bat build` 已通过（退出码 0），产物
+> `build/libs/create_hand_made-0.6.3-beta.jar`。
+
+## P.1 版本矩阵（全部为 26.3 线真实存在的版本）
+
+| 项 | 26.2 | 26.3 | 依据 |
+|---|---|---|---|
+| `minecraft_version` | 26.2 | **26.3** | Fabric meta |
+| `fabric_api_version` | 0.161.0+26.2 | **0.169.0+26.3** | maven.fabricmc.net 最新 |
+| `create_fly_version` | 26.2-6.0.9-2 | **26.3-6.0.9-3**（Modrinth version id `uVANN3XY`） | Modrinth |
+| `jei_version` | 30.48.0.244 | **31.25.0.136**（`jei-26.3-fabric`） | maven.blamejared.com |
+| `modmenu_version` | 20.0.4 | **21.0.2** | Modrinth |
+| `loom_version` | 1.19.4 | **1.19.7**（stable 段最新） | maven.fabricmc.net |
+| `loader_version` | 0.20.1 | 0.20.1（未变） | meta 对 26.3 仍列 0.20.1 |
+
+## P.2 硬断裂（7 处，均已改）
+
+| # | 26.2 形态 | 26.3 形态 | 改动文件 |
+|---|---|---|---|
+| 1 | `ItemInHandRenderer.submitArmWithItem(AbstractClientPlayer, ...)` | `FirstPersonHandsAndItemsRenderer.submitArmWithItem(PlayerRenderState, FirstPersonHandsAndItemsRenderState, ...)`（private，描述符 `(...;FFL.../InteractionHand;FL.../ItemStack;FL.../PoseStack;L.../SubmitNodeCollector;I)V`） | `mixin/client/ItemInHandRendererMixin` → `mixin/client/FirstPersonHandsAndItemsRendererMixin`（旧文件删除） |
+| 2 | `Entity.hurtMarked`（public 字段） | 只剩 `protected void markHurt()` | 新增 `mixin/EntityAccessor` |
+| 3 | `Entity.invulnerableTime`（public 字段） | `getInvulnerableTime()` / `setInvulnerableTime(int)` | `item/PressHammerItem` |
+| 4 | `LivingEntity#swing(InteractionHand, boolean)` | `swing(InteractionHand, SwingAnimation, boolean)` | `item/PressHammerItem` |
+| 5 | `Player#drop(ItemStack, boolean)` | `LivingEntity#drop(ItemStack, boolean, Prediction)` | `item/HandSawItem` |
+| 6 | `LayerRenderState#prepareQuadList()` | `setQuads(ItemQuads)` | `client/{Bellows,HandSaw,Mortar,StirringStaff}ItemModel` |
+| 7 | `Inventory#placeItemBackInInventory(ItemStack)` | `(ItemStack, Prediction)` | `item/{CrusherMortar,Mortar}Item` |
+
+另有一处**改名**：`net.minecraft.world.entity.monster.EnderMan` → `Enderman`（包路径不变），改在 `item/BellowsItem`。
+
+## P.3 为什么这样改（决策与理由）
+
+- **mixin 里的玩家来源**：新入口不再收 `AbstractClientPlayer`，而 `FirstPersonHandsAndItemsRenderState`
+  里**没有** `isUsingItem()` / `getUsedItemHand()` 这类交互状态（`javap` 已确认其字段表），
+  所以判定一律读 `Minecraft.getInstance().player`。渲染发生在客户端渲染线程、当帧 player 必然就是
+  被渲染的那个人；`player == null` 时直接返回不取消。两个 `shouldHide*` 谓词的判断顺序与
+  「那只手必须有物品」这一条**逐字保留**——空手时取消会把手臂一起藏掉（原注释里的那个坑）。
+- **`Prediction.SERVER_ONLY`**：`Player#drop` 与 `Inventory#placeItemBackInInventory` 的新参数是
+  预测模式。两者都在服务端权威路径上（物品使用结果发放），Create Fly 26.3 自己在
+  `AllHandle` / `BeltDeployerCallbacks` 等 10 余处同样传 `SERVER_ONLY`，故照抄。
+- **`SwingAnimation` 取 interact 而非 attack**：26.3 把原来的单一「挥动动画」拆成
+  `DataComponents.ATTACK_ANIMATION` / `INTERACT_ANIMATION`；`PressHammerItem` 的挥动发生在 `use()`，
+  语义上是交互，取 `getInteractAnimation()`。`SwingAnimation.DEFAULT` 是同一枚举的兜底值。
+- **`ItemQuads.split(...)` 而非自己拼 record**：`split` 按材质的 `RenderType.hasBlending()` 把 quad
+  分进 solid / translucent 两桶，与 26.2「往同一个可变 list 里 addAll」在渲染上等价，
+  且 Create Fly 的 `NormalModel` / `OversizedModel` 用的就是这个写法（`src263` 已核对）。
+- **不动的部分**：`BasinBlockEntityMixin` 的两个 Create 目标（`setAreFluidsMoving(boolean)`、
+  `MechanicalMixerBlockEntity.running`）在 26.3 仍存在；JEI 15 个 API 类零成员删除；
+  Mod Menu 两个接口零变化 —— 因此这三块代码一行未改，只换依赖版本。
+
+## P.4 「静默」的巨变：Blaze3D → renderpearl
+
+26.3 把 graphics 相关类拆去了 `com.mojang.renderpearl.api`（268 个类；blaze3d 由 375 类缩到 158 类，
+只留 `vertex/`、buffers、font、framegraph、audio、platform、resource、systems、pipeline 外壳）。
+本模组**恰好没有在源码里点名任何搬家的类型**：只用 `RenderPipelines.GUI_TEXTURED`、
+`Sheets.translucentItemSheet()`、`TextureAtlasSprite`、`PoseStack`、`VertexConsumer`、`SubmitNodeCollector`，
+这些入口在 26.3 都还在（类型换成 renderpearl 的等价物，源码层面无感）。
+→ **结论：这次拆分对源码透明，一处未改**；但它是 26.3 最大的结构变动，若将来再升 renderpearl 线，
+须重核 `GuiGraphicsExtractor` 的 `blit` 重载与 `RenderPipelines` 常量类型。
+
+## P.5 静态核对清单（运行期仍未验）
+
+1. `submitArmWithItem` 的描述符与 `javap` 输出**逐字一致**（已比对）；`Entity.markHurt` 为 protected（已比对）。
+2. 未做 `runClient`：第一人称手部隐藏、风箱/手锯预览的实际观感**未目视**。
+3. 26.3 若改动了物品模型 JSON 格式，可能出现紫黑方块——静态查不出来（同 §7 的旧结论）。
+4. 26.3 的 `ItemQuads` 分桶会改变 translucent quad 的渲染顺序；本模组 4 个模型的加法层
+   （预览层）本来就画在半透明阶段，预期无变化，仍需目视确认。

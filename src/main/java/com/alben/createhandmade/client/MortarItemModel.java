@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.special.SpecialModelRenderer;
 import net.minecraft.client.resources.model.ModelBaker;
 import net.minecraft.client.resources.model.ResolvableModel;
 import net.minecraft.client.resources.model.ResolvedModel;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.client.resources.model.geometry.QuadCollection;
 import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.minecraft.resources.Identifier;
@@ -167,7 +168,8 @@ public final class MortarItemModel implements ItemModel {
                 .translate(0f, -bowlDrop, 0f)
                 .translate(-0.5f, -0.5f, -0.5f));
         this.bowlProperties.applyToLayer(bowlLayer, displayContext);
-        bowlLayer.prepareQuadList().addAll(this.bowlQuads.getAll());
+        // 26.3 起 LayerRenderState 不再暴露可变 quad 列表，改为整体 setQuads(ItemQuads)。
+        bowlLayer.setQuads(ItemQuads.split(this.bowlQuads.getAll()));
         if (item.hasFoil()) {
             bowlLayer.setFoilType(ItemStackRenderState.FoilType.STANDARD);
             output.setAnimated();
@@ -210,7 +212,7 @@ public final class MortarItemModel implements ItemModel {
         pestleLayer.setExtents(this.pestleExtents);
         pestleLayer.setLocalTransform(pestleMatrix);
         this.pestleProperties.applyToLayer(pestleLayer, displayContext);
-        pestleLayer.prepareQuadList().addAll(this.pestleQuads.getAll());
+        pestleLayer.setQuads(ItemQuads.split(this.pestleQuads.getAll()));
         if (item.hasFoil()) {
             pestleLayer.setFoilType(ItemStackRenderState.FoilType.STANDARD);
         }
