@@ -241,28 +241,21 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   风扇 `JEI_SHADOW(46,27)` + 带 `shift` 的 `JEI_LONG_ARROW` —— **只画一道影子**，
   不用 Create 在 `(65,39)` 的第二道底纹（放大 2 倍的物品压上去会显脏）。
   工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` / 研钵 `(40,4)` 等），**不压任何槽位**。
-  两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin(graphics)`，只补**工作盆**：
-  - 盆走**方块状态路径**并带倾角，照抄 1.21 上游 `StirringStaffMixingCategory.java:64-76`：
-    `translate(w/2+3, 34)` + `Axis.XP.rotationDegrees(-15.5f)` + `Axis.YP.rotationDegrees(22.5f)` +
-    `GuiGameElement.of(AllBlocks.BASIN.getDefaultState()).scale(23)`。
-    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(1.95f).at(91f, 34f, 100f)`；
-    锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
-  - **`scale` 语义两版不同，不能照抄 23**：`javap -p -c` 实测 26.1 的
-    `BlockTransformRenderKey.update` 第一条指令就是 `size = scale * 16.0f + padding`——
-    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」。按两张截图里盆与槽位的比例反推，
-    1.21 实际画出的盆边长约 **31 px**，所以取 `31 / 16 = 1.9375` ⇒ `1.95f`。
-    照抄 23 会画出 368 px 的巨块盖住整个面板；取 1.4375（23 px）又会让盆明显偏小、浮在影子上方。
-  - **两版的锚点都是左上角，直接 `at(91, 34)`**：`BlockTransformRenderState.create` 里
-    `x1 = x0 + size`、`y1 = y0 + size`；1.21 的 `translate(91, 34)` 同样是左上角——
-    证据是 `34 + 31 = 65` 的盆底边正好压住 `drawBackground` 在 `68` 的影子与 `69` 的燃烧器。
+  两个工作盆类别**直接复用 Create Fly 自己的渲染状态**，都放在 `BasinCategory.drawBackground` 之后：
+  - 冲压锤成型 → `graphics.guiRenderState.addPicturesInPictureState(new PressRenderState(new Matrix3x2f(graphics.pose()), 73, -16))`
+  - 搅拌杖混合（含内嵌的酿造）→ `new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5)`
+  这两个 record 的构造器、坐标与 Create 自己的 `PressingCategory` / `MixingCategory` **逐字相同**（javap 实证），
+  只带 `(Matrix3x2f, int, int)` 两参数。**盆和机器在同一个状态对象里**，Create 没有「只画盆」的状态，
+  所以不要再试图自己拆开画。工具图标仍以 `GuiGameElement.of(...).scale(2)` 叠在上面（`z` 更靠前）。
+  - **走过的弯路（都试过、都不对，别再走）**：16×16 小图标；`graphics.item(...)`（JEI 类别 draw 里不产出）；
+    自己用 `GuiGameElement.of(AllBlocks.BASIN.defaultBlockState())` 画倾斜方块——26.1 的
+    `BlockTransformRenderKey.update` 是 `size = scale * 16.0f + padding`（`scale` 单位是 16 px，
+    `scale(23)` = 368 px 直接糊满面板），且 `BlockTransformElementRenderer.prepare` 硬写
+    `createFullDark()` 不带光照，画出来是块灰黑板。
   - **燃烧器不要自己画**：`BasinCategory.drawBackground` 已经画了
-    `BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, recipe.heat().visualizeAsBlazeBurner())`
-    （javap 实证，offset 94-120），连带 `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` /
-    `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` / 加热等级文字。再补一个就是盆下**两个**燃烧器。
-    盆按 1.21 的 `translate(91, 34)` 定位，即左上角 `(91, 34)`。
-  - **光照缺口**：26.1 的 `BlockTransformElementRenderer.prepare` 硬写 `createFullDark()`，
-    没有 1.21 的 `lighting(DEFAULT_LIGHTING)` / `atLocal(0, 1.65, 0)`，所以盆会比上游略暗——能力缺口，不是参数问题。
-  **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
+    `BasinBlazeBurnerRenderState(pose, 91, 69, recipe.heat().visualizeAsBlazeBurner())`，连带
+    `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` / `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` /
+    加热等级文字。再补一个就是盆下**两个**火。
 - **未注册 2 个类型**：`hand_press_basin_auto_square` / `stirring_staff_auto_shapeless`
   （工作台配方 → 工作盆语义）。26.1 的 `BasinRecipe` 只有 `matchCraftingRecipe` / `applyCraftingRecipe`
   （运行期 `BasinInput` 入口），**没有** `convertShaped` / `convertShapeless`，做不出可显示的
