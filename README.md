@@ -245,17 +245,20 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   - 盆走**方块状态路径**并带倾角，照抄 1.21 上游 `StirringStaffMixingCategory.java:64-76`：
     `translate(w/2+3, 34)` + `Axis.XP.rotationDegrees(-15.5f)` + `Axis.YP.rotationDegrees(22.5f)` +
     `GuiGameElement.of(AllBlocks.BASIN.getDefaultState()).scale(23)`。
-    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(2.3f).at(87, 32, 100)`；
+    26.1 写成 `.rotate(-15.5f, 22.5f, 0f).scale(1.4375f).at(79.5f, 22.5f, 100f)`；
     锤子 / 搅拌杖以 `z = 200` 叠在盆前。**不画搅拌器，也不画压机**。
   - **`scale` 语义两版不同，不能照抄 23**：`javap -p -c` 实测 26.1 的
     `BlockTransformRenderKey.update` 第一条指令就是 `size = scale * 16.0f + padding`——
-    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」，所以要 `/16`。
-    `2.3 ⇒ 37 px`，与 1.21 截图里盆宽约占面板 1/5 的比例一致；照抄 23 会画出 368 px 的巨块盖住整个面板。
+    26.1 的 `scale` 是「16 px 的倍数」，1.21 的 `scale` 是「像素」，换算**除以 16**：
+    `23 / 16 = 1.4375f` ⇒ **23 px**，与 1.21 等大。照抄 23 会画出 368 px 的巨块盖住整个面板。
+  - **`at()` 是左上角，1.21 的 `translate` 是中心**：`BlockTransformRenderState.create` 里
+    `x1 = x0 + size`、`y1 = y0 + size`，`BlockTransformElementRenderer.prepare` 再按 `size / 2` 居中绘制。
+    所以左上角 = 中心 − size/2 = `(91 − 11.5, 34 − 11.5) = (79.5, 22.5)`。写成 `(87, 32)` 会让盆右移 14.5、下移 16.5。
   - **燃烧器不要自己画**：`BasinCategory.drawBackground` 已经画了
     `BasinBlazeBurnerRenderState(new Matrix3x2f(pose), 91, 69, recipe.heat().visualizeAsBlazeBurner())`
     （javap 实证，offset 94-120），连带 `JEI_HEAT_BAR(80,88)` / `JEI_NO_HEAT_BAR(80,88)` /
     `JEI_SHADOW(81,68)` / `JEI_LIGHT(81,88)` / 加热等级文字。再补一个就是盆下**两个**燃烧器。
-    盆的位置因此对准它：燃烧器占 `91..121 × 69..105`，中心 x = 106，37 px 的盆放 `(87, 32)`，底边正好压在燃烧器顶边。
+    盆按 1.21 的 `translate(91, 34)` 定位，即左上角 `(79.5, 22.5)`。
   - **光照缺口**：26.1 的 `BlockTransformElementRenderer.prepare` 硬写 `createFullDark()`，
     没有 1.21 的 `lighting(DEFAULT_LIGHTING)` / `atLocal(0, 1.65, 0)`，所以盆会比上游略暗——能力缺口，不是参数问题。
   **三种错误画法**（都试过、都不对）：16×16 小图标、`graphics.item(...)`、把装饰换成 Create 的 3D 机器模型。
