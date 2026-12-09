@@ -1,11 +1,15 @@
 package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
+import com.zurrtum.create.AllItems;
+import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.content.kinetics.mixer.CompactingRecipe;
 import com.zurrtum.create.content.kinetics.mixer.MixingRecipe;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
@@ -44,6 +48,12 @@ final class BasinSlots {
     private BasinSlots() {
     }
 
+    /** 工作盆本体的物品路径：盒子左上角 (91, 34)、32 px。 */
+    private static final float BASIN_X = 91f;
+    private static final float BASIN_Y = 34f;
+    private static final float BASIN_Z = 100f;
+    private static final float BASIN_SCALE = 2f;
+
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
         if (recipe instanceof MixingRecipe mixing) {
@@ -67,5 +77,34 @@ final class BasinSlots {
             return handMade.fluidResults();
         }
         return List.of();
+    }
+
+    /**
+     * 画面板中央的<b>工作盆本体</b>——只有盆，没有压机 / 搅拌器。
+     *
+     * <p><b>为什么不用 Create 的 {@code PressRenderState} / {@code MixingBasinRenderState}：</b>
+     * 这两个 {@code PictureInPictureRenderState} 把「机器 + 盆」画成一个整体，Create 没有
+     * 只画盆的状态。用它们就必然带上机械压机 / 搅拌器头部（用户明确不要）。</p>
+     *
+     * <p><b>为什么走物品路径而不是方块状态路径：</b>工作盆的 {@code BlockItem} 在 GUI 里由
+     * {@code ItemModelResolver} 按 GUI 光照解析，渲染出来就是物品栏里那个带明暗的立体盆；
+     * 而方块状态路径（{@code GuiGameElement.of(BlockState)}）的
+     * {@code BlockTransformElementRenderer.prepare} 硬写
+     * {@code SinglePosVirtualBlockGetter.createFullDark()}，画出来是一块没有明暗的灰黑板。</p>
+     *
+     * <p><b>尺寸与位置：</b>物品路径的 {@code scale} 同样是 16 px 的倍数
+     * （{@code ItemTransformRenderKey.update} 的 {@code size = scale * 16.0f + padding}），
+     * {@code scale(2)} = 32 px，与 1.21 上游画出来的盆（约 31 px）基本等大。
+     * {@code at(x, y)} 是盒子左上角，取 {@code (91, 34)} 让盆底边落在
+     * {@code BasinCategory.drawBackground} 已有的影子（{@code JEI_SHADOW(81,68)}）与
+     * 燃烧器（{@code (91,69)}）上方。</p>
+     *
+     * <p>工具物品在 {@code z = 200}（更靠前），所以锤子 / 搅拌杖叠在盆前面。</p>
+     */
+    static void drawBasin(GuiGraphicsExtractor graphics) {
+        GuiGameElement.of(new ItemStack(AllItems.BASIN))
+                .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
+                .scale(BASIN_SCALE)
+                .render(graphics);
     }
 }
