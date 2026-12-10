@@ -140,7 +140,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
         ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
         GuiGameElement.of(staffStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
+                .<GuiGameElement.GuiItemRenderBuilder>at(91, 11 + dy, 200)
                 .scale(2)
                 .render(graphics);
     }
@@ -253,7 +253,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
             ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
             GuiGameElement.of(staffStack)
-                    .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
+                    .<GuiGameElement.GuiItemRenderBuilder>at(91, 11 + dy, 200)
                     .scale(2)
                     .render(graphics);
         }
