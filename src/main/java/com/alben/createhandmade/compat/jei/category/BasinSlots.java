@@ -48,17 +48,25 @@ final class BasinSlots {
     }
 
     /**
-     * 工作盆本体：物品路径，盒子 {36.8 px}（{@code scale(2.3)}），左上角 {@code (89, 43)}。
+     * 工作盆本体：物品路径，盒子 36.8 px（{@code scale(2.3)}），左上角 {@code (89, 43)}。
      *
-     * <p>数值来自对 1.21 参考截图的像素测量（面板内宽 362 px ÷ 177 GUI px = 2.045 倍缩放）：
-     * 1.21 的盆视觉包围盒是 GUI {@code x 91..128 / y 45..77}（37 × 32），而搅拌杖在
-     * {@code x 93..122 / y 16..44}——两者<b>不重叠</b>，杖悬在盆上方。原先 {@code at(91,34) scale(2)}
-     * 让盆高了 11 px、小了一圈，才会被杖压住。</p>
+     * <p><b>倾角为什么是 +15.5 / −22.5：</b>1.21 上游（`StirringStaffMixingCategory.draw`）是在
+     * {@code PoseStack} 上先 {@code Axis.XP.rotationDegrees(-15.5f)} / {@code Axis.YP.rotationDegrees(22.5f)}，
+     * 再调 {@code GuiGameElement.render}，而 catnip 的渲染器内部随后做 {@code scale(s, -s, s)}——
+     * 即<b>先旋转、后 Y 翻转</b>。26.1 的 {@code ItemTransformElementRenderer.prepare} 顺序相反：
+     * 先 {@code scale(size, -size, size)}（字节码 offset 251-262，{@code fload 5; fload 5; fneg; fload 5}），
+     * 再压 {@code zRot / xRot / yRot}。翻转在前等于把旋转镜像，所以两个角都要取反才对得上 1.21 的观感。</p>
+     *
+     * <p>尺寸与位置来自对 1.21 参考截图的像素测量（面板内区 362 px ÷ 177 GUI px = 2.045 倍）：
+     * 1.21 的盆视觉包围盒是 GUI {@code 29.3 × 28.4}，左上角 {@code (91.4, 46.9)}；本实现量得
+     * {@code 31.3 × 32.3} 于 {@code (90.9, 44.5)}，相差 2-4 px。</p>
      */
     private static final float BASIN_X = 89f;
     private static final float BASIN_Y = 43f;
     private static final float BASIN_Z = 100f;
     private static final float BASIN_SCALE = 2.3f;
+    private static final float BASIN_X_ROT = 15.5f;
+    private static final float BASIN_Y_ROT = -22.5f;
 
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
@@ -109,6 +117,7 @@ final class BasinSlots {
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
         GuiGameElement.of(new ItemStack(AllItems.BASIN))
+                .rotate(BASIN_X_ROT, BASIN_Y_ROT, 0f)
                 .scale(BASIN_SCALE)
                 .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
                 .render(graphics);
