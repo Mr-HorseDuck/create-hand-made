@@ -54,6 +54,10 @@ final class BasinSlots {
     private static final float BASIN_Z = 100f;
     private static final float BASIN_SCALE = 2f;
 
+    /** 盆的倾角，取自 1.21 上游 {@code Axis.XP.rotationDegrees(-15.5f)} / {@code Axis.YP.rotationDegrees(22.5f)}。 */
+    private static final float BASIN_X_ROT = -15.5f;
+    private static final float BASIN_Y_ROT = 22.5f;
+
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
         if (recipe instanceof MixingRecipe mixing) {
@@ -103,8 +107,9 @@ final class BasinSlots {
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
         GuiGameElement.of(new ItemStack(AllItems.BASIN))
-                .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
+                .rotate(BASIN_X_ROT, BASIN_Y_ROT, 0f)
                 .scale(BASIN_SCALE)
+                .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
                 .render(graphics);
     }
 }
