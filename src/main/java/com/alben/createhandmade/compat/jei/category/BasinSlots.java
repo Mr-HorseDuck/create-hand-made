@@ -48,25 +48,24 @@ final class BasinSlots {
     }
 
     /**
-     * 工作盆本体：物品路径，盒子 36.8 px（{@code scale(2.3)}），左上角 {@code (89, 43)}。
+     * 工作盆本体：物品路径，盒子 32.8 px（{@code scale(2.05)}），左上角 {@code (89.5, 45)}。
      *
-     * <p><b>倾角为什么是 +15.5 / −22.5：</b>1.21 上游（`StirringStaffMixingCategory.draw`）是在
-     * {@code PoseStack} 上先 {@code Axis.XP.rotationDegrees(-15.5f)} / {@code Axis.YP.rotationDegrees(22.5f)}，
-     * 再调 {@code GuiGameElement.render}，而 catnip 的渲染器内部随后做 {@code scale(s, -s, s)}——
-     * 即<b>先旋转、后 Y 翻转</b>。26.1 的 {@code ItemTransformElementRenderer.prepare} 顺序相反：
-     * 先 {@code scale(size, -size, size)}（字节码 offset 251-262，{@code fload 5; fload 5; fneg; fload 5}），
-     * 再压 {@code zRot / xRot / yRot}。翻转在前等于把旋转镜像，所以两个角都要取反才对得上 1.21 的观感。</p>
+     * <p><b>不要加 rotate。</b>物品路径画的是 {@code BlockItem} 已经烘好的等轴测模型
+     * （GUI 上下文自带约 30° 俯视与 45° 转向），再叠 {@code rotate(...)} 等于在等轴投影上再转一次，
+     * 盆会歪到看见侧壁、丢掉盆口——这正是「更诡异」的来源。1.21 之所以要手动转，是因为它画的是
+     * <b>方块模型</b>（无预置视角），26.1 的物品路径不需要，而且 {@code rotate} 与 {@code scale}
+     * 在 {@code ItemTransformElementRenderer} 里是先 {@code scale(size,-size,size)} 后旋转，
+     * 符号还得反着填，纯属自找麻烦。</p>
      *
      * <p>尺寸与位置来自对 1.21 参考截图的像素测量（面板内区 362 px ÷ 177 GUI px = 2.045 倍）：
-     * 1.21 的盆视觉包围盒是 GUI {@code 29.3 × 28.4}，左上角 {@code (91.4, 46.9)}；本实现量得
-     * {@code 31.3 × 32.3} 于 {@code (90.9, 44.5)}，相差 2-4 px。</p>
+     * 1.21 的盆视觉包围盒是 GUI {@code (91.4, 46.9)..(120.3, 74.8)}，即 {@code 28.9 × 27.9}；
+     * 在 {@code scale(2.3)} 下本实现量得 {@code 30.8 × 31.8} 于 {@code (90.9, 44.5)}，
+     * 按比例收到 {@code 2.05} 并右移 0.5、下移 0.5 即可对上。</p>
      */
-    private static final float BASIN_X = 89f;
-    private static final float BASIN_Y = 43f;
+    private static final float BASIN_X = 89.5f;
+    private static final float BASIN_Y = 45f;
     private static final float BASIN_Z = 100f;
-    private static final float BASIN_SCALE = 2.3f;
-    private static final float BASIN_X_ROT = 15.5f;
-    private static final float BASIN_Y_ROT = -22.5f;
+    private static final float BASIN_SCALE = 2.05f;
 
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
@@ -117,7 +116,6 @@ final class BasinSlots {
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
         GuiGameElement.of(new ItemStack(AllItems.BASIN))
-                .rotate(BASIN_X_ROT, BASIN_Y_ROT, 0f)
                 .scale(BASIN_SCALE)
                 .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
                 .render(graphics);
