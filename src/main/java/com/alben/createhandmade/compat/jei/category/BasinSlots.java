@@ -36,27 +36,29 @@ import java.util.List;
  * {@link StirringStaffMixingCategory.Brewing}），不经这里。未知实现返回空表
  * —— 表现为「只显示输入、没有产物」，比抛异常安全（JEI 注册期抛异常会让整个插件失效）。</p>
  *
- * <p><b>本类不再负责画工作盆。</b>盆与机器在 Create Fly 里是同一个
- * {@code PictureInPictureRenderState}：{@code PressRenderState} / {@code MixingBasinRenderState}
- * （构造器都是 {@code (Matrix3x2f, int, int)}），由
- * {@link HandPressBasinCategory} 与 {@link StirringStaffMixingCategory} 直接往
- * {@code graphics.guiRenderState} 里塞，坐标与 Create 自己的 {@code PressingCategory}(73, -16) /
- * {@code MixingCategory}(91, -5) 一致。Create 没有「只画盆」的状态，所以也没必要在这里自己画一个。</p>
+ * <p><b>本类也负责画工作盆本体</b>（见 {@link #drawBasin(GuiGraphicsExtractor)}）。Create Fly 里
+ * 盆与机器是同一个 {@code PictureInPictureRenderState}——{@code PressRenderState} 与
+ * {@code PressBasinRenderState} 都画 {@code MECHANICAL_PRESS_HEAD}，
+ * {@code MixingBasinRenderState} 画 {@code MECHANICAL_MIXER_POLE} / {@code MECHANICAL_MIXER_HEAD} /
+ * {@code SHAFTLESS_COGWHEEL}（javap 实证），<b>没有「只画盆」的状态</b>，所以盆只能自己画。</p>
  */
 final class BasinSlots {
 
     private BasinSlots() {
     }
 
-    /** 工作盆本体的物品路径：盒子左上角 (91, 34)、32 px。 */
-    private static final float BASIN_X = 91f;
-    private static final float BASIN_Y = 34f;
+    /**
+     * 工作盆本体：物品路径，盒子 {36.8 px}（{@code scale(2.3)}），左上角 {@code (89, 43)}。
+     *
+     * <p>数值来自对 1.21 参考截图的像素测量（面板内宽 362 px ÷ 177 GUI px = 2.045 倍缩放）：
+     * 1.21 的盆视觉包围盒是 GUI {@code x 91..128 / y 45..77}（37 × 32），而搅拌杖在
+     * {@code x 93..122 / y 16..44}——两者<b>不重叠</b>，杖悬在盆上方。原先 {@code at(91,34) scale(2)}
+     * 让盆高了 11 px、小了一圈，才会被杖压住。</p>
+     */
+    private static final float BASIN_X = 89f;
+    private static final float BASIN_Y = 43f;
     private static final float BASIN_Z = 100f;
-    private static final float BASIN_SCALE = 2f;
-
-    /** 盆的倾角，取自 1.21 上游 {@code Axis.XP.rotationDegrees(-15.5f)} / {@code Axis.YP.rotationDegrees(22.5f)}。 */
-    private static final float BASIN_X_ROT = -15.5f;
-    private static final float BASIN_Y_ROT = 22.5f;
+    private static final float BASIN_SCALE = 2.3f;
 
     /** 物品产物（含概率）；工作盆家族的三类里只有药水没有物品产物。 */
     static List<ProcessingOutput> results(BasinRecipe recipe) {
@@ -107,7 +109,6 @@ final class BasinSlots {
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
         GuiGameElement.of(new ItemStack(AllItems.BASIN))
-                .rotate(BASIN_X_ROT, BASIN_Y_ROT, 0f)
                 .scale(BASIN_SCALE)
                 .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
                 .render(graphics);
