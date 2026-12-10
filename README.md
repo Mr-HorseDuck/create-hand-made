@@ -242,12 +242,14 @@ JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自�
   不用 Create 在 `(65,39)` 的第二道底纹（放大 2 倍的物品压上去会显脏）。
   工具位置逐类挑面板空白带（`(72,4)` / `(66,16)` / `(72,30)` / 研钵 `(40,4)` 等），**不压任何槽位**。
   两个工作盆类别在 `BasinCategory.drawBackground` 之后调 `BasinSlots.drawBasin(graphics)`，**只画工作盆本体**：
-  - `GuiGameElement.of(new ItemStack(AllItems.BASIN)).<GuiItemRenderBuilder>at(91f, 34f, 100f).scale(2f).render(graphics)`
+  - `GuiGameElement.of(new ItemStack(AllItems.BASIN)).rotate(-15.5f, 22.5f, 0f).scale(2f).<GuiItemRenderBuilder>at(91f, 34f, 100f).render(graphics)`
     —— 物品路径，32 px（`ItemTransformRenderKey.update` 的 `size = scale * 16 + padding`），
-    与 1.21 上游画出来的盆（约 31 px）基本等大；工具物品在 `z = 200` 叠在盆前面。
-  - **不能用 Create 的 `PressRenderState` / `MixingBasinRenderState`**：这两个
-    `PictureInPictureRenderState` 把「机器 + 盆」画成一个整体（`PressingCategory` 用 `(73, -16)`、
-    `MixingCategory` 用 `(91, -5)`），Create 没有只画盆的状态，用了就必然带上机械压机 / 搅拌器头部。
+    与 1.21 上游画出来的盆（约 31 px）基本等大；`rotate` 补上 Create 内部摆盆的倾角
+    （`Axis.XP -15.5°` / `Axis.YP 22.5°`），不然物品模型是正面直立的；工具物品在 `z = 200` 叠在盆前面。
+  - **角度只能自己转，不能借 Create 的状态类**：`javap` 实测 `PressRenderState` 与
+    `PressBasinRenderState` 都画 `MECHANICAL_PRESS_HEAD`，`MixingBasinRenderState` 画
+    `MECHANICAL_MIXER_POLE` / `MECHANICAL_MIXER_HEAD` / `SHAFTLESS_COGWHEEL`——三个都带机器头，
+    Create 没有「只画盆」的状态。
   - **不能用方块状态路径**（`GuiGameElement.of(BlockState)`）：`BlockTransformElementRenderer.prepare`
     硬写 `SinglePosVirtualBlockGetter.createFullDark()`，画出来是一块没有明暗的灰黑板；
     且 `BlockTransformRenderKey.update` 的 `scale` 是 16 px 的倍数（`scale(23)` = 368 px 糊满面板）。
