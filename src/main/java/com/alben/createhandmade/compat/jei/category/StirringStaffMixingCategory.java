@@ -12,7 +12,6 @@ import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
-import com.zurrtum.create.client.foundation.gui.render.MixingBasinRenderState;
 import com.zurrtum.create.content.kinetics.mixer.PotionRecipe;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
@@ -27,7 +26,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import org.joml.Matrix3x2f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -132,10 +130,8 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
 
-        // 工作盆 + 机械搅拌器：与 Create Fly 自己的 MixingCategory 完全同一个渲染状态，
-        // 坐标也一样（javap 实证：MixingCategory.draw 里 new MixingBasinRenderState(new Matrix3x2f(pose), 91, -5)）。
-        graphics.guiRenderState.addPicturesInPictureState(
-                new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
+        // 只画工作盆本体（不带机械搅拌器）。
+        BasinSlots.drawBasin(graphics);
 
         // 搅拌杖上下摇晃（照抄 1.21 上游）
         float partialTicks = AnimationTickHolder.getPartialTicks();
@@ -144,7 +140,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
         ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
         GuiGameElement.of(staffStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
+                .<GuiGameElement.GuiItemRenderBuilder>at(91, 11 + dy, 200)
                 .scale(2)
                 .render(graphics);
     }
@@ -247,8 +243,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                          GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
             // 药水只有一个流体产物 ⇒ count = 1 ⇒ 箭头落在 (136, 32)，与 PotionCategory 相同。
             drawBackground(holder.value(), graphics, 1);
-            graphics.guiRenderState.addPicturesInPictureState(
-                    new MixingBasinRenderState(new Matrix3x2f(graphics.pose()), 91, -5));
+            BasinSlots.drawBasin(graphics);
 
             // 搅拌杖上下摇晃（与外层同一套常量）：纹理坐标用 Create 26.1 的坐标，
             // 工具物品用 GuiGameElement 放大 2 倍，位置 (91, 15, 200)，不压住任何槽位。
@@ -258,7 +253,7 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
 
             ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
             GuiGameElement.of(staffStack)
-                    .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
+                    .<GuiGameElement.GuiItemRenderBuilder>at(91, 11 + dy, 200)
                     .scale(2)
                     .render(graphics);
         }
