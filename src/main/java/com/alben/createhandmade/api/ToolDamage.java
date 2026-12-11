@@ -26,7 +26,7 @@ public final class ToolDamage {
      * 扣 1 点耐久（耐久耗尽时按原版规则损坏）。
      *
      * <p>玩家场景用「当前使用的手」作为损坏广播的槽位，这样第三人称 / 旁观者看到的
-     * 手部动作与原版一致；其它生物（含女仆）走空回调 —— 女仆的免耐久判定由
+     * 手部动作与原版一致；其它生物走空回调 —— 免耐久判定由
      * {@link CreateHandMadeApi#damageTool} 在更外层先做掉。</p>
      */
     public static void breakTool(ItemStack stack, LivingEntity entity) {

@@ -253,7 +253,7 @@ public class Config {
 
         debugEnabled = builder
                 .comment("是否输出 [HandMade-Debug] 调试日志",
-                         "用于排查女仆兼容 / 指杆标记 / 配方查询问题",
+                         "用于排查加工逻辑 / 指杆标记 / 配方查询问题",
                          "注意：SERVER 配置在多人游戏里客户端读不到，",
                          "      debug 日志只在服务端生效；单人游戏不受影响",
                          "默认: false")
@@ -272,7 +272,7 @@ public class Config {
 
         apiFireToolUsedEvents = builder
                 .comment("加工成功时是否发 HandMadeToolUsedEvent 事件",
-                         "true  = 玩家手搓 / 女仆行为 / 第三方通过 API 触发，三种来源都发",
+                         "true  = 玩家手搓 / 第三方通过 API 触发，两种来源都发",
                          "false = 完全不发（第三方监听不到任何加工成功，包括通过 API 触发的）",
                          "本模组自身玩法不依赖这个事件，关掉不影响任何加工逻辑，",
                          "只影响外部监听方；想静音请关，别去删监听代码",

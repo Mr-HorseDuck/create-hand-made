@@ -17,7 +17,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
@@ -29,8 +28,6 @@ import org.slf4j.Logger;
 public class CreateHandMade {
     public static final String MODID = "create_hand_made";
     public static final Logger LOGGER = LogUtils.getLogger();
-        /** 保存 mod 事件总线，供 addMaidTask 在资源加载阶段安全访问。 */
-    public static IEventBus MOD_EVENT_BUS;
 
     public static final CreateRegistrate REGISTRATE = CreateRegistrate.create(MODID)
             .defaultCreativeTab((ResourceKey<CreativeModeTab>) null)
@@ -39,7 +36,6 @@ public class CreateHandMade {
 
     public CreateHandMade() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
-                MOD_EVENT_BUS = modEventBus;
 
         modEventBus.addListener(this::commonSetup);
 
@@ -63,47 +59,11 @@ public class CreateHandMade {
 
         // 使用 ModLoadingContext 注册配置
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, Config.SPEC);
-
-        // ★ 提前初始化 TLM 兼容
-        //   - MaidNetwork：通道注册必须在 Forge 通道锁关闭前完成
-        //   - MaidConfig ：配置注册必须在 mod 构造阶段完成，否则 ConfigValue 没有关联
-        //                  的 ModConfig，配置界面保存时会抛
-        //                  "Cannot set config value without assigned Config object present"
-        //   注：lang_2 / MaidLangOverride 已废弃，改为 lang 二合一
-        if (ModList.get().isLoaded("touhou_little_maid")) {
-            try {
-                Class<?> maidNetworkClass = Class.forName(
-                        "com.colin101.maidfactory.MaidNetwork");
-                java.lang.reflect.Method initMethod = maidNetworkClass.getMethod("init");
-                initMethod.invoke(null);
-
-                // ★ 女仆配置 SPEC 注册（SERVER，运行时数值，存档 serverconfig 内）
-                //   blocked_mods 已改为代码里写死，不再有 COMMON 配置文件。
-                Class<?> maidConfigClass = Class.forName(
-                        "com.colin101.maidfactory.MaidConfig");
-                java.lang.reflect.Method registerSpecMethod =
-                        maidConfigClass.getMethod("registerSpec");
-                registerSpecMethod.invoke(null);
-
-                // ★ API 钩子：让对外 API 的 damageTool 对女仆也走好感度免耐久
-                //   （api 包在主 sourceSet，不能直接引用 EntityMaid，只能反射注册）
-                Class<?> favorabilityClass = Class.forName(
-                        "com.colin101.maidfactory.MaidFavorabilityHelper");
-                java.lang.reflect.Method registerApiHookMethod =
-                        favorabilityClass.getMethod("registerApiHook");
-                registerApiHookMethod.invoke(null);
-
-            } catch (ClassNotFoundException e) {
-                // tlmCompat 未编译，正常跳过
-            } catch (Throwable t) {
-                LOGGER.error("[HandMade] Failed to init maid compat", t);
-            }
-        }
     }
 
     /**
      * ★ 调试日志：仅当 Config.debugEnabled = true 时输出。
-     *   用于排查女仆兼容 / 指杆标记 / 配方查询问题。
+     *   用于排查加工逻辑 / 指杆标记 / 配方查询问题。
      *   调用处无需重复写 "[HandMade-Debug]" 前缀，本方法自动加。
      */
     public static void debug(String format, Object... args) {

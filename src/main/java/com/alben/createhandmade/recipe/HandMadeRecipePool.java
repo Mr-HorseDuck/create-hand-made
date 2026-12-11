@@ -89,7 +89,7 @@ public class HandMadeRecipePool {
     // ================= 配方 → ID 反查缓存 =================
     // ★ applyFilter 每过滤一条配方都要知道它的 ID。原实现每次调用都用
     //   manager.getRecipeIds() + byKey() 把整张配方表遍历一遍（几千条哈希查找），
-    //   而 applyFilter 会被 JEI 类别构建、工具每次使用、女仆行为每 tick 调用，
+    //   而 applyFilter 会被 JEI 类别构建、工具每次使用、第三方行为每 tick 调用，
     //   热路径上反复重建同一张表纯属浪费。这里做成「单个 RecipeManager 一份」的缓存。
     //
     //   失效时机：
@@ -356,7 +356,7 @@ public class HandMadeRecipePool {
      *
      * <p>★ 零分配实现：以前是 {@code applyFilter(tool, level, List.of(recipe)).isEmpty()}，
      * 每次调用都要创建一个单元素 List 和一个 ArrayList，只为回答一个布尔。而它挂在
-     * 每个工具的 L3 循环里（每个候选配方一次），女仆行为每冷却窗口都会走到。
+     * 每个工具的 L3 循环里（每个候选配方一次），第三方行为每冷却窗口都会走到。
      * 现在直接查「这条配方的 ID 是否被禁用」，语义完全等价：</p>
      * <ul>
      *   <li>动态配方（{@code SequencedAssemblyRecipe} 等）没有稳定 ID，{@link #recipeIdOf}

@@ -5,6 +5,26 @@
 
 ---
 
+## 0.7.4.1-beta — 2026-12-11
+
+基准：`0.7.4-beta`。这一版**移除车万女仆（Touhou Little Maid / TLM）兼容支持**——本模组回归纯玩家手工工具，
+不再接入任何女仆行为。**协议版本仍是 3**。
+
+### 移除
+
+- **删除女仆兼容层**：整个 `src/tlmCompat` 源集（8 种女仆行为、女仆配置 `MaidConfig`、气泡 `MaidBubbleHelper`、
+  指杆标记 `Pointer*`、`TaskHandMade`）、`compat/MaidApiHooks`、`client/config/ConfigSectionProvider` 全部移除。
+- 构建：`build.gradle` 去掉 `tlmCompat` 源集、`tlmCompatCompileOnly` / `runtimeOnly` 的 TLM 依赖、
+  `compileTlmCompatJava` 任务、jar 合并与 `tlm_version_range` 占位；`gradle.properties` 删除 `tlm_version` /
+  `tlm_version_range`；`templates/META-INF/mods.toml` 删除 `touhou_little_maid` 可选依赖块。
+- 主代码：`CreateHandMade` 去掉 `MOD_EVENT_BUS` 字段与构造期反射初始化女仆的整块；`CreateHandMadeApi.damageTool`
+  去掉女仆免耐久钩子（统一走 `ToolDamage.breakTool`）；`ConfigScreens` 去掉女仆配置页/保存逻辑与 `maidProvider()`。
+- 资源：中英 `lang` 各删 193 条女仆相关键（含整段 `message.maidfactory.bubble.*`）；Patchouli 手册删除女仆分类
+  与「女仆概览 / 指杆标记」两页，并改写「配置与文件位置」「指杆」「致谢」相关页。
+- 指杆回归纯玩家行为：右键部署 / 施加 + 潜行右键高亮方块；Ctrl+滚轮 Mark / Fluid 模式随女仆兼容一并移除。
+
+---
+
 ## 0.7.4-beta — 2026-12-06
 
 基准：`0.7.3-beta`。这一版给灌注枪补了一个「把枪里的液体倒掉」的入口，

@@ -67,7 +67,7 @@ public class BellowsMediaRegistry {
     // ================= 解析结果缓存 =================
     // resolveAll 每次调用都要新建一个 LinkedHashSet + 再 List.copyOf 一份，
     // 而它挂在两条真正的热路径上：风箱渲染器每帧问一次「手上/副手是不是介质」，
-    // 女仆风箱行为每个冷却窗口问一次。结果只取决于「注册表快照」和物品本身，
+    // 第三方行为每个冷却窗口问一次。结果只取决于「注册表快照」和物品本身，
     // 所以这里按 Item 记一份，key = 三个 volatile 表的实例身份。
     //
     // 失效是天然的：reloadData / 配置改禁用类型都整体换表（List.copyOf / Map.copyOf /

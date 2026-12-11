@@ -914,7 +914,7 @@ private static void applyDyeColor(Entity entity, DyeColor color, Level level) {
     }
 
     /**
-     * 判断某个物品能否被指定鼓风类型加工。女仆行为用它区分"原料"和"产物"。
+     * 判断某个物品能否被指定鼓风类型加工。用来区分"原料"和"产物"。
      * L3 优先，L1 兜底，和 {@link #applyToTarget} 内部逻辑一致。
      */
     public static boolean canProcess(Level level, ItemStack item, FanProcessingType type) {
@@ -972,7 +972,7 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
     
     // ================= 加工 =================
 
-    // funnel：玩家手搓 / 女仆行为 / 第三方 API 三条路径都走这个入口，所以工具使用事件在这里发一次；
+    // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。FanProcessingType 没有对应的事件字段，不塞进来。
     public static HandMadeResult applyToTarget(Level level, BlockPos pos, FanProcessingType type,
                                                boolean simulate) {

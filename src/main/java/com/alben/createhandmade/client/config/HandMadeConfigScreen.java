@@ -40,7 +40,7 @@ import java.util.Map;
  * </ul>
  *
  * <p>数据层没变：仍然是 {@link ConfigCategorySpec} / {@link ConfigOption}，
- * 所以「主配置 8 页 + 女仆 3 页」「按页只读」「改动即时写回」这些语义与上一版完全一致。</p>
+ * 所以「主配置 8 页」「按页只读」「改动即时写回」这些语义与上一版完全一致。</p>
  *
  * <p>两处交互强化：</p>
  * <ul>
@@ -144,7 +144,7 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         this.categories = List.copyOf(categories);
         this.saveCallback = saveCallback;
         this.multiplayer = multiplayer;
-        // 窗口高度跟着分类数量走：让「装了女仆兼容（11 类）」也能一屏放下，装不下才滚，
+        // 窗口高度跟着分类数量走：分类多时尽量一屏放下，装不下才滚，
         // 顺便避免小窗口下窗口底边伸出屏幕外。必须在 super.init() 之前设（AbstractSimiScreen 的约定）。
         int categoryContent = categories.size() * (CAT_ROW_H + CAT_ROW_GAP) - CAT_ROW_GAP;
         int tallestPage = 0;
@@ -443,7 +443,7 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
                     isSelected ? ACCENT : TEXT_DIM, false);
         }
 
-        // 装了女仆兼容时分类有 11 项，可视高度只放得下 8 项——必须让人看出「下面还有」
+        // 分类多到一屏放不下时——必须让人看出「下面还有」
         renderCategoryScrollbar(graphics);
         drawCategoryFade(graphics);
     }

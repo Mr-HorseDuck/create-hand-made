@@ -1,7 +1,6 @@
 package com.alben.createhandmade.api;
 
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
-import com.alben.createhandmade.compat.MaidApiHooks;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.CrusherMortarItem;
 import com.alben.createhandmade.item.HandSawItem;
@@ -613,10 +612,6 @@ public final class CreateHandMadeApi {
     /**
      * 扣 1 点工具耐久。只在服务端调用。
      *
-     * <p>实体是车万女仆时按好感度走"概率免耐久"，和女仆行为内部完全一致（以前这里是无条件
-     * {@code hurtAndBreak}，和女仆自己加工的手感对不上）；其它实体走标准 {@code hurtAndBreak}
-     * （玩家会正常播报物品损坏）。没装 TLM 时就是裸扣耐久。</p>
-     *
      * <p>0.7.1.1 起<b>对任何物品都生效</b>：以前这里写死转发 {@code InfusionGunItem.damageGun}，
      * 传自己的物品进来执行的其实是灌注枪那套逻辑，语义完全不清楚；现在统一走
      * {@link ToolDamage#breakTool}，灌注枪的行为不变（它同样转发到这里）。</p>
@@ -625,7 +620,6 @@ public final class CreateHandMadeApi {
         // ★ 写操作只认服务端：客户端调用会改动本地状态（幻影物品 / 耐久不同步），直接拒绝
         if (stack == null || stack.isEmpty() || entity == null) return;
         if (entity.level().isClientSide) return;
-        if (MaidApiHooks.damageToolWithMaidRules(stack, entity, 1)) return;
         ToolDamage.breakTool(stack, entity);
     }
 }

@@ -565,7 +565,7 @@ public class HandSawItem extends Item {
             }
         }
 
-        // funnel：切削真的成了（原料已扣、产物已发）——玩家手搓、女仆手锯行为都走这里，
+        // funnel：切削真的成了（原料已扣、产物已发）——玩家手搓、第三方行为都走这里，
         // 工具使用事件在这一步发一次。手锯切的是副手物品，没有方块坐标，用使用者位置代表加工处；
         // target 传刚被切掉的原料（不是产物）。
         ToolUseEvents.post(ToolType.HAND_SAW, level, entity.blockPosition(), saw, cutTarget);
@@ -604,7 +604,7 @@ public class HandSawItem extends Item {
     //   而它的调用点很密：
     //     - use() / useOn()            每次右键
     //     - onUseTick()                每个切削周期
-    //     - 女仆手锯行为                每冷却窗口一次
+    //     - 第三方行为                  每冷却窗口一次
     //     - 传送带 handleProcessingOnAllItems   **每个物品各一次**
     //   所以这里按「输入物品」做一层结果缓存。
     //

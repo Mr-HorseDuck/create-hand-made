@@ -7,14 +7,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.fml.ModList;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 配置界面的「装配」入口：把主配置的 8 页拼出来，再追加可选模组提供的页
- * （目前是女仆配置的 3 页），最后交给 {@link HandMadeConfigScreen} 渲染。
+ * 配置界面的「装配」入口：把主配置的 8 页拼出来，最后交给 {@link HandMadeConfigScreen} 渲染。
  *
  * <p>主配置的每一项都直接对着 {@link Config} 里的 {@code ForgeConfigSpec.Value} 读写，
  * 范围与默认值照抄 {@code defineInRange} —— 界面里改不出配置文件不允许的值。</p>
@@ -98,10 +96,6 @@ public final class ConfigScreens {
                 bool("compat.enable_emi", true, c.compatEnableEmi)
         )));
 
-        ConfigSectionProvider maid = maidProvider();
-        if (maid != null) {
-            categories.addAll(maid.categories());
-        }
         return categories;
     }
 
@@ -143,28 +137,6 @@ public final class ConfigScreens {
         return lines;
     }
 
-    // ==================== 可选模组的页 ====================
-
-    /**
-     * 通过反射找「女仆配置页」的提供方。
-     *
-     * <p>为什么反射：{@code src/tlmCompat} 是独立 sourceSet（依赖方向 tlmCompat → main），
-     * 主代码引用不到 {@code com.colin101.maidfactory.*}，这些类也只在装了 TLM 时存在。</p>
-     */
-    private static ConfigSectionProvider maidProvider() {
-        if (!ModList.get().isLoaded("touhou_little_maid")) {
-            return null;
-        }
-        try {
-            Class<?> provider = Class.forName(
-                    "com.colin101.maidfactory.client.MaidConfigSectionProvider");
-            return (ConfigSectionProvider) provider.getDeclaredConstructor().newInstance();
-        } catch (Throwable t) {
-            CreateHandMade.LOGGER.warn("[HandMade] 女仆配置页加载失败，配置界面只显示主配置", t);
-            return null;
-        }
-    }
-
     // ==================== 保存 ====================
 
     /**
@@ -183,15 +155,6 @@ public final class ConfigScreens {
                 Config.SPEC.save();
             } catch (Throwable t) {
                 CreateHandMade.LOGGER.error("[HandMade] 保存主配置失败", t);
-            }
-        }
-
-        ConfigSectionProvider maid = maidProvider();
-        if (maid != null) {
-            try {
-                maid.save(singleplayer);
-            } catch (Throwable t) {
-                CreateHandMade.LOGGER.error("[HandMade] 保存女仆配置失败", t);
             }
         }
 

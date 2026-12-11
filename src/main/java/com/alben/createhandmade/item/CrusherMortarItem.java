@@ -252,9 +252,9 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
         return result;
     }
 
-    // ================= 女仆一次性加工辅助 =================
+    // ================= 一次性加工辅助（对外 API） =================
 
-    // funnel：玩家手搓 / 女仆行为 / 第三方 API 三条路径都走这个入口，所以工具使用事件在这里发一次；
+    // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。碾磨没有方块坐标，pos 用使用者的位置。
     public static HandMadeResult tryGrindOnce(Level level, LivingEntity entity, ItemStack mortar,
                                               @Nullable IItemHandler inputInv,

@@ -142,7 +142,7 @@ public class HandMadeCommands {
 
     private static int reload(CommandSourceStack source) {
         try {
-            // ★ SERVER 类型的配置（主配置 + 女仆配置）不在 .minecraft/config 下，
+            // ★ SERVER 类型的配置（主配置）不在 .minecraft/config 下，
             //   而是在存档目录的 serverconfig/ 里（Forge 自己的加载路径就是这样）。
             //   以前传 FMLPaths.CONFIGDIR 会找不到文件，反而把内存里的值刷成默认值。
             MinecraftServer server = source.getServer();

@@ -326,7 +326,7 @@ public class PointerItem extends Item {
 
         // ---- 段 1：L3 独立 type ----
         // ★ 懒创建：只有真的遇到 tool=pointer 的 L3 配方才需要 ItemStackHandler/RecipeWrapper。
-        //   多数整合包没有 L3 配方，先建就是白分配（女仆部署行为每个冷却窗口都会走到这里）。
+        //   多数整合包没有 L3 配方，先建就是白分配（第三方行为每个冷却窗口都会走到这里）。
         RecipeWrapper l3Wrapper = null;
 
         for (ProcessingRecipe<RecipeWrapper> r : level.getRecipeManager()

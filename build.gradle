@@ -77,19 +77,6 @@ repositories {
     maven { url = "https://maven.aliyun.com/repository/public" }
 }
 
-// ------------------ SourceSets：女仆兼容独立隔离 ------------------
-// ★ 目的：主代码回退/改动时，compat/tlm 下的代码不受影响
-//   - 目录：src/tlmCompat/java
-//   - 编译输出合并到同一个 jar
-//   - 依赖方向：tlmCompat → main（单向）
-sourceSets {
-    tlmCompat {
-        java.srcDir 'src/tlmCompat/java'
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
-    }
-}
-
 // ------------------ Forge 配置 ------------------
 minecraft {
     mappings channel: 'official', version: minecraft_version
@@ -105,7 +92,6 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
-                    source sourceSets.tlmCompat
                 }
             }
         }
@@ -121,7 +107,6 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
-                    source sourceSets.tlmCompat
                 }
             }
         }
@@ -137,7 +122,6 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
-                    source sourceSets.tlmCompat
                 }
             }
         }
@@ -156,7 +140,6 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
-                    source sourceSets.tlmCompat
                 }
             }
         }
@@ -209,17 +192,6 @@ dependencies {
     // KubeJS（可选依赖，不打包进 jar）
     compileOnly fg.deobf("dev.latvian.mods:kubejs-forge:${kubejs_version}")
 
-    // ★ 车万女仆（可选依赖，隔离到 tlmCompat sourceSet）
-    //   - 编译期：只给 tlmCompat 使用，主代码看不到
-    //   - 运行期：加到全局 runtimeClasspath，让客户端能加载 TLM
-    tlmCompatCompileOnly fg.deobf("maven.modrinth:touhou-little-maid:${tlm_version}")
-    runtimeOnly fg.deobf("maven.modrinth:touhou-little-maid:${tlm_version}")
-}
-
-// ------------------ 编译顺序 ------------------
-// tlmCompat 依赖 main 的输出，所以必须在 main 之后编译
-tasks.named('compileTlmCompatJava') {
-    dependsOn tasks.named('compileJava')
 }
 
 // ------------------ 元数据生成 ------------------
@@ -236,7 +208,6 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             create_mod_version     : create_mod_version,
             jei_version            : jei_version,
             emi_version            : emi_version,
-            tlm_version_range      : tlm_version_range,
     ]
     inputs.properties replaceProperties
     expand replaceProperties
@@ -261,12 +232,6 @@ tasks.named('processResources', ProcessResources).configure {
 
 // ------------------ Jar 清单 ------------------
 jar {
-
-    // tlmCompat 依赖 main 输出，必须在 compileTlmCompatJava 之后打包
-    dependsOn tasks.named('compileTlmCompatJava')
-
-    // ★ 把 tlmCompat sourceSet 的输出合并到同一个 jar
-    from sourceSets.tlmCompat.output
 
     manifest {
         attributes([

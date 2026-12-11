@@ -12,12 +12,8 @@ import java.util.function.Supplier;
  *
  * <p>本模组 0.7.0 起不再依赖 Cloth Config：界面自己画（见 {@link HandMadeConfigScreen}），
  * 但「有哪些可调项、怎么读写」与界面解耦——主配置在这里直接读 {@code Config.INSTANCE} 的
- * {@code ForgeConfigSpec.Value}，女仆配置则由 tlmCompat 侧实现
- * {@link ConfigSectionProvider} 提供同样的描述对象。这样：
- * <ul>
- *   <li>主代码不需要引用女仆配置类（tlmCompat → main 是单向依赖）；</li>
- *   <li>换个界面实现（比如以后想做成 Create 皮肤）不用动配置声明。</li>
- * </ul>
+ * {@code ForgeConfigSpec.Value}，界面只消费描述对象。这样换个界面实现（比如以后想做成
+ * Create 皮肤）不用动配置声明。
  *
  * <p>读写都走 {@code Supplier} / {@code Consumer}，不做「先改界面再批量提交」的暂存——
  * 改一下就写进 {@code ForgeConfigSpec} 的值里，关界面时统一落盘 + 广播同步。

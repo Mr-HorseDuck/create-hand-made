@@ -475,7 +475,7 @@ public class PressHammerItem extends Item {
         return sawFilteredOut ? HandMadeResult.FILTERED_OUT : HandMadeResult.NO_RECIPE;
     }
 
-    // funnel：玩家手搓 / 女仆行为 / 第三方 API 三条路径都走这个入口，所以工具使用事件在这里发一次；
+    // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。
     public static HandMadeResult tryPressBasin(Level level, BlockPos pos,
                                               @Nullable FilterItemStack filter, boolean simulate) {
@@ -575,7 +575,7 @@ public class PressHammerItem extends Item {
         return result;
     }
 
-    /** 旧签名（女仆行为等调用方用），batchSize = 1。 */
+    /** 旧签名（兼容调用方用），batchSize = 1。 */
     public static boolean tryPressTransported(Level level, BlockPos pos, @Nullable FilterItemStack filter) {
         return tryPressTransported(level, pos, filter, 1);
     }
@@ -685,7 +685,7 @@ public class PressHammerItem extends Item {
         return processed[0] > 0 ? HandMadeResult.SUCCESS : HandMadeResult.NO_RECIPE;
     }
 
-    // funnel：玩家 / 女仆 / 第三方 API 都从这里进来（只有带 simulate 的这个重载真的干活），
+    // funnel：玩家 / 第三方 API 都从这里进来（只有带 simulate 的这个重载真的干活），
     // 所以工具使用事件在这里发一次；预演（simulate）不发。
     public static HandMadeResult tryPressTransported(Level level, BlockPos pos,
                                                      @Nullable FilterItemStack filter,

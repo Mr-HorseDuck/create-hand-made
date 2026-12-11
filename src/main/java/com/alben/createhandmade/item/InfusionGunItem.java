@@ -471,7 +471,7 @@ public class InfusionGunItem extends Item {
 
     // ================= 注入物品 =================
 
-    // funnel：玩家手搓 / 女仆行为 / 第三方 API 三条路径都走这个入口，所以工具使用事件在这里发一次；
+    // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。
     public static HandMadeResult tryInjectItems(Level level, BlockPos pos, LivingEntity entity,
                                                 ItemStack gun, @Nullable FilterItemStack filter,
@@ -484,8 +484,7 @@ public class InfusionGunItem extends Item {
     }
 
     /**
-     * ★ 女仆兼容：
-     *   - public static，供 TLM 行为类调用
+     * ★ public static：供外部接入方调用。
      *   - @Nullable FilterItemStack filter：过滤**产物**，null 表示不过滤
      */
     /** 旧签名（boolean）。内部调用方继续用它。 */
@@ -619,7 +618,7 @@ public class InfusionGunItem extends Item {
 
     // ================= 存入流体 =================
 
-    // funnel：玩家手搓 / 女仆行为 / 第三方 API 三条路径都走这个入口，所以工具使用事件在这里发一次；
+    // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。
     public static HandMadeResult tryStoreFluid(Level level, BlockPos pos, LivingEntity entity,
                                                ItemStack gun, boolean simulate) {

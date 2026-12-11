@@ -62,13 +62,12 @@ public static void onToolUsed(HandMadeToolUsedEvent event) {
 
 它是**通知性质、不可取消**——想拦截请在调用前用查询或预演判断。
 
-**0.7.1.1 起覆盖面变了**：以前只在「第三方通过 API 触发的加工」时发，玩家自己手搓、女仆用工具都不发；
-现在发射点下沉到各工具真正成功的那一步，**三种来源都会发**：
+**0.7.1.1 起覆盖面变了**：以前只在「第三方通过 API 触发的加工」时发，玩家自己手搓的不发；
+现在发射点下沉到各工具真正成功的那一步，**两种来源都会发**：
 
 | 来源 | 0.7.0 及以前 | 0.7.1.1 |
 |---|---|---|
 | 玩家手搓 | 不发 | 发 |
-| 女仆行为 | 不发 | 发 |
 | 第三方 API 写操作 | 发 | 发 |
 
 不想收可以把自己服务器的 `[api] fire_tool_used_events` 设为 `false`（默认 `true`），
@@ -198,7 +197,7 @@ public static void onToolUsed(HandMadeToolUsedEvent event) {
 | `extractFluidTick(Level, BlockPos, LivingEntity, ItemStack, int rate)` | `void` | 灌注枪抽液；首次成功抽取扣耐久。逐 tick 增量动作，无预演（用 `fluidSourceAt` 预判） |
 | `applyBellows(Level, BlockPos, FanProcessingType)` | `HandMadeResult` | 对目标应用鼓风，跨模组触发上游效果，可能转化物品 |
 | `applyBellows(Level, BlockPos, FanProcessingType, boolean simulate)` | `HandMadeResult` | 同上，**预演** |
-| `damageTool(ItemStack, LivingEntity)` | `void` | 扣 1 点耐久，**对任何 `ItemStack` 都生效**（0.7.1.1 起不再写死灌注枪）；实体是车万女仆时按好感度走免耐久（与女仆行为内部一致），其它实体走标准 `hurtAndBreak` |
+| `damageTool(ItemStack, LivingEntity)` | `void` | 扣 1 点耐久，**对任何 `ItemStack` 都生效**（0.7.1.1 起不再写死灌注枪），统一走 `ToolDamage.breakTool` |
 
 > 需要 batchSize 版本的冲压或 `HandSawItem#executeCut` / `stripBlock` 这类更细的入口时，只能直接调工具类 public 方法，并自行承担"只在服务端调用""自行扣耐久""自行保证玩家行为约束"。
 >
@@ -295,7 +294,7 @@ if (!contents.isEmpty()) {                     // 永不返回 null，和灌注�
 | `mortarProcessingTicks(boolean)` | 只有两态：`true` 读碾钵段 `[tools.crusher_mortar]`、`false` 读研钵段 `[tools.mortar]`，没有「自动」档 |
 | 碾钵读 L3 | `CRUSHER_MORTAR` 会同时收 `tool: mortar` 的独占配方（碾钵是研钵的升级版），设计如此 |
 | `recipesFor` / `recipesForFiltered` | 前者不含 L2 过滤，后者含。游戏内工具查询与 JEI 分类页都按 L2 过滤 |
-| `damageTool` | 逻辑只有一份（`api/ToolDamage.breakTool`），灌注枪内部 6 处扣耐久也走它；女仆的免耐久在 API 层先判定，所以传女仆进来不会掉耐久也不会报错 |
+| `damageTool` | 逻辑只有一份（`api/ToolDamage.breakTool`），灌注枪内部 6 处扣耐久也走它 |
 | 返回的列表 | 全部是**不可变列表**；`recipesFor` / `bellowsMediaTypes` 还可能直接返回缓存的同一个实例（配方表 / 注册表没变时重复调用不重建）。要改请自己拷一份，不要就地 `sort` / `remove` |
 
 ---
