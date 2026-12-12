@@ -38,7 +38,12 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
     private static final String KEY_PREFIX = "create_hand_made.configuration.";
 
     public CreateHandMadeConfigScreen(Screen parent) {
-        super(parent, Minecraft.getInstance().options, Component.translatable(KEY_PREFIX + "title"));
+        super(parent, Minecraft.getInstance().options,
+                ServerConfig.isRemote()
+                        ? Component.translatable(KEY_PREFIX + "title")
+                                .append(" — ")
+                                .append(Component.translatable(KEY_PREFIX + "server_managed"))
+                        : Component.translatable(KEY_PREFIX + "title"));
     }
 
     @Override
@@ -60,7 +65,10 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
 
     @Override
     public void onClose() {
-        ServerConfig.INSTANCE.save();
+        // 配置来自服务器时不写盘：那是别人的配置，落到本地只会被下次单机开档悄悄继承。
+        if (!ServerConfig.isRemote()) {
+            ServerConfig.INSTANCE.save();
+        }
         super.onClose();
     }
 
@@ -89,7 +97,7 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
                     captionKey,
                     OptionInstance.cachedConstantTooltip(description),
                     boolValue.get(),
-                    boolValue::set);
+                    v -> writeRemoteSafe(() -> boolValue.set(v)));
         }
 
         if (value instanceof ServerConfig.IntValue intValue) {
@@ -99,7 +107,7 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
                     (caption, current) -> label(caption, String.valueOf(current)),
                     new OptionInstance.IntRange(intValue.min(), intValue.max()),
                     intValue.get(),
-                    intValue::set);
+                    v -> writeRemoteSafe(() -> intValue.set(v)));
         }
 
         ServerConfig.DoubleValue doubleValue = (ServerConfig.DoubleValue) value;
@@ -112,7 +120,20 @@ public final class CreateHandMadeConfigScreen extends OptionsSubScreen {
                         percent -> round3(doubleValue.min() + percent * span),
                         current -> (current - doubleValue.min()) / span),
                 doubleValue.getD(),
-                doubleValue::set);
+                v -> writeRemoteSafe(() -> doubleValue.set(v)));
+    }
+
+    /**
+     * 配置由服务器提供时忽略本地修改。
+     *
+     * <p>滑块照样能动（{@code OptionInstance} 的 {@code setter} 是唯一写入口，拦住它就够了），
+     * 但下次登录服务器推来的值又会覆盖回去，所以这里直接不写——比让玩家改完再被静默抹掉更诚实。</p>
+     */
+    private static void writeRemoteSafe(Runnable write) {
+        if (ServerConfig.isRemote()) {
+            return;
+        }
+        write.run();
     }
 
     /** 行文案：`标签: 值`（原版用同样的拼接方式，见 {@code CommonComponents#optionStatus}）。 */

@@ -1,5 +1,7 @@
 package com.alben.createhandmade.network.client;
 
+import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.client.ClientStirringState;
 import com.alben.createhandmade.item.HandSawRecipeCache;
 import com.alben.createhandmade.network.BellowsBlastPacket;
@@ -7,13 +9,18 @@ import com.alben.createhandmade.network.FluidParticlesPacket;
 import com.alben.createhandmade.network.HandSawRecipesPacket;
 import com.alben.createhandmade.network.HighlightBlockPacket;
 import com.alben.createhandmade.network.PressParticlesPacket;
+import com.alben.createhandmade.network.ServerConfigPacket;
 import com.alben.createhandmade.network.StirringStatePacket;
 import com.alben.createhandmade.particle.BellowsAirParticleData;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.zurrtum.create.client.AllSpecialTextures;
 import com.zurrtum.create.client.catnip.outliner.Outliner;
 import com.zurrtum.create.client.content.fluids.FluidFX;
 import com.zurrtum.create.catnip.math.VecHelper;
 import com.zurrtum.create.content.kinetics.fan.processing.FanProcessingType;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -53,6 +60,30 @@ public final class ClientPayloadHandler {
 
         ClientPlayNetworking.registerGlobalReceiver(HandSawRecipesPacket.TYPE,
                 (packet, context) -> context.client().execute(() -> handleHandSawRecipes(packet)));
+
+        ClientPlayNetworking.registerGlobalReceiver(ServerConfigPacket.TYPE,
+                (packet, context) -> context.client().execute(() -> handleServerConfig(packet)));
+
+        // 断开后回到本地配置的语义，否则单机存档会沿用上一个服务器的数值。
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ServerConfig.clearRemote());
+    }
+
+    /**
+     * 应用服务端下发的配置。
+     *
+     * <p>解析失败只记一条 warn：配置是服务端推的，客户端崩不起也不该崩。</p>
+     */
+    private static void handleServerConfig(ServerConfigPacket packet) {
+        try {
+            JsonElement parsed = JsonParser.parseString(packet.json());
+            if (parsed instanceof JsonObject root) {
+                ServerConfig.applyFromServer(root);
+            } else {
+                CreateHandMade.LOGGER.warn("Server config payload is not a JSON object — ignoring");
+            }
+        } catch (Exception ex) {
+            CreateHandMade.LOGGER.warn("Could not parse the server config payload", ex);
+        }
     }
 
     private static void handleHighlight(HighlightBlockPacket packet) {

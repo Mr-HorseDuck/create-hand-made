@@ -29,16 +29,16 @@
 ## 2. 构建
 
 ```powershell
-# 1) 把 Create Fly 的 jar 放到 fabric/libs/ 下
-#    create-fly-26.2-6.0.9-2.jar
-# 2) 编译（用项目自带 wrapper，不要用系统 gradle）
+# 1) 编译（用项目自带 wrapper，不要用系统 gradle）
 .\gradlew.bat build
-# 3) 产物
-#    build/libs/create_hand_made-0.6.3-beta.jar
+# 2) 产物（文件名带 MC 版本，三条线的 jar 不会互相覆盖）
+#    build/libs/create_hand_made-mc26.2-0.6.3-beta.jar
 ```
 
-`build.gradle` 通过 `implementation files("libs/create-fly-${create_fly_version}.jar")` 引用前置，
-所以**必须先手动放好 jar**。JEI 是 `compileOnly`，不参与运行时。
+`build.gradle` 通过 `implementation "maven.modrinth:create-fly:${create_fly_version}"` 引用前置
+（仓库地址 `https://api.modrinth.com/maven`，用 `exclusiveContent` 只让 `maven.modrinth` 组走它），
+**不需要再手动放 jar**；`libs/` 已进 `.gitignore`，本地留一份只是为了离线时能复用。
+JEI 是 `compileOnly`，不参与运行时。
 
 Java 25 由 `java.toolchain` + `settings.gradle` 的 foojay resolver 提供（缺 JDK 会自动下载）；
 Gradle 自身跑在哪个 JVM 上由 `gradle/gradle-daemon-jvm.properties` 的 `toolchainVersion=25` 决定，
@@ -99,6 +99,14 @@ config/create_hand_made-server.json
 
 保留原来的 `.get()` 调用形式，路径与 NeoForge 版一致（`tools.hand_saw.windup_ticks` 等），
 带 min/max 钳制。首次启动自动写出默认值。
+
+**服务端下发**：玩家登录时服务端通过 `network/ServerConfigPacket` 把整份 JSON 推给客户端
+（`ServerPlayConnectionEvents.JOIN` + `ServerPlayNetworking.send`），客户端 `ServerConfig.applyFromServer`
+覆盖内存值并置 `isRemote()`；断开时 `clearRemote()`。
+
+- 为什么需要：`windup_ticks` / `processing_ticks` 这类值同时驱动服务端判定与客户端动画，
+  客户端若读自己那份本地文件，多人下就会「服务器放行了、客户端还在抖」；
+- 客户端**不写盘**，Mod Menu 界面在 `isRemote()` 下也忽略修改、标题追加「由服务器管理」。
 
 ### 3.4 研钵 / 碾钵的「钵 + 杵 + 动画」
 
@@ -500,7 +508,7 @@ Create 的 `CustomRenderedItemModelRenderer` 那一套在 Create Fly 里已删�
 fabric/
 ├─ build.gradle / gradle.properties / settings.gradle
 ├─ gradle/gradle-daemon-jvm.properties  ← 钉 Gradle 守护进程用 JDK 25
-├─ libs/create-fly-26.2-6.0.9-2.jar     ← 需自行放入
+├─ libs/create-fly-26.2-6.0.9-2.jar     ← 本地缓存，已 gitignore（依赖走 Modrinth Maven）
 ├─ src/main/java/com/alben/createhandmade/
 │  ├─ CreateHandMade.java                 主入口 + 事件接线
 │  ├─ CreateHandMadeClient.java           客户端入口（粒子工厂 + 网络接收器）

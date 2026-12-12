@@ -6,12 +6,26 @@ plugins {
 version = mod_version
 group = mod_group_id
 base {
-    archivesName = mod_id
+    // 三个分支的 jar 都叫 create_hand_made-0.6.3-beta.jar，放进同一个 mods 目录会互相覆盖，
+    // 也容易误把 26.1.2 的装到 26.2 上。把 MC 版本拼进产物名区分。
+    archivesName = "${mod_id}-mc${minecraft_version}"
 }
 
 repositories {
     maven { url = 'https://maven.blamejared.com' }
     maven { url = 'https://maven.terraformersmc.com/releases/' } // Mod Menu
+    // Create Fly 官方 Maven（项目页给的写法：只让 maven.modrinth 走这里）
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeGroup 'maven.modrinth'
+        }
+    }
 }
 
 dependencies {
@@ -19,8 +33,9 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
-    // Create Fly: 本地 jar（Modrinth CDN 在当前网络不可达）
-    implementation files("libs/create-fly-${create_fly_version}.jar")
+    // Create Fly：走官方 Maven，不再把 21 MB 的 jar 塞进 git。
+    // 它自己的 fabric.mod.json 里的 mod id 仍是 create，所以依赖名与 mod 名不一致是正常的。
+    implementation "maven.modrinth:create-fly:${create_fly_version}"
 
     // JEI（可选，仅编译期）。
     // 必须是完整 mod jar：-fabric-api 薄壳里只有 META-INF + 部分 mezz.jei.api 条目，

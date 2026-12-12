@@ -10,6 +10,7 @@ import com.alben.createhandmade.item.PointerItem;
 import com.alben.createhandmade.item.PressHammerItem;
 import com.alben.createhandmade.item.StirringStaffItem;
 import com.alben.createhandmade.network.ModNetwork;
+import com.alben.createhandmade.network.ServerConfigPacket;
 import com.alben.createhandmade.particle.ModParticleTypes;
 import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
@@ -19,6 +20,7 @@ import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.world.InteractionResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -104,5 +106,11 @@ public class CreateHandMade implements ModInitializer {
             InfusionGunItem.clearPlayer(handler.getPlayer().getUUID());
             HandSawItem.clearPlayer(handler.getPlayer().getUUID());
         });
+
+        // 配置下发：玩家进服时把服务端的 create_hand_made-server.json 推给客户端。
+        // 客户端的动画时长 / HUD 进度要是读本地配置，多人下就会和服务端判定对不上。
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                ServerPlayNetworking.send(handler.getPlayer(),
+                        new ServerConfigPacket(ServerConfig.INSTANCE.toJson().toString())));
     }
 }
