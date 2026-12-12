@@ -149,6 +149,8 @@ public final class ClientStates {
      *   <li>{@link Stirring}：哪些工作盆正被搅拌杖作用。这是按 BlockPos 记的，
      *       跨维度/跨存档同名坐标会撞上，表现为进新世界后某个工作盆「一进来就在搅拌」。
      *       以前 {@code clear()} 没有任何调用点，等于永久残留。</li>
+     *   <li>{@link PointerHighlightClient}：指杆高亮框。按颜色记 BlockPos，断线时若手里
+     *       没拿着指杆就不会被 tick 清掉，换服后会在新世界同一坐标继续画框。</li>
      * </ul>
      */
     @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
@@ -160,6 +162,7 @@ public final class ClientStates {
         public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
             SyncedServerConfig.reset();
             Stirring.clear();
+            PointerHighlightClient.clearAll();
         }
     }
 }

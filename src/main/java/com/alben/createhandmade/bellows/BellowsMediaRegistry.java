@@ -617,6 +617,13 @@ public class BellowsMediaRegistry {
     private record OverrideRule(ResourceLocation item, @Nullable ResourceLocation typeId) {}
 
     private static volatile List<OverrideRule> RULE_CACHE = List.of();
+    /**
+     * 已解析规则的「物品 → 覆盖」索引，随 {@link #RULE_CACHE} 同步重建。
+     *
+     * <p>原来是 {@code overrideFor} 里逐条 {@code rule.item().equals(ForgeRegistries.ITEMS.getKey(item))}
+     * —— 既是线性扫，每条规则还各查一次注册表，而它挂在渲染与逐物品冷却窗口上。</p>
+     */
+    private static volatile Map<Item, MediaTypeOverride> OVERRIDE_INDEX = Map.of();
     private static volatile List<? extends String> RULE_SOURCE = List.of();
     private static volatile Set<ResourceLocation> DISABLED_TYPES = Set.of();
     private static volatile Map<ResourceLocation, Integer> TYPE_PRIORITY = Map.of();
@@ -629,7 +636,7 @@ public class BellowsMediaRegistry {
         } catch (Exception e) {
             return List.of();
         }
-        if (raw.equals(RULE_SOURCE)) return RULE_CACHE;
+        if (raw == RULE_SOURCE || raw.equals(RULE_SOURCE)) return RULE_CACHE;
 
         List<OverrideRule> parsed = new ArrayList<>();
         Set<ResourceLocation> disabledTypes = new LinkedHashSet<>();
@@ -700,8 +707,18 @@ public class BellowsMediaRegistry {
             parsed.add(new OverrideRule(leftId, typeId));
         }
 
+        // 物品级规则建成索引：注册表查询每条规则只做一次，且「先到先得」与线性扫语义一致。
+        // 索引在 volatile 发布前写完，之后只读，并发安全。
+        Map<Item, MediaTypeOverride> index = new HashMap<>();
+        for (OverrideRule rule : parsed) {
+            Item item = ForgeRegistries.ITEMS.getValue(rule.item());
+            if (item == null || item == Items.AIR) continue;
+            index.putIfAbsent(item, new MediaTypeOverride(rule.typeId()));
+        }
+
         DISABLED_TYPES = Set.copyOf(disabledTypes);
         TYPE_PRIORITY = Map.copyOf(typePriorities);
+        OVERRIDE_INDEX = index;
         RULE_CACHE = List.copyOf(parsed);
         RULE_SOURCE = raw;
         return RULE_CACHE;
@@ -709,12 +726,7 @@ public class BellowsMediaRegistry {
 
     @Nullable
     public static MediaTypeOverride overrideFor(Item item) {
-        for (OverrideRule rule : rules()) {
-            if (rule.item().equals(ForgeRegistries.ITEMS.getKey(item))) {
-                return new MediaTypeOverride(rule.typeId());
-            }
-        }
-        return null;
+        return OVERRIDE_INDEX.get(item);
     }
 
     private static boolean allowedByRules(Item item, ResourceLocation typeId) {
@@ -781,10 +793,24 @@ public class BellowsMediaRegistry {
 
     // ================= 内置写死规则 =================
 
+    /**
+     * 烈焰人燃烧室物品，解析一次后缓存。
+     *
+     * <p>它被 {@link #isSuppressed} 在逐 id 收集介质时反复调用，而
+     * {@code ForgeRegistries.ITEMS.getValue} 每次都要查一次注册表。物品注册表在游戏生命周期里
+     * 不变，缓存安全；只在拿到非空结果时才写缓存，避免早期空注册表把 null 毒化进来。</p>
+     */
+    private static volatile Item BLAZE_BURNER_ITEM;
+
     @Nullable
     private static Item blazeBurnerItem() {
+        Item cached = BLAZE_BURNER_ITEM;
+        if (cached != null) return cached;
+
         Item item = ForgeRegistries.ITEMS.getValue(BLAZE_BURNER_ID);
-        return item == null || item == Items.AIR ? null : item;
+        if (item == null || item == Items.AIR) return null;
+        BLAZE_BURNER_ITEM = item;
+        return item;
     }
 
     private static boolean isSuppressed(Item item, ResourceLocation typeId) {

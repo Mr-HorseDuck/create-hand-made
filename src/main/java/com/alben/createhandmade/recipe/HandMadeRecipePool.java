@@ -18,6 +18,7 @@ import net.minecraft.world.item.crafting.StonecutterRecipe;
 import javax.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -97,15 +98,22 @@ public class HandMadeRecipePool {
     //   - 资源/脚本重载（见 resetData / resetKubeJS）——客户端重载是 replaceRecipes，
     //     manager 实例不变、内容变了，只靠身份比对会读到过期表，所以必须显式失效。
 
+    /**
+     * 「配方 → ID」反查表的一次性快照：manager 实例与表绑在同一个对象里。
+     *
+     * <p>之前是两个独立的 volatile 字段，读侧先读表、后读 manager，写侧先写表、后写
+     * manager —— 存在读到「新表 + 旧 manager」并误判命中的窗口。现在一次发布一个
+     * record，读到的永远是一对一致的值。</p>
+     */
+    private record IdCache(RecipeManager manager, Map<Recipe<?>, ResourceLocation> map) {
+    }
+
     @Nullable
-    private static volatile RecipeManager cachedIdManager;
-    @Nullable
-    private static volatile Map<Recipe<?>, ResourceLocation> cachedIdMap;
+    private static volatile IdCache idCache;
 
     /** 让「配方 → ID」反查表失效，下次 applyFilter 重新构建。 */
     public static void invalidateIdCache() {
-        cachedIdMap = null;
-        cachedIdManager = null;
+        idCache = null;
         // 顺带丢掉基础配方缓存：配方对象本身也会被整批换掉，留着只是白占内存。
         // （正确性不依赖这一行 —— epoch 已经变了，下次查询同样会重建。）
         BASE_CACHE.clear();
@@ -122,16 +130,14 @@ public class HandMadeRecipePool {
     private static Map<Recipe<?>, ResourceLocation> idMapOf(Level level) {
         RecipeManager manager = level.getRecipeManager();
 
-        Map<Recipe<?>, ResourceLocation> cached = cachedIdMap;
-        if (cached != null && cachedIdManager == manager) return cached;
+        IdCache cached = idCache;
+        if (cached != null && cached.manager() == manager) return cached.map();
 
         Map<Recipe<?>, ResourceLocation> built = new IdentityHashMap<>();
         manager.getRecipeIds().forEach(id -> manager.byKey(id).ifPresent(r -> built.put(r, id)));
 
-        // ★ 先写表、后写 manager：并发时宁可多建一次，也不让别的线程
-        //   看到「新 manager + 旧表」这种错配
-        cachedIdMap = built;
-        cachedIdManager = manager;
+        // 单个 volatile 一次发布：读者要么看不到，要么拿到 manager 与表一致的快照。
+        idCache = new IdCache(manager, built);
         return built;
     }
 
@@ -386,9 +392,11 @@ public class HandMadeRecipePool {
         boolean hasKubeFilter = kubeFilter != null && !kubeFilter.isEmpty();
         boolean hasKubeModFilter = kubeModFilter != null && !kubeModFilter.isEmpty();
 
-        // 三种过滤都没有 → 直接返回
+        // 三种过滤都没有 → 直接返回不可变视图（不复制元素）。
+        // 入参是 BASE_CACHE 里的不可变列表，第三方也可能传自己的列表；只套一层
+        // unmodifiableList 既能保持「返回值不可变」的约定，又不产生 ArrayList 拷贝。
         if (!hasDataFilter && !hasKubeFilter && !hasKubeModFilter) {
-            return new ArrayList<>(recipes);
+            return Collections.unmodifiableList(recipes);
         }
 
         Map<Recipe<?>, ResourceLocation> idMap = idMapOf(level);
@@ -409,7 +417,7 @@ public class HandMadeRecipePool {
         verbose("filter " + tool + ": " + recipes.size() + " -> " + result.size()
                 + " (data=" + hasDataFilter + ", kubeId=" + hasKubeFilter
                 + ", kubeMod=" + hasKubeModFilter + ")");
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     /** 配方查询详细日志，仅当配置 {@code [debug] verbose_recipe = true} 时输出。 */

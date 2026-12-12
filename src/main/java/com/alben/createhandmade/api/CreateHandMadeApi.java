@@ -99,7 +99,9 @@ public final class CreateHandMadeApi {
     public static List<Recipe<?>> recipesForFiltered(ToolType tool, Level level) {
         List<Recipe<?>> base = HandMadeRecipePool.getBaseRecipes(tool, level);
         if (base.isEmpty()) return List.of();
-        return List.copyOf(HandMadeRecipePool.applyFilter(tool, level, base));
+        // applyFilter 已保证返回不可变列表，这里不再 List.copyOf（那会把刚建好的列表
+        // 整表再拷一遍，无过滤时等于白做两次分配）。
+        return HandMadeRecipePool.applyFilter(tool, level, base);
     }
 
     /**

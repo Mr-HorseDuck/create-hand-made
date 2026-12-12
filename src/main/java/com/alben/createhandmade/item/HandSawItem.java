@@ -231,6 +231,9 @@ public class HandSawItem extends Item {
         Player player = event.getEntity();
         UUID id = player.getUUID();
         CUTTING_PLAYERS_SERVER.remove(id);
+        // ★ 客户端那份也要清：退出世界/换存档时服务端事件不一定会走本地清理路径，
+        //   残留的 UUID 会让下次进入同一存档时「一进服就在单手锯贴图」。
+        CUTTING_PLAYERS_CLIENT.remove(id);
         FELL_PENDING.remove(id);
     }
 
@@ -641,8 +644,10 @@ public class HandSawItem extends Item {
             }
         }
 
-        CuttingKey key = new CuttingKey(manager, epoch, ItemStacks.Key.of(input));
-        List<Recipe<?>> cached = CUTTING_CACHE.get(key);
+        // 查找用「不拷贝」的探测键：这条路径每帧被 HUD 调、传送带还会逐物品调，
+        // Key.of 的 tag 深拷贝是白白的热路径开销。入表那一步才用会拷贝的 Key.of。
+        CuttingKey lookup = new CuttingKey(manager, epoch, ItemStacks.Key.probe(input));
+        List<Recipe<?>> cached = CUTTING_CACHE.get(lookup);
         if (cached != null) return cached;
 
         // ★ 不用 List.copyOf：它对 null 元素会抛 NPE。这里要的是"不可变 + 允许 null"。
@@ -655,7 +660,10 @@ public class HandSawItem extends Item {
             CUTTING_CACHE.clear();
         }
 
-        List<Recipe<?>> race = CUTTING_CACHE.putIfAbsent(key, computed);
+        // 入表必须用拷贝过的 tag（Key.of）：探测键持有的是输入栈的活引用，
+        // 一旦调用方后续改了 tag，表里条目的哈希就会漂移。
+        CuttingKey storeKey = new CuttingKey(manager, epoch, ItemStacks.Key.of(input));
+        List<Recipe<?>> race = CUTTING_CACHE.putIfAbsent(storeKey, computed);
         return race != null ? race : computed;
     }
 

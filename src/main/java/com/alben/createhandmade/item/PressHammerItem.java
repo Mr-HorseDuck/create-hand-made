@@ -67,8 +67,8 @@ import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -284,9 +284,18 @@ public class PressHammerItem extends Item {
         player.getMainHandItem().hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
     }
 
+    /**
+     * 退服时清掉该玩家的「已蓄力待结算」标记。
+     *
+     * <p>{@link #CHARGED_ATTACK} 正常只在下次攻击时 {@code remove}，玩家退服不会经过那条路径；
+     * 不清的话条目按玩家数累积，且重新进服后同名 UUID 会带着旧标记进来。</p>
+     */
     @SubscribeEvent
-    public static void onBreakBlock(BlockEvent.BreakEvent event) {
-        // 保留原逻辑，TOOL 组件自动扣耐久
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() != null) {
+            UUID id = event.getEntity().getUUID();
+            CHARGED_ATTACK.remove(id);
+        }
     }
 
     // ================= 蓄力暴击 =================

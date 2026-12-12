@@ -231,12 +231,12 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         if (!level.isClientSide && usedTicks % 4 == 0) {
             if (level instanceof ServerLevel serverLevel) {
                 StirringStatePacket packet = new StirringStatePacket(pos);
-                double rangeSq = 64.0 * 64.0;
-                for (ServerPlayer p : serverLevel.players()) {
-                    if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-                    }
-                }
+                // 一次 NEAR 广播取代「遍历全体玩家 + 逐个距离判断 + 逐个发包」：
+                // 服务端自己算距离，同一 tick 只发一条包。
+                ModNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                        () -> new PacketDistributor.TargetPoint(
+                                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                                64.0, serverLevel.dimension())), packet);
 
                 AllSoundEvents.MIXING.playOnServer(level, pos, 3.0f, 2f);
                 broadcastStirParticles(level, pos, basin);

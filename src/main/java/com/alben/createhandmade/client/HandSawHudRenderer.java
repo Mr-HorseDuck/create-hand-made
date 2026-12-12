@@ -2,6 +2,7 @@ package com.alben.createhandmade.client;
 
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.item.HandSawItem;
+import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.util.ItemStacks;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -18,7 +19,9 @@ import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
 public class HandSawHudRenderer {
@@ -54,6 +57,33 @@ public class HandSawHudRenderer {
 
     /** 指示符的语言键（值是 "+%s"）。 */
     private static final String MORE_LANG_KEY = "hud.create_hand_made.hand_saw.more";
+
+    /**
+     * 配方产物的客户端缓存：配方实例 → 产物。
+     *
+     * <p>{@code getResultItem} 每次都新建 ItemStack，而 HUD 每帧最多画 36 格。产物只由
+     * (配方, 注册表) 决定，所以按配方实例缓存；资源重载后配方实例会换新，用
+     * RecipeManager 实例 + {@code HandMadeRecipePool.cacheEpoch()} 做失效判定。</p>
+     */
+    private static final Map<Recipe<?>, ItemStack> RESULT_CACHE = new IdentityHashMap<>();
+    private static Object resultCacheManager;
+    private static int resultCacheEpoch = Integer.MIN_VALUE;
+
+    private static ItemStack resultFor(Recipe<?> recipe, Level level) {
+        Object manager = level.getRecipeManager();
+        int epoch = HandMadeRecipePool.cacheEpoch();
+        if (manager != resultCacheManager || epoch != resultCacheEpoch) {
+            RESULT_CACHE.clear();
+            resultCacheManager = manager;
+            resultCacheEpoch = epoch;
+        }
+        ItemStack cached = RESULT_CACHE.get(recipe);
+        if (cached == null) {
+            cached = recipe.getResultItem(level.registryAccess());
+            RESULT_CACHE.put(recipe, cached);
+        }
+        return cached;
+    }
 
     @SubscribeEvent
     public static void onRenderGui(RenderGuiEvent.Post event) {
@@ -140,8 +170,10 @@ public class HandSawHudRenderer {
         for (int k = 0; k < slotsToDraw; k++) {
             int cell = beforeCount + k;
             int slot = start + k;
-            // ★ 现算产物：和 switchRecipe / executeCut 走同一个 recipes 列表，索引一定对齐
-            ItemStack result = recipes.get(slot).getResultItem(level.registryAccess());
+            // ★ 现算产物：和 switchRecipe / executeCut 走同一个 recipes 列表，索引一定对齐。
+            //   getResultItem 每次都会新分配一个 ItemStack，36 格满窗就是每帧 36 次；
+            //   产物只取决于 (配方, 注册表)，按配方缓存到 epoch 变化为止。
+            ItemStack result = resultFor(recipes.get(slot), level);
             renderSlot(graphics, mc.font, result,
                     gridX(leftX, cell), gridY(baselineY, rows, cell), slot == index);
         }

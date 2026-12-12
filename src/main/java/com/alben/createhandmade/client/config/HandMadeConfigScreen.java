@@ -115,8 +115,6 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
 
     /** 右侧当前页的控件。 */
     private final List<AbstractWidget> rowWidgets = new ArrayList<>();
-    /** 布尔开关的按钮 → 它对应的选项（点一下取反）。 */
-    private final Map<IconButton, ConfigOption.Bool> boolButtons = new IdentityHashMap<>();
     /** 数值控件 → 选项（为了悬停说明）。 */
     private final Map<AbstractWidget, ConfigOption> hoverTargets = new IdentityHashMap<>();
 
@@ -182,7 +180,6 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         this.panel = box;
 
         rowWidgets.clear();
-        boolButtons.clear();
         hoverTargets.clear();
         resetSnapshot.clear();
         hoveredOption = null;
@@ -251,7 +248,6 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
             removeWidget(widget);
         }
         rowWidgets.clear();
-        boolButtons.clear();
         hoverTargets.clear();
         hoveredOption = null;
 
@@ -283,7 +279,6 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
                 toggle.green = bool.get();
                 playClick();
             });
-            boolButtons.put(toggle, bool);
             track(toggle, option);
         }
     }

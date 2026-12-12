@@ -38,6 +38,18 @@ public final class ItemStacks {
             return new Key(stack.getItem(), tag == null ? null : tag.copy());
         }
 
+        /**
+         * 构造一个<b>不拷贝</b> tag 的探测键，<b>只能用于 {@code get / contains / remove}</b>，
+         * 绝不能入表。
+         *
+         * <p>{@link #of} 每次都要 {@code tag.copy()} 深拷贝整个 NBT，而它挂在每帧 HUD 与
+         * 传送带逐物品的热路径上；查找只是比内容，不需要稳定副本。入表必须用 {@link #of}，
+         * 否则外部改了栈的 tag，表里条目的哈希就会漂移、再也找不到。</p>
+         */
+        public static Key probe(ItemStack stack) {
+            return new Key(stack.getItem(), stack.getTag());
+        }
+
         @Override
         public boolean equals(@Nullable Object other) {
             if (this == other) return true;

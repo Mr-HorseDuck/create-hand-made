@@ -907,10 +907,13 @@ private static void applyDyeColor(Entity entity, DyeColor color, Level level) {
         if (item.isEmpty() || !HandMadeSequencedAssemblyRecipe.isHandMadeAssemblyItem(level, item)) {
             return null;
         }
-        return HandMadeSequencedAssemblyRecipe
-                .getStepRecipe(level, item, HandMadeRecipes.Bellows.class)
-                .map(HandMadeRecipes.Bellows::getFanType)
-                .orElse(null);
+        Optional<HandMadeRecipes.Bellows> step =
+                HandMadeSequencedAssemblyRecipe.getStepRecipe(level, item, HandMadeRecipes.Bellows.class);
+        if (step.isEmpty()) return null;
+        // 这里只读 fan_type，不会去 roll 这一步 —— 但 getStepRecipe 顺手挂上的
+        // 「强制下一产物」必须立刻撤掉，否则会残留在共享配方实例上。
+        step.get().enforceNextResult(null);
+        return step.get().getFanType();
     }
 
     /**
