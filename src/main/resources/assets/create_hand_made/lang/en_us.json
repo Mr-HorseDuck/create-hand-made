@@ -1,6 +1,7 @@
 {
   "itemGroup.create_hand_made": "Create: Hand Made",
   "create_hand_made.configuration.title": "Create: Hand Made Configs",
+  "create_hand_made.configuration.server_managed": "server managed",
   "create_hand_made.configuration.section.create.hand.made.common.toml": "Create: Hand Made Configs",
   "create_hand_made.configuration.section.create.hand.made.common.toml.title": "Create: Hand Made Configs",
 

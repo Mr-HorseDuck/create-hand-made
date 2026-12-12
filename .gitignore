@@ -59,4 +59,5 @@ DEV_NOTES.md
 ### 本地参考 / 工具目录（不进仓库）###
 neo-source/
 .dsh-meow/
-*.7z
+### Create Fly 依赖（走 Modrinth Maven：maven.modrinth:create-fly:$create_fly_version）###
+libs/

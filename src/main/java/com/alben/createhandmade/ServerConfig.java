@@ -166,6 +166,36 @@ public final class ServerConfig {
         }
     }
 
+    // ===================== 服务端下发 =====================
+
+    /**
+     * 当前的配置是否来自服务器（{@link #applyFromServer} 被调用过）。
+     *
+     * <p>为 true 时本地文件里的值已经不重要了：界面不再写盘，改动也不会生效——
+     * 服务端在每次登录时都会重新推一份。</p>
+     */
+    private static volatile boolean remote;
+
+    public static boolean isRemote() {
+        return remote;
+    }
+
+    /**
+     * 应用服务端推来的配置（{@code network/ServerConfigPacket}）。
+     *
+     * <p>不写盘：这是别人的配置，写到玩家本地只会让下次单机开档时被悄悄继承。</p>
+     */
+    public static void applyFromServer(JsonObject root) {
+        INSTANCE.apply(root);
+        remote = true;
+        CreateHandMade.LOGGER.debug("Applied {} config keys from the server", root.size());
+    }
+
+    /** 断开连接时调用，回到本地配置的语义。 */
+    public static void clearRemote() {
+        remote = false;
+    }
+
     // ===================== 值类型 =====================
 
     public abstract static class Value<T> {

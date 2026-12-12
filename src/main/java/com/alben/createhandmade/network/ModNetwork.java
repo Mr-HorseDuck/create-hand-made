@@ -21,5 +21,6 @@ public final class ModNetwork {
         clientbound.register(BellowsBlastPacket.TYPE, BellowsBlastPacket.STREAM_CODEC);
         clientbound.register(StirringStatePacket.TYPE, StirringStatePacket.STREAM_CODEC);
         clientbound.register(HandSawRecipesPacket.TYPE, HandSawRecipesPacket.STREAM_CODEC);
+        clientbound.register(ServerConfigPacket.TYPE, ServerConfigPacket.STREAM_CODEC);
     }
 }

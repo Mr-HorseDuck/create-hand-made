@@ -1,6 +1,7 @@
 {
   "itemGroup.create_hand_made": "机械动力：手搓学",
   "create_hand_made.configuration.title": "机械动力：手搓学 配置",
+  "create_hand_made.configuration.server_managed": "由服务器管理",
   "create_hand_made.configuration.section.create.hand.made.common.toml": "机械动力：手搓学 配置",
   "create_hand_made.configuration.section.create.hand.made.common.toml.title": "机械动力：手搓学 配置",
 
