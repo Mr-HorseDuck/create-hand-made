@@ -1,0 +1,271 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+    id 'org.parchmentmc.librarian.forgegradle' version '1.+'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+// ------------------ Mixin ------------------
+// ★ 0.6.3 起本模组**不再使用 Mixin**：最后一个 BasinBlockEntityMixin 已改为
+//   纯事件 + 公开 API 实现（见 client/ClientStates.StirAnimation）。
+//   这里一并移除 MixinGradle 插件与注解处理器；如果以后要重新引入 mixin，
+//   需要把插件、mixin { config ... } 段、mods.toml 的 [[mixins]] 一起加回来。
+
+// ------------------ 仓库配置 ------------------
+repositories {
+    maven { url = "https://maven.createmod.net" }
+    maven { url = "https://maven.ithundxr.dev/mirror" }
+    maven { url = "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/" }
+
+    maven {
+        url = "https://maven.latvian.dev/releases"
+        content {
+            includeGroup "dev.latvian.mods"
+            includeGroup "dev.latvian.apps"
+        }
+    }
+    maven {
+        url = "https://jitpack.io"
+        content {
+            includeGroup "com.github.rtyley"
+        }
+    }
+    maven {
+        url = "https://maven.architectury.dev"
+        content {
+            includeGroup "dev.architectury"
+        }
+    }
+    maven {
+        url = "https://maven.shedaniel.me/"
+        content {
+            includeGroup "me.shedaniel"
+            includeGroup "me.shedaniel.cloth"
+        }
+    }
+    // Patchouli：只给开发环境的 runClient/runServer 用，模组本身仍然零编译依赖
+    maven {
+        url = "https://maven.blamejared.com"
+        content {
+            includeGroup "vazkii.patchouli"
+        }
+    }
+
+    maven {
+        url = "https://api.modrinth.com/maven"
+        content {
+            includeGroup "maven.modrinth"
+        }
+    }
+
+    maven { url = "https://maven.blamejared.com/" }
+    mavenCentral()
+    maven { url = "https://maven.aliyun.com/repository/public" }
+}
+
+// ------------------ Forge 配置 ------------------
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client2 {
+            workingDirectory project.file('run2')
+            args '--username', 'Dev2'
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        server {
+            workingDirectory project.file('run')
+            args '--nogui'
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        data {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+
+            args '--mod', mod_id, '--all',
+                 '--output', file('src/generated/resources/').getAbsolutePath(),
+                 '--existing', file('src/main/resources/').getAbsolutePath()
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+// ------------------ 资源目录 ------------------
+sourceSets.main.resources {
+    srcDir('src/generated/resources')
+    exclude("**/*.bbmodel")
+    exclude("src/generated/**/.cache")
+}
+
+// ------------------ 依赖配置 ------------------
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Create 本体
+    implementation(fg.deobf("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false })
+    // Ponder 库
+    implementation(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}"))
+    // Flywheel 渲染库
+    compileOnly(fg.deobf("dev.engine-room.flywheel:flywheel-forge-api-${minecraft_version}:${flywheel_version}"))
+    runtimeOnly(fg.deobf("dev.engine-room.flywheel:flywheel-forge-${minecraft_version}:${flywheel_version}"))
+    // Registrate 注册库
+    implementation(fg.deobf("com.tterrag.registrate:Registrate:${registrate_version}"))
+
+    // JEI
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
+    runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
+    // EMI：只用于开发期编译与 runClient 测试，运行时靠 mods.toml 的可选声明
+    compileOnly fg.deobf("maven.modrinth:emi:${emi_version}")
+    runtimeOnly fg.deobf("maven.modrinth:emi:${emi_version}")
+
+    // ★ Patchouli（**仅开发环境**）
+    //   - 模组代码里对 Patchouli 零编译依赖（全靠 ModList + 注册表 + 反射）
+    //   - 但开发环境如果不加载它，「首登送书 / 砸书出手册 / /chm book」根本无从测试，
+    //     以前的表现就是「开场没送书」且日志里什么都没有 —— 所以这里只挂 runtimeOnly，不进 jar
+    runtimeOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}")
+
+    // ★ 0.7.0 起**不再依赖 Cloth Config**：配置界面改为自绘
+    //   （client/config/HandMadeConfigScreen），因此这里也不再有 cloth 的 compileOnly/runtimeOnly。
+    //   仓库保留：Create 自身仍会把 cloth 当作传递依赖拉进来。
+
+    // KubeJS 的 Rhino 传递依赖
+    compileOnly fg.deobf("dev.latvian.mods:rhino-forge:${rhino_version}")
+    runtimeOnly fg.deobf("dev.latvian.mods:rhino-forge:${rhino_version}")
+
+    // KubeJS（可选依赖，不打包进 jar）
+    compileOnly fg.deobf("dev.latvian.mods:kubejs-forge:${kubejs_version}")
+
+}
+
+// ------------------ 元数据生成 ------------------
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            forge_version_range    : forge_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            create_mod_version     : create_mod_version,
+            jei_version            : jei_version,
+            emi_version            : emi_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+
+tasks.named('compileJava') {
+    dependsOn generateModMetadata
+}
+
+// ------------------ 手册里的宏 ------------------
+// book.json 的 macros 里写了 ${mod_version}，在这里换成真实版本号，
+// 这样手册落地页用 $(version) 显示版本，不用在书里硬编码、发版也不会忘改。
+tasks.named('processResources', ProcessResources).configure {
+    inputs.property "mod_version", mod_version
+    filesMatching("data/${mod_id}/patchouli_books/handbook/book.json") {
+        expand "mod_version": mod_version
+    }
+}
+
+// ------------------ Jar 清单 ------------------
+jar {
+
+    manifest {
+        attributes([
+                "Specification-Title"     : mod_id,
+                "Specification-Vendor"    : mod_group_id,
+                "Specification-Version"   : "1",
+                "Implementation-Title"    : mod_name,
+                "Implementation-Version"  : mod_version,
+                "Implementation-Vendor"   : mod_group_id
+        ])
+    }
+}
+
+// ------------------ 发布配置 ------------------
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}

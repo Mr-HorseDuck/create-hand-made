@@ -1,0 +1,13 @@
+{
+  "name": "指杆",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:pointer",
+  "sortnum": 7,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:pointer",
+      "text": "执行部署 / 物品施加配方。$(br2)拿着物品右键方块即可施加。潜行 + 右键会高亮方块。"
+    }
+  ]
+}
