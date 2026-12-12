@@ -21,6 +21,19 @@ import java.util.List;
  */
 public record HandSawRecipesPacket(ItemStack input, List<ItemStack> outputs) implements CustomPacketPayload {
 
+    /**
+     * 产物条目上限。自定义包整体有 1 MiB 上限（{@code ServerboundCustomPayloadPacket.MAX_PAYLOAD_SIZE}），
+     * 一个产物最多占 1 + 9 + 数据组件长度；一个配方文件里塞几百条产物就能把包撑爆，
+     * 而 HUD 只显示前几条，多余的既传不过去也没人看。这里在编解码两端同时截断。
+     */
+    public static final int MAX_OUTPUTS = 64;
+
+    public HandSawRecipesPacket {
+        if (outputs != null && outputs.size() > MAX_OUTPUTS) {
+            outputs = List.copyOf(outputs.subList(0, MAX_OUTPUTS));
+        }
+    }
+
     public static final CustomPacketPayload.Type<HandSawRecipesPacket> TYPE =
             new CustomPacketPayload.Type<>(
                     Identifier.fromNamespaceAndPath(CreateHandMade.MODID, "hand_saw_recipes"));
