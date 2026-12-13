@@ -1,0 +1,21 @@
+{
+  "type": "create_hand_made:tool_recipe",
+  "tool": "press_hammer_depot",
+  "ingredients": [
+    {
+      "item": "minecraft:book"
+    }
+  ],
+  "results": [
+    {
+      "id": "create_hand_made:handbook",
+      "count": 1,
+      "chance": 0.9
+    },
+    {
+      "id": "minecraft:paper",
+      "count": 1,
+      "chance": 0.1
+    }
+  ]
+}

@@ -135,8 +135,9 @@
   "create_hand_made.configuration.tools.press_hammer.charge_window_ticks": "Press Hammer charged-hit window (ticks)",
 
   "create_hand_made.configuration.tools.bellows": "Bellows",
-  "create_hand_made.configuration.tools.bellows.tooltip": "Bellows charge time and catalyst type overrides",
+  "create_hand_made.configuration.tools.bellows.tooltip": "Bellows charge time, dropped-item processing and catalyst type overrides",
   "create_hand_made.configuration.tools.bellows.charge_ticks": "Bellows charge time (ticks)",
+  "create_hand_made.configuration.tools.bellows.process_full_stack": "Process dropped items as a whole stack",
   "create_hand_made.configuration.bellows_type_overrides": "Bellows catalyst type overrides",
   "create_hand_made.configuration.list_editor.title": "Edit: %s",
   "create_hand_made.configuration.list_editor.hint": "%s rule(s) -- use the button on the right to edit them row by row",
@@ -152,6 +153,22 @@
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "Infusion Gun long-press threshold and extraction cadence",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "Infusion Gun long-press threshold (ticks)",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "Infusion Gun extraction interval (ticks)",
+
+  "create_hand_made.configuration.guidebook": "Guide Book",
+  "create_hand_made.configuration.guidebook.give_on_first_join": "Give handbook on first join",
+
+  "item.create_hand_made.handbook": "Hand Made Handbook",
+  "item.create_hand_made.handbook.no_patchouli": "Requires Patchouli to open",
+
+  "create_hand_made.handbook.name": "Hand Made Handbook",
+  "create_hand_made.handbook.subtitle": "Machine processing, by hand",
+  "create_hand_made.handbook.landing_text": "This handbook covers the eight hand tools, the three-layer recipe system, and where every config option lives.$(br2)Version: $(version)",
+
+  "command.create_hand_made.config.player_only": "This command can only be run by a player",
+  "command.create_hand_made.book.no_patchouli": "Patchouli is not installed; cannot hand out the handbook",
+  "command.create_hand_made.book.failed": "Failed to hand out the handbook (see the log)",
+  "command.create_hand_made.book.success": "Gave the handbook to %s player(s)",
+  "command.create_hand_made.book.reset": "Cleared the given flag for %s player(s)",
 
   "create_hand_made.recipe.assembly.bellows": "Bellows Blast · %s",
   "create_hand_made.recipe.assembly.bellows_media_more": "%s (%s catalysts)",

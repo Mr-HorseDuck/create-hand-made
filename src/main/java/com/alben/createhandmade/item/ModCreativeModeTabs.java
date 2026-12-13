@@ -26,6 +26,7 @@ public class ModCreativeModeTabs {
                         output.accept(ModItems.INFUSION_GUN.get());
                         output.accept(ModItems.BELLOWS.get());
                         output.accept(ModItems.HAND_SAW.get());
+                        output.accept(ModItems.HANDBOOK.get());
 
                     })
                     .build());

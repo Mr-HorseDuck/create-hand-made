@@ -105,6 +105,15 @@ public class ServerConfig {
     public final ModConfigSpec.IntValue bellowsChargeTicks;
 
     /**
+     * 风箱吹<b>地上的掉落物</b>时是否整组加工（默认只吃 1 个）。
+     *
+     * <p>默认 {@code false}：一口只从堆里扣 1 个原料、产出 1 份，剩下的原样留在堆里 ——
+     * 与"一次手搓"的分量相称；{@code true} 则整组一起加工（接近 Create 鼓风机气流的强度）。
+     * <b>只影响掉落物</b>：置物台 / 传送带一直是逐个处理，不受本开关影响。</p>
+     */
+    public final ModConfigSpec.BooleanValue bellowsProcessFullStack;
+
+    /**
      * 风箱触媒类型覆盖（T11 B5）：把某个物品锁定到指定鼓风类型，或直接禁用。
      *
      * <p>格式 {@code "<item_id>=<type_id>"} 或 {@code "<item_id>=none"}，
@@ -121,6 +130,9 @@ public class ServerConfig {
 
     /** 灌注枪抽取节奏：每这么多 tick 抽一次。 */
     public final ModConfigSpec.IntValue infusionGunExtractIntervalTicks;
+
+    /** 首登是否赠送手册（默认 false；需要 Patchouli，由整合包作者决定是否开启）。 */
+    public final ModConfigSpec.BooleanValue giveGuideBookOnFirstJoin;
 
     static {
         Pair<ServerConfig, ModConfigSpec> pair = new ModConfigSpec.Builder().configure(ServerConfig::new);
@@ -266,6 +278,14 @@ public class ServerConfig {
                 .translation("create_hand_made.configuration.tools.bellows.charge_ticks")
                 .defineInRange("charge_ticks", 16, 1, 200);
 
+        bellowsProcessFullStack = builder
+                .comment("Blowing items dropped on the ground: process the whole stack in one puff.",
+                        "false (default) = one item per puff; the rest of the stack stays as it is.",
+                        "true = the entire stack is processed at once (closer to Create's fan, much stronger).",
+                        "Only affects dropped items; depots and belts are not affected.")
+                .translation("create_hand_made.configuration.tools.bellows.process_full_stack")
+                .define("process_full_stack", false);
+
         bellowsTypeOverrides = builder
                 .comment("Force a specific fan type for an item, or disable a type.",
                         "Format: 'item_id=type_id' or 'item_id=none'",
@@ -313,5 +333,20 @@ public class ServerConfig {
         builder.pop();
 
         builder.pop();   // tools
+
+        // ===================== 手册（需要 Patchouli） =====================
+
+        builder.comment("Guide book settings. All of them do nothing when Patchouli is not installed.")
+                .translation("create_hand_made.configuration.guidebook")
+                .push("guidebook");
+        giveGuideBookOnFirstJoin = builder
+                .comment("Give the handbook to every player on their first join (per save).",
+                        "false (default): never hand it out; players get the book with the press-hammer recipe",
+                        "(a vanilla book pressed on a depot by the Press Hammer).",
+                        "true: each player receives one book per save on first login.",
+                        "Only takes effect when Patchouli is installed.")
+                .translation("create_hand_made.configuration.guidebook.give_on_first_join")
+                .define("give_on_first_join", false);
+        builder.pop();
     }
 }

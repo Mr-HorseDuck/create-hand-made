@@ -23,7 +23,7 @@ An addon for [Create](https://www.curseforge.com/minecraft/mc-mods/create) that 
 | **Pointer** | Deploying (DEPLOYING / ITEM_APPLICATION), sneak + right-click to highlight a block |
 | **Stirring Staff** | Hand mixing in a Basin (MIXING + shapeless + auto-brewing) |
 | **Infusion Gun** | Extract / inject fluids, supports item filling recipes |
-| **Bellows** | Apply fan processing via an offhand medium (blasting / smoking / haunting / splashing) |
+| **Bellows** | Apply fan processing via an offhand medium (blasting / smoking / haunting / splashing) — works on depots, belts and **items dropped on the ground** (one item per puff by default, whole stack via config) |
 | **Hand Saw** | Cutting, tree felling, stripping, scraping |
 
 ## Handcrafted Assembly (hand-only production line)
@@ -76,6 +76,20 @@ This mod provides a three-layer recipe API, letting you modify what hand tools c
 Both **datapack** and **KubeJS** are supported. On the KubeJS side there is sugar
 (`event.recipes.create_hand_made.*`: the `tool_recipe` / `bellows_recipe` entry points plus 8 per-tool
 shorthands); for **probabilistic outputs**, install KubeJS Create and use `CreateItem.of(item, chance)`.
+
+## For Mod Authors (Java API)
+
+Since 0.6.2 the mod exposes a Java interop layer: the stable entry point is
+`com.alben.createhandmade.api.CreateHandMadeApi` (`API_VERSION = 1`), plus 41 directly exposed
+`public static` tool methods. There is no public Maven — depend on a local jar with `compileOnly`
+and guard with `ModList.get().isLoaded("create_hand_made")`; **do not make it a hard dependency**.
+
+Three non-negotiable rules: **never call client-side**, **never call twice for one interaction**
+(it duplicates items), **wear and consumption are the caller's job**.
+
+| Document | Contents |
+|---|---|
+| [Java API reference](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/JAVA_API.md) | Stable entry point method by method, the 41 exposed methods grouped by tool, the three rules, pitfalls, minimal integration example |
 
 ## Roadmap
 

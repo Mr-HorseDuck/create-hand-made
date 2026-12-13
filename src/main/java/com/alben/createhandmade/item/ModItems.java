@@ -167,6 +167,12 @@ public class ModItems {
             )
             .register();
 
+    /** 手搓学手册（右键打开 Patchouli 书；Patchouli 可选）。 */
+    public static final ItemEntry<HandbookItem> HANDBOOK = REGISTRATE
+            .item("handbook", HandbookItem::new)
+            .properties(p -> p.stacksTo(1))
+            .register();
+
     public static void register() {
     }
 }

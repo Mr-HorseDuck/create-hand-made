@@ -26,7 +26,7 @@
 | **指杆** | 部署加工（DEPLOYING / ITEM_APPLICATION），潜行右键高亮方块 |
 | **搅拌杖** | 手工搅拌工作盆（MIXING + 无序合成 + 自动酿造） |
 | **灌注枪** | 抽取 / 注入流体，支持物品填充配方 |
-| **风箱** | 用副手介质施加鼓风加工（熔炼 / 烟熏 / 缠魂 / 洗涤） |
+| **风箱** | 用副手介质施加鼓风加工（熔炼 / 烟熏 / 缠魂 / 洗涤），置物台 / 传送带 / **地上的掉落物**都能吹（掉落物一次一件，可配置整组） |
 | **手锯** | 切削、砍树、剥皮、刮铜 |
 
 ## 手工组装（手搓流水线）
@@ -82,6 +82,19 @@
 支持**数据包**和 **KubeJS** 两种方式。KubeJS 侧是 `event.recipes.create_hand_made.*` 语法糖
 （`tool_recipe` / `bellows_recipe` 统一入口 + 8 个工具专属简写）；要写**带概率**的产物，
 额外装 KubeJS Create，即可用 `CreateItem.of(item, chance)`。
+
+## 面向模组作者（Java API）
+
+0.6.2 起对外开放 Java 互操作层：稳定入口 `com.alben.createhandmade.api.CreateHandMadeApi`
+（`API_VERSION = 1`），另有 41 个直接开放的 `public static` 工具方法。
+没有公共 Maven —— 按「`compileOnly` 本地 jar + `ModList.get().isLoaded("create_hand_made")` 守卫」接，
+**别做成硬依赖**。
+
+三条必读红线：**客户端不调**、**不幂等（同一交互只调一次，否则复制物品）**、**耐久与消耗由调用方自己管**。
+
+| 文档 | 内容 |
+|---|---|
+| [Java API 参考](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/JAVA_API.md) | 稳定入口逐方法、41 个开放方法的分组表、三条红线、常见坑、最小接入示例 |
 
 ## 未来展望
 

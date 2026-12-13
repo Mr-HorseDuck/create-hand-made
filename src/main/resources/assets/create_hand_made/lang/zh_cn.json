@@ -136,8 +136,9 @@
   "create_hand_made.configuration.tools.press_hammer.charge_window_ticks": "冲压锤蓄力命中窗口（tick）",
 
   "create_hand_made.configuration.tools.bellows": "风箱",
-  "create_hand_made.configuration.tools.bellows.tooltip": "风箱的蓄力门槛与触媒类型覆盖",
+  "create_hand_made.configuration.tools.bellows.tooltip": "风箱的蓄力门槛、掉落物加工与触媒类型覆盖",
   "create_hand_made.configuration.tools.bellows.charge_ticks": "风箱蓄力时长（tick）",
+  "create_hand_made.configuration.tools.bellows.process_full_stack": "吹掉落物时整组加工",
   "create_hand_made.configuration.bellows_type_overrides": "风箱触媒类型覆盖",
   "create_hand_made.configuration.list_editor.title": "编辑：%s",
   "create_hand_made.configuration.list_editor.hint": "共 %s 条规则，点右侧按钮逐行编辑",
@@ -153,6 +154,22 @@
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "灌注枪的长按门槛与抽取节奏",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "灌注枪长按门槛（tick）",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "灌注枪抽取间隔（tick）",
+
+  "create_hand_made.configuration.guidebook": "手册",
+  "create_hand_made.configuration.guidebook.give_on_first_join": "首登赠送手册",
+
+  "item.create_hand_made.handbook": "手搓学手册",
+  "item.create_hand_made.handbook.no_patchouli": "需要安装 Patchouli 才能打开",
+
+  "create_hand_made.handbook.name": "手搓学手册",
+  "create_hand_made.handbook.subtitle": "用双手完成机械动力的加工流程",
+  "create_hand_made.handbook.landing_text": "这本手册讲 8 把手工工具的用法、三层配方系统怎么改、以及各个配置项在哪。$(br2)版本：$(version)",
+
+  "command.create_hand_made.config.player_only": "这条命令只能由玩家执行",
+  "command.create_hand_made.book.no_patchouli": "未安装 Patchouli，无法发放手册",
+  "command.create_hand_made.book.failed": "手册发放失败（原因见日志）",
+  "command.create_hand_made.book.success": "已向 %s 名玩家发放手册",
+  "command.create_hand_made.book.reset": "已清除 %s 名玩家的「已赠送」标记",
 
   "create_hand_made.recipe.assembly.bellows": "风箱鼓风 · %s",
   "create_hand_made.recipe.assembly.bellows_media_more": "%s（共 %s 种触媒）",

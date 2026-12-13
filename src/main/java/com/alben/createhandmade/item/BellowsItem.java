@@ -8,6 +8,7 @@ import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.simibubi.create.AllSoundEvents;
+import com.simibubi.create.AllTags;
 import com.simibubi.create.api.registry.CreateBuiltInRegistries;
 import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour;
 import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour.TransportedResult;
@@ -18,6 +19,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import com.simibubi.create.foundation.recipe.RecipeApplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -34,6 +36,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
@@ -43,6 +46,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -60,6 +64,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -73,8 +78,8 @@ public class BellowsItem extends Item {
     private static final double PUSH_BASE = 5;
 
     /**
-     * 射线相关的最大有效距离（格）。
-     * 仅在计算"射线终点"和"射线实体检测"时使用；加工判定与爆发粒子不受此限制。
+     * 射线实体检测的距离上限（平方，格）。只是防御性上限：射线本身由
+     * 「视线方向 × 交互距离」算出，正常远不会接近它；命中方块的位置不再参与射线计算。
      */
     private static final long BELLOWS_RAY_MAX_DISTANCE_SQR = 64L * 64L;
 
@@ -211,10 +216,11 @@ public class BellowsItem extends Item {
         Vec3 eye = player.getEyePosition(1);
         Vec3 look = player.getViewVector(1);
 
-        // 射线检测（从眼睛出发，用于判定命中方块）
+        // 射线检测（从眼睛出发，用于判定命中的方块）
+        // ★ 用 clipAir 而不是 level.clip(OUTLINE)：遮挡规则与 Create 的空气流同口径
+        //   （碰撞箱几何 + create:fan_transparent 标签放行），见 clipAir 的注释。
         Vec3 clipEnd = eye.add(look.scale(reach));
-        BlockHitResult hit = level.clip(new ClipContext(eye, clipEnd,
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        BlockHitResult hit = clipAir(level, player, eye, clipEnd);
 
         BlockPos pos = hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
 
@@ -227,8 +233,9 @@ public class BellowsItem extends Item {
 
         // =========================================================
         // ★ 两条独立路径：
-        //   1) 加工 / 爆发粒子 → 用原始 pos（物理结构坐标也可），不受距离限制
-        //   2) 射线粒子渲染 / 射线实体检测 → 用 rayTarget，超出正常距离时回退到视线方向
+        //   1) 加工 / 爆发粒子 → 用原始 pos（物理结构坐标也可），由方块射线决定
+        //   2) 射线粒子 / 射线实体检测 → 方向恒定为视线方向，长度止于第一个方块
+        //      （命中点取 level.clip 的 getLocation，不再用方块中心）
         // =========================================================
 
         // ---- 路径 1：加工（原样使用 pos） ----
@@ -246,17 +253,42 @@ public class BellowsItem extends Item {
         FanProcessingType effectType = pickedType[0] != null ? pickedType[0] : type;
         typeId = getTypeId(effectType);
 
-        // ---- 路径 2：射线（独立计算终点） ----
-        boolean posDistanceAbnormal = pos != null
-                && pos.distSqr(player.blockPosition()) > BELLOWS_RAY_MAX_DISTANCE_SQR;
-        Vec3 rayTarget = (pos != null && !posDistanceAbnormal)
-                ? Vec3.atCenterOf(pos).add(0, 0.5, 0)
-                : eye.add(look.scale(reach));
+        // ---- 路径 2：射线（方向恒定，止于第一个方块） ----
+        // ★ 以前终点取「命中方块的中心 +0.5 格」，于是射线会跟着准心命中的东西变形：
+        //   对着地面吹 → 终点掉到地面高度（贴地、明显向下弯）；对着墙吹 → 射线缩短并偏向墙心。
+        //   现在终点直接用 level.clip 的【命中点】：它本身就落在视线上，所以方向永远等于视线方向；
+        //   没有命中方块时 clip 返回的就是 eye + look * reach，长度固定。
+        //   于是：方向不再变形，同时仍然被方块截断 —— 不会穿墙吹到后面的东西。
+        Vec3 rayTarget = hit.getLocation();
 
         // 射线实体检测：沿 [origin, rayTarget]
         List<Entity> hitEntities = findEntitiesInRay(level, player, origin, rayTarget);
+        boolean processedItem = false;
         for (Entity e : hitEntities) {
             pushEntity(e, origin, rayTarget);
+
+            // ★ 掉落物：先判定"能不能加工"，加工不了才按原版那样烧掉。
+            //   旧实现是无条件 applyEntityEffectNow —— 鼓风熔炼的 igniteForSeconds(10) + hurt(4)
+            //   直接打在只有 5 点 health 的 ItemEntity 上，物品既没被加工、又很快被打死。
+            if (e instanceof ItemEntity itemEntity) {
+                BlowOutcome outcome = applyToItemEntity(level, itemEntity, candidateIds,
+                        effective.preferred(), pickedType);
+                if (outcome == BlowOutcome.PROCESSED) {
+                    processedItem = true;
+                    continue;   // 加工成功 ⇒ 不再施加任何实体效果
+                }
+                if (outcome == BlowOutcome.ALREADY_PROCESSED) {
+                    // 已经是这种介质的产物：不再加工，也**绝不**烧它（Create 的"只加工一次"锁）
+                    continue;
+                }
+                // NO_RECIPE ⇒ 学原版：让介质把它烧掉。
+                // 只施加"介质首选类型"这一种效果，避免多触媒时熔炼 4 + 洗涤 2 叠加成一击必杀。
+                if (type != null && !itemEntity.isRemoved()) {
+                    applyEntityEffectNow(type, itemEntity, level);
+                }
+                continue;
+            }
+
             // ★ 实体效果：先给"物品选中/最高优先级"的类型，再补一次"最高优先级类型"。
             //   介质同时被 CMC 和龙+ 认领时（沙子、龙首等），物品加工只能走其中一方；
             //   如果实体效果也只听物品选型，CMC 的生物转化就永远不触发 —— 所以补齐第二次。
@@ -279,6 +311,7 @@ public class BellowsItem extends Item {
                 // （已由上面的候选遍历覆盖）
             }
         }
+        processed |= processedItem;
 
         // 音效
         if (processed) {
@@ -296,8 +329,8 @@ public class BellowsItem extends Item {
         stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
 
         // 广播：
-        //   blastPos / stacks → 加工爆发用（原始 pos）
-        //   origin / rayTarget → 射线粒子渲染用（安全距离）
+        //   blastPos / stacks → 加工爆发用（原始 pos，没有命中方块就不放爆发）
+        //   origin / rayTarget → 射线粒子渲染用（方向 = 视线，长度止于第一个方块）
         //   spawnBlast → 只有加工成功才触发末端爆发
         broadcastBellows(
                 level,
@@ -338,6 +371,52 @@ public class BellowsItem extends Item {
             }
         }
         return result;
+    }
+
+    /**
+     * 与 Create 空气流同口径的射线遮挡判定。
+     *
+     * <p>{@code AirCurrent#getFlowLimit} 的规则：{@code create:fan_transparent} 标签里的方块永远放行；
+     * 碰撞箱为空（或横截面上有洞）的方块也放行；整方块拦下。射线能复刻的是前两条的几何部分：
+     * <b>用碰撞箱几何（COLLIDER）而不是准心形状（OUTLINE），并跳过 fan_transparent 标签</b>。
+     * 于是树叶、栅栏、铁栏杆、铜格栅、营火、火把花草这些"气流能过"的东西不再挡住风箱；
+     * 玻璃 / 石头这类整方块照旧拦截；半砖台阶由碰撞箱几何天然处理（射线掠过就过，撞到截面才停）。</p>
+     *
+     * <p>实现：先做一次普通 clip；若命中的方块在标签里，就把起点挪到该方块格子的出射面之外再 clip，
+     * 直到命中实体方块或射线走完，循环上限 24 次（正常一次就结束）。标签是数据包内容，
+     * 整合包 / 附属模组往里加方块后会自动生效。</p>
+     */
+    private static BlockHitResult clipAir(Level level, Player player, Vec3 from, Vec3 to) {
+        Vec3 delta = to.subtract(from);
+        double total = delta.length();
+        if (total < 1.0E-6) return missAt(to, Direction.UP);
+        Vec3 dir = delta.scale(1.0 / total);
+
+        Vec3 start = from;
+        for (int guard = 0; guard < 24; guard++) {
+            BlockHitResult hit = level.clip(new ClipContext(start, to,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            if (hit.getType() != HitResult.Type.BLOCK) return hit;
+
+            BlockState state = level.getBlockState(hit.getBlockPos());
+            if (!AllTags.AllBlockTags.FAN_TRANSPARENT.matches(state)) return hit;
+
+            // 这块要像空气一样穿过去：把起点挪到该方块格子的出射面之外
+            BlockPos pos = hit.getBlockPos();
+            AABB cell = new AABB(pos.getX() - 1.0E-3, pos.getY() - 1.0E-3, pos.getZ() - 1.0E-3,
+                    pos.getX() + 1.0 + 1.0E-3, pos.getY() + 1.0 + 1.0E-3, pos.getZ() + 1.0 + 1.0E-3);
+            Vec3 exit = cell.clip(to, start).orElse(hit.getLocation());
+            Vec3 next = exit.add(dir.scale(0.01));
+            if (next.distanceToSqr(from) <= start.distanceToSqr(from) + 1.0E-9) {
+                return hit;   // 推不动（贴面 / 退化），当命中处理，避免死循环
+            }
+            start = next;
+        }
+        return missAt(to, Direction.getNearest(dir.x, dir.y, dir.z));
+    }
+
+    private static BlockHitResult missAt(Vec3 location, Direction direction) {
+        return BlockHitResult.miss(location, direction, BlockPos.containing(location));
     }
 
     /** 参考鼓风的实体过滤逻辑 */
@@ -719,6 +798,215 @@ public class BellowsItem extends Item {
         });
 
         return success[0];
+    }
+
+    // ================= 掉落物加工 =================
+
+    /** 一次鼓风对掉落物的三种结果。 */
+    public enum BlowOutcome {
+        /** 加工成功：产物已就位，并打上了"已被该类型加工"的标记（复用 Create 的 NBT）。 */
+        PROCESSED,
+        /** 这件物品已经被<b>这种</b>介质加工过 —— 不再加工，也<b>不许烧</b>。 */
+        ALREADY_PROCESSED,
+        /** 所有候选类型都吃不下：可以按介质效果烧掉。 */
+        NO_RECIPE
+    }
+
+    /**
+     * 对一件<b>掉落物</b>施加一次鼓风加工。
+     *
+     * <p><b>为什么掉落物必须单独走一条路：</b>Create 的气流对 {@code ItemEntity} 是「加工」而不是
+     * 「施加实体效果」——{@code AirCurrent#tickAffectedEntities} 里对 {@code ItemEntity} 走
+     * {@code FanProcessing.canProcess / applyProcessing} 之后直接 {@code continue}，<b>从不</b>调
+     * {@code affectEntity}。之前的实现在射线循环里对所有实体一律 {@code applyEntityEffectNow}：
+     * 鼓风熔炼会 {@code igniteForSeconds(10)} 再 {@code hurt(fanLava, 4)}，而 {@code ItemEntity}
+     * 只有 5 点 health —— 物品既没被加工、又被当成生物打，一两次就成了"风箱吞物品"。</p>
+     *
+     * <p><b>加工不了才燃烧</b>（学原版）：返回 {@link BlowOutcome#NO_RECIPE} 时调用方会对这件掉落物
+     * 施加介质首选类型的 {@code affectEntity}，于是"热风烧掉没有配方的物品"照样成立 ——
+     * 只是这次<b>先判定加工、再决定烧不烧</b>，而不是无条件打一顿。</p>
+     *
+     * <p><b>只加工一次</b>（与 Create 对齐）：加工成功后把 {@code CreateData.Processing = {Type, Time:-1}}
+     * 写进实体。Create 的 {@code FanProcessing.canProcess} 见到 {@code Time == -1} 直接返回 false，
+     * 且只有"换了类型"才会重新计时 —— 所以同一介质再吹不会二次加工、也不会把产物烧掉；
+     * 换成另一种触媒（不同类型）仍然可以继续加工，这正是 Create 允许的"多级加工"。</p>
+     *
+     * <p><b>一次只吃一个</b>：默认从堆叠里扣 1 个原料、产出 1 份（其余原样留在堆里），
+     * 与"一口手搓"的分量相称；{@code tools.bellows.process_full_stack = true} 时整组一起加工。</p>
+     *
+     * @param pickedOut 长度 ≥1 时把实际选中的类型回填到 {@code [0]}
+     * @return {@link BlowOutcome}；只有 {@code NO_RECIPE} 才意味着"可以烧"
+     */
+    public static BlowOutcome applyToItemEntity(Level level, ItemEntity itemEntity,
+                                                List<ResourceLocation> candidateIds,
+                                                @Nullable ResourceLocation preferred,
+                                                FanProcessingType[] pickedOut) {
+        if (level.isClientSide) return BlowOutcome.NO_RECIPE;
+
+        ItemStack stack = itemEntity.getItem();
+        if (stack.isEmpty()) return BlowOutcome.NO_RECIPE;
+
+        // ★ 与 Create 对齐的"只加工一次"锁（见方法注释）：
+        //   同一类型不再处理这件物品；把它从候选里摘掉，是为了让"全都不吃"走向 ALREADY_PROCESSED
+        //   而不是 NO_RECIPE —— 否则产物会被当成"没配方"再烧一次。
+        ResourceLocation spentType = processedType(itemEntity);
+        List<ResourceLocation> candidates = candidateIds;
+        boolean spentInCandidates = false;
+        if (spentType != null) {
+            List<ResourceLocation> filtered = new ArrayList<>(candidateIds.size());
+            for (ResourceLocation id : candidateIds) {
+                if (id.equals(spentType)) spentInCandidates = true;
+                else filtered.add(id);
+            }
+            candidates = filtered;
+        }
+        if (spentInCandidates && candidates.isEmpty()) return BlowOutcome.ALREADY_PROCESSED;
+
+        // 这次吃几个：默认 1 个（一口只吃一个），配置开启后整组
+        int consumed = ServerConfig.INSTANCE.bellowsProcessFullStack.get() ? stack.getCount() : 1;
+        ItemStack input = stack.copyWithCount(consumed);
+
+        // 选型与置物台 / 传送带完全同一套：先筛"吃得下"，再按有效优先级取一个
+        // （匹配只看物品种类、与数量无关，所以拿 count=1 探路）
+        BestMediaType best = selectBestType(level, input.copyWithCount(1), candidates, preferred);
+
+        FanProcessingType chosen = null;
+        List<ItemStack> results = null;
+        if (best != null) {
+            results = processWith(level, input, best.type(), best.l3Recipe());
+            if (results != null && !results.isEmpty()) chosen = best.type();
+        }
+
+        // ★ 首选类型吃不下时，按有效优先级继续试其余候选。
+        //   前提：一个触媒物品可以同时对应多个鼓风类型（不是"双手各持一个"）—— 例如
+        //   `#minecraft:sand` 同时在 dndesires:sanding 与 create_more_catalysts:sand_blow 里，
+        //   `create:blaze_burner` 同时在 create:blasting / create:smoking / dndesires:seething 里。
+        //   而 Create 的 BlastingType.canProcess 对任何非抗火物品都返回 true（它的语义是"能烧"），
+        //   属于"说能吃、process 却返回空"的类型；只要有这种类型占住了首选位，
+        //   后面的真能加工的类型就会被跳过、物品最终被烧掉。
+        //   现有组合里这种情况很少（CMC 的 canProcess 是查自己配方表，DnD seething 优先级 1200
+        //   本来就压过 blasting 的 100），所以这段主要是防御：配置强制某类型优先、或将来出现
+        //   不准的 canProcess 时才真正生效。
+        if (chosen == null && !candidates.isEmpty()) {
+            List<Map.Entry<ResourceLocation, FanProcessingType>> rest = new ArrayList<>();
+            for (ResourceLocation id : candidates) {
+                if (best != null && id.equals(best.id())) continue;
+                FanProcessingType candidate = CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id);
+                if (candidate != null) rest.add(Map.entry(id, candidate));
+            }
+            rest.sort((x, y) -> Integer.compare(
+                    priorityOf(y.getKey(), y.getValue(), preferred),
+                    priorityOf(x.getKey(), x.getValue(), preferred)));
+
+            for (Map.Entry<ResourceLocation, FanProcessingType> entry : rest) {
+                RecipeHolder<HandMadeBellowsRecipe> l3 =
+                        findL3BellowsRecipe(level, input.copyWithCount(1), entry.getKey());
+                List<ItemStack> r = processWith(level, input, entry.getValue(), l3);
+                if (r == null || r.isEmpty()) continue;
+                chosen = entry.getValue();
+                results = r;
+                break;
+            }
+        }
+
+        // 所有候选都吃不下 = 这件介质处理不了它（典型：熔炼类对没有熔炼配方的物品返回空列表）
+        if (chosen == null || results == null || results.isEmpty())
+            return spentInCandidates ? BlowOutcome.ALREADY_PROCESSED : BlowOutcome.NO_RECIPE;
+
+        // 去掉"输入容器的空壳"（与 applyToTarget 同口径）
+        results = dropContainerRemainder(input.copyWithCount(1), results);
+
+        List<ItemStack> cleaned = new ArrayList<>(results.size());
+        for (ItemStack result : results) {
+            if (!result.isEmpty()) cleaned.add(result);
+        }
+        if (cleaned.isEmpty())
+            return spentInCandidates ? BlowOutcome.ALREADY_PROCESSED : BlowOutcome.NO_RECIPE;
+
+        if (pickedOut != null && pickedOut.length > 0) pickedOut[0] = chosen;
+        chosen.spawnProcessingParticles(level, itemEntity.position());
+
+        ResourceLocation chosenId = CreateBuiltInRegistries.FAN_PROCESSING_TYPE.getKey(chosen);
+
+        // 扣掉这一次的原料：
+        //   扣完正好空 → 复用这个实体装第一份产出（省一次实体增删，tickCount / age /
+        //   pickupDelay 都留着，原版 40 tick 的合并照常生效），实体打上"已加工"标记；
+        //   还有剩 → 剩余的料留在实体里（生料，必须清掉标记），产出另外生成。
+        ItemStack remaining = stack.copy();
+        remaining.shrink(consumed);
+        if (remaining.isEmpty()) {
+            itemEntity.setItem(cleaned.remove(0));
+            markProcessed(itemEntity, chosenId);
+        } else {
+            itemEntity.setItem(remaining);
+            clearProcessed(itemEntity);
+        }
+
+        for (ItemStack additional : cleaned) {
+            markProcessed(spawnItem(level, itemEntity, additional), chosenId);
+        }
+        return BlowOutcome.PROCESSED;
+    }
+
+    /**
+     * 读"这件掉落物被哪个类型加工过"。
+     *
+     * <p>直接复用 Create 自己的结构 {@code CreateData.Processing.{Type, Time}}：
+     * {@code Time > 0} 表示还在计时（没完成），{@code Time <= 0} 才是"已用完"
+     * （Create 在自己加工完成的那一 tick 会把 Time 停在 0，下一 tick 才变 -1；这里把 0 也算作已用完）。</p>
+     */
+    @Nullable
+    private static ResourceLocation processedType(ItemEntity entity) {
+        CompoundTag nbt = entity.getPersistentData();
+        if (!nbt.contains("CreateData")) return null;
+        CompoundTag createData = nbt.getCompound("CreateData");
+        if (!createData.contains("Processing")) return null;
+        CompoundTag processing = createData.getCompound("Processing");
+        if (processing.getInt("Time") > 0) return null;
+        return ResourceLocation.tryParse(processing.getString("Type"));
+    }
+
+    /**
+     * 打上"已被该类型加工"的标记，写的是 Create 自己的 NBT 结构。
+     *
+     * <p>{@code Time = -1} 是刻意值：Create 的 {@code FanProcessing.canProcess} 见到它直接返回 false，
+     * 所以这件产物<b>扔进真正的鼓风机气流里也不会再被加工或销毁</b>；换成别的类型才会重新计时。</p>
+     */
+    private static void markProcessed(ItemEntity entity, @Nullable ResourceLocation typeId) {
+        if (typeId == null) return;
+        CompoundTag nbt = entity.getPersistentData();
+        if (!nbt.contains("CreateData")) nbt.put("CreateData", new CompoundTag());
+        CompoundTag createData = nbt.getCompound("CreateData");
+        if (!createData.contains("Processing")) createData.put("Processing", new CompoundTag());
+        CompoundTag processing = createData.getCompound("Processing");
+        processing.putString("Type", typeId.toString());
+        processing.putInt("Time", -1);
+    }
+
+    /** 清掉"已加工"标记：实体里重新装回生料时用（否则这堆料会被当成产物跳过）。 */
+    private static void clearProcessed(ItemEntity entity) {
+        CompoundTag nbt = entity.getPersistentData();
+        if (!nbt.contains("CreateData")) return;
+        CompoundTag createData = nbt.getCompound("CreateData");
+        createData.remove("Processing");
+        if (createData.isEmpty()) nbt.remove("CreateData");
+    }
+
+    /** 在掉落物原位、同速度生成一件产出（交给原版的 ItemEntity 合并逻辑收拢）。 */
+    private static ItemEntity spawnItem(Level level, ItemEntity at, ItemStack stack) {
+        ItemEntity extra = new ItemEntity(level, at.getX(), at.getY(), at.getZ(), stack);
+        extra.setDeltaMovement(at.getDeltaMovement());
+        level.addFreshEntity(extra);
+        return extra;
+    }
+
+    /** 用给定类型跑一次加工：有 L3 命中就走 L3 配方，否则走 L1 的 {@code type.process}。 */
+    @Nullable
+    private static List<ItemStack> processWith(Level level, ItemStack input, FanProcessingType type,
+                                               @Nullable RecipeHolder<HandMadeBellowsRecipe> l3Recipe) {
+        return l3Recipe != null
+                ? RecipeApplier.applyRecipeOn(level, input, l3Recipe.value(), true)
+                : type.process(input, level);
     }
 
     /**

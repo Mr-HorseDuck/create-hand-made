@@ -197,6 +197,15 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
+// Patchouli 的 book.json 里用 ${mod_version} 当宏（书里 $(version) 会展开成它）。
+// ⚠ 它不在 src/main/templates 里，所以 generateModMetadata 不会处理 —— 必须在 processResources 里单独展开，
+//   否则 ${mod_version} 会原样进包，Patchouli 展开宏时变成自我递归（日志里 "10 iterations without fixpoint"）。
+processResources {
+    filesMatching('data/create_hand_made/patchouli_books/*/book.json') {
+        expand(mod_version: mod_version)
+    }
+}
+
 // ------------------ 发布配置------------------
 publishing {
     publications {

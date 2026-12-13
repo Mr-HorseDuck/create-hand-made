@@ -1,0 +1,28 @@
+{
+  "name": "Config and file locations",
+  "category": "create_hand_made:config",
+  "icon": "minecraft:comparator",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Config file",
+      "text": "Main: $(c)saves/<world>/serverconfig/create_hand_made-server.toml$()$(br2)Client side settings live next to the game at $(c)config/create_hand_made-client.toml$()."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Server-authoritative",
+      "text": "All timing values (durations, cooldowns, windup, particle level) are decided by the $(l)server$() and synced to clients, so on a multiplayer server what you see is what the server actually uses.$(br2)Editable in singleplayer, read-only elsewhere."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Applying changes",
+      "text": "Edited the file by hand? Reconnect to the world (or restart the server) for the values to take effect — the server pushes its config to clients on join."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "In-game GUI",
+      "text": "The config button in the mod list edits the same settings, one category on the left per TOML section.$(br2)The screen is $(l)built in$() - no extra config mod required."
+    }
+  ]
+}

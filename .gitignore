@@ -56,3 +56,7 @@ run2/
 runs/
 PROJECT_STATE.md
 DEV_NOTES.md
+
+# 本地工具/临时产物
+.dsh/
+*-handbook-pack.zip
