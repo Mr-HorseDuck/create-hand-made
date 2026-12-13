@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ModDataComponents;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.network.FluidParticlesPacket;
 import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
@@ -633,47 +634,60 @@ public class InfusionGunItem extends Item {
 
         boolean[] success = {false};
 
+        // ★ 批量加工附魔：一次注入按等级连做 N 次（2/4/8），耐久仍只扣 1 点。
+        //   每份都重新判定「还需要多少流体」，不够就停 —— 部分完成、已灌的保留。
+        int batch = BatchCrafting.batchSize(level, gun);
+        int[] fluidLeft = {contents.fluid().getAmount()};
+
         handler.handleProcessingOnAllItems(item -> {
             if (success[0]) return TransportedResult.doNothing();
             ItemStack stack = item.stack;
             if (stack.isEmpty()) return TransportedResult.doNothing();
 
-            // 1. FillingRecipe（Create 的 + L3 独占的，见 findFillingRecipe）
-            RecipeHolder<? extends StandardProcessingRecipe<?>> recipe =
-                    findFillingRecipe(level, stack, contents.fluid());
-            if (recipe != null) {
-                int required = requiredFluidOf(recipe.value()).amount();
-                if (contents.fluid().getAmount() < required) return TransportedResult.doNothing();
+            int done = 0;
+            List<ItemStack> allResults = new ArrayList<>();
+            while (done < batch && done < stack.getCount()) {
+                // 逐份判定：用「剩余流体」当快照，避免把已经花掉的量再算一遍
+                FluidStack available = contents.fluid().copyWithAmount(fluidLeft[0]);
 
-                List<ItemStack> results = recipe.value().rollResults(level.random);
+                // 1. FillingRecipe（Create 的 + L3 独占的，见 findFillingRecipe）
+                RecipeHolder<? extends StandardProcessingRecipe<?>> recipe =
+                        findFillingRecipe(level, stack, available);
+                if (recipe != null) {
+                    int required = requiredFluidOf(recipe.value()).amount();
+                    if (fluidLeft[0] < required) break;
+                    allResults.addAll(recipe.value().rollResults(level.random));
+                    fluidLeft[0] -= required;
+                    done++;
+                    continue;
+                }
 
-                success[0] = true;
-                setContents(gun, contents.withDrain(required));
-                broadcastFluidParticles(level, pos, contents.fluid());
+                // 2. GenericItemFilling
+                if (GenericItemFilling.canItemBeFilled(level, stack)) {
+                    int required = GenericItemFilling.getRequiredAmountForItem(level, stack, available);
+                    if (required <= 0 || fluidLeft[0] < required) break;
+                    ItemStack simulatedResult = GenericItemFilling.fillItem(
+                            level, required, stack.copy(), available.copy());
+                    if (simulatedResult.isEmpty()) break;
+                    allResults.add(simulatedResult);
+                    fluidLeft[0] -= required;
+                    done++;
+                    continue;
+                }
 
-                return finishInject(item, stack, results);
+                break;
             }
 
-            // 2. GenericItemFilling
-            if (GenericItemFilling.canItemBeFilled(level, stack)) {
-                int required = GenericItemFilling.getRequiredAmountForItem(level, stack, contents.fluid());
-                if (required <= 0) return TransportedResult.doNothing();
-                if (contents.fluid().getAmount() < required) return TransportedResult.doNothing();
+            if (done == 0) return TransportedResult.doNothing();
 
-                ItemStack simulatedResult = GenericItemFilling.fillItem(
-                        level, required, stack.copy(), contents.fluid().copy());
-                if (simulatedResult.isEmpty()) return TransportedResult.doNothing();
-
-                success[0] = true;
-                setContents(gun, contents.withDrain(required));
-                broadcastFluidParticles(level, pos, contents.fluid());
-
-                List<ItemStack> results = new ArrayList<>();
-                results.add(simulatedResult);
-                return finishInject(item, stack, results);
+            success[0] = true;
+            int consumed = contents.fluid().getAmount() - fluidLeft[0];
+            if (consumed > 0) {
+                setContents(gun, contents.withDrain(consumed));
             }
+            broadcastFluidParticles(level, pos, contents.fluid());
 
-            return TransportedResult.doNothing();
+            return finishInjectCount(item, stack, allResults, done);
         });
 
         if (success[0]) {
@@ -712,6 +726,33 @@ public class InfusionGunItem extends Item {
             leftStack.stack = left;
             return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         }
+    }
+
+    /** 与 {@link #finishInject} 相同，但一次扣掉 {@code done} 个原料（批量加工用）。 */
+    public static TransportedResult finishInjectCount(TransportedItemStack item, ItemStack stack,
+                                                      List<ItemStack> results, int done) {
+        ItemStack left = stack.copy();
+        left.setCount(stack.getCount() - done);
+
+        List<TransportedItemStack> outputs = new ArrayList<>();
+        for (ItemStack result : results) {
+            if (result.isEmpty()) continue;
+            TransportedItemStack copy = item.copy();
+            copy.stack = result;
+            outputs.add(copy);
+        }
+        if (outputs.isEmpty()) {
+            if (left.isEmpty()) return TransportedResult.removeItem();
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertTo(leftStack);
+        }
+        if (left.isEmpty()) {
+            return TransportedResult.convertTo(outputs);
+        }
+        TransportedItemStack leftStack = item.copy();
+        leftStack.stack = left;
+        return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
     }
 
     // ================== 存入流体容器（保留原逻辑） ==================
