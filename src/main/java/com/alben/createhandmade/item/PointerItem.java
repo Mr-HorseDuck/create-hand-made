@@ -317,6 +317,14 @@ public class PointerItem extends Item {
 
         return success[0];
     }
+    /**
+     * 查一条指杆能执行的应用配方。
+     *
+     * <p>★ <b>有意不支持砂纸抛光</b>（{@code create:sandpaper_polishing}）：那类配方只有<b>一个</b>输入
+     * （被抛光物），"砂纸"是 {@code SandPaperItem} 的硬编码判据、并不写在配方里；而下面的候选集
+     * 建立在"两槽（目标 + 手持）"的应用配方模型上（{@link RecipeWrapper}），结构对不上。
+     * 玩家仍可直接一手砂纸一手物品右键打磨，机械手那条路径照旧。</p>
+     */
     public static RecipeHolder<?> findRecipe(Level level, ItemStack target, ItemStack tool) {
         ItemStackHandler tempInv = new ItemStackHandler(2);
         tempInv.setStackInSlot(0, target);
