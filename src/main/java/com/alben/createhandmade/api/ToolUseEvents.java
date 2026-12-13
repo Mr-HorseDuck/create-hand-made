@@ -2,10 +2,11 @@ package com.alben.createhandmade.api;
 
 import com.alben.createhandmade.Config;
 import com.alben.createhandmade.recipe.ToolType;
+import net.fabricmc.fabric.api.event.Event;
+import net.fabricmc.fabric.api.event.EventFactory;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.MinecraftForge;
 
 import javax.annotation.Nullable;
 
@@ -30,6 +31,30 @@ import javax.annotation.Nullable;
  */
 public final class ToolUseEvents {
 
+    /**
+     * 监听器合同。
+     *
+     * // PORT NOTE: Forge 版用 {@code @SubscribeEvent} + MinecraftForge.EVENT_BUS 分发；
+     * // PORT NOTE: Fabric 上改成一个普通的函数式接口 + 静态 Event 字段。接入方这么写：
+     * // PORT NOTE:   ToolUseEvents.TOOL_USED.register(e -> ...);
+     * // PORT NOTE: 返回的 Event 同样支持 .register(Identifier, listener) 做可移除/可覆盖的注册。
+     */
+    @FunctionalInterface
+    public interface Listener {
+        void onToolUsed(HandMadeToolUsedEvent event);
+    }
+
+    /**
+     * 全局唯一的工具使用回调。按注册顺序依次调用所有监听器；任何一个抛异常都会中断后续监听器，
+     * 因此监听器内部请自行 try/catch。
+     */
+    public static final Event<Listener> TOOL_USED = EventFactory.createArrayBacked(Listener.class,
+            listeners -> event -> {
+                for (Listener listener : listeners) {
+                    listener.onToolUsed(event);
+                }
+            });
+
     private ToolUseEvents() {
     }
 
@@ -47,7 +72,7 @@ public final class ToolUseEvents {
         if (level == null || level.isClientSide || pos == null) return;
         if (!Config.INSTANCE.apiFireToolUsedEvents.get()) return;
 
-        MinecraftForge.EVENT_BUS.post(new HandMadeToolUsedEvent(
+        TOOL_USED.invoker().onToolUsed(new HandMadeToolUsedEvent(
                 tool, level, pos,
                 toolStack != null ? toolStack : ItemStack.EMPTY,
                 target));

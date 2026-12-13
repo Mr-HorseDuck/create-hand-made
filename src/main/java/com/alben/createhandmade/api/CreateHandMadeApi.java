@@ -22,11 +22,18 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
+// PORT NOTE: 原先这五行是 net.minecraftforge.fluids.FluidStack / IFluidHandler /
+// PORT NOTE: net.minecraftforge.items.IItemHandler / ItemStackHandler / wrapper.RecipeWrapper。
+// PORT NOTE: porting_lib 2.3.13 已无 IItemHandler/IFluidHandler 接口（全量 jar tf 扫描确认）：
+// PORT NOTE:   - 物品处理器 -> SlottedStackStorage（有 getStackInSlot/setStackInSlot/insertSlot/extractSlot/getSlotCount）
+// PORT NOTE:   - 流体处理器 -> Fabric Transfer API 的 Storage<FluidVariant>
+// PORT NOTE:     （不用 porting_lib 的 FluidTank：它是 SingleVariantStorage 的具体子类，不能当能力查询的返回类型）
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import io.github.fabricators_of_create.porting_lib.transfer.item.SlottedStackStorage;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -439,8 +446,8 @@ public final class CreateHandMadeApi {
      * @param filter        过滤产物，null 表示不过滤
      */
     public static HandMadeResult grindMortarOnce(Level level, LivingEntity entity, ItemStack mortar,
-                                                 @Nullable IItemHandler inputInv,
-                                                 @Nullable IItemHandler outputInv,
+                                                 @Nullable SlottedStackStorage inputInv,
+                                                 @Nullable SlottedStackStorage outputInv,
                                                  @Nullable FilterItemStack filter,
                                                  boolean crusherMortar) {
         return grindMortarOnce(level, entity, mortar, inputInv, outputInv, filter, crusherMortar, false);
@@ -452,8 +459,8 @@ public final class CreateHandMadeApi {
      * @param simulate true = 只判定「有候选材料 + 有配方 + 过滤器放行」，不取料、不摇结果、不扣耐久
      */
     public static HandMadeResult grindMortarOnce(Level level, LivingEntity entity, ItemStack mortar,
-                                                 @Nullable IItemHandler inputInv,
-                                                 @Nullable IItemHandler outputInv,
+                                                 @Nullable SlottedStackStorage inputInv,
+                                                 @Nullable SlottedStackStorage outputInv,
                                                  @Nullable FilterItemStack filter,
                                                  boolean crusherMortar, boolean simulate) {
         if (level == null) return HandMadeResult.INVALID_TARGET;
@@ -467,9 +474,15 @@ public final class CreateHandMadeApi {
 
     // ==================== 灌注枪（写操作） ====================
 
-    /** 方块在该位置的流体处理器；无返回 null。只读查询，不改变世界。 */
+    /**
+     * 方块在该位置的流体处理器；无返回 null。只读查询，不改变世界。
+     *
+     * // PORT NOTE: Forge 版返回 IFluidHandler（Block#getCapability(ForgeCapabilities.FLUID_HANDLER)）。
+     * // PORT NOTE: Fabric 对位是 Transfer API 的 Storage<FluidVariant>（FluidStorage.SIDED.find），
+     * // PORT NOTE: 这里直接透传 InfusionGunItem.getFluidHandler 的返回类型。
+     */
     @Nullable
-    public static IFluidHandler fluidHandlerAt(Level level, BlockPos pos) {
+    public static Storage<FluidVariant> fluidHandlerAt(Level level, BlockPos pos) {
         if (level == null || pos == null) return null;
         return InfusionGunItem.getFluidHandler(level, pos);
     }

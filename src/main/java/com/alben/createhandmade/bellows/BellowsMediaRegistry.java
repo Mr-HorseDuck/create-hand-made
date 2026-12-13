@@ -6,6 +6,7 @@ import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllTags;
 import com.simibubi.create.api.registry.CreateBuiltInRegistries;
 import com.simibubi.create.content.kinetics.fan.processing.FanProcessingType;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -18,8 +19,6 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -208,7 +207,7 @@ public class BellowsMediaRegistry {
 
             // fluids
             for (ResourceLocation fluidId : file.fluids()) {
-                Fluid fluid = ForgeRegistries.FLUIDS.getValue(fluidId);
+                Fluid fluid = BuiltInRegistries.FLUID.get(fluidId);
                 if (fluid == null || fluid == Fluids.EMPTY) {
                     CreateHandMade.LOGGER.warn(
                             "bellows_media: unknown fluid {} for type {} (ignored)", fluidId, typeId);
@@ -265,8 +264,9 @@ public class BellowsMediaRegistry {
         AUTO_MAP = Map.copyOf(frozen);
         AUTO_FLUID_MEDIA = freezeFluids(fluids);
 
-        // 诊断
-        if (Config.INSTANCE.debugEnabled.get()) {
+        // 诊断（配置可能还没加载：Fabric 上首次数据包 reload 早于 fcap 的配置加载，
+        // 直接 get() 会在开发环境抛 "Cannot get config value before config is loaded"）
+        if (Config.SPEC.isLoaded() && Config.INSTANCE.debugEnabled.get()) {
             Map<String, Integer> perType = new java.util.TreeMap<>();
             map.forEach((item, ids) -> ids.forEach(id -> {
                 if (isSuppressed(item, id)) return;
@@ -284,7 +284,7 @@ public class BellowsMediaRegistry {
             for (Map.Entry<ResourceLocation, List<ResourceLocation>> e : BUILT_IN_TYPE_MEDIA.entrySet()) {
                 List<String> items = new ArrayList<>();
                 for (Item item : builtInMediaFor(e.getKey())) {
-                    items.add(String.valueOf(ForgeRegistries.ITEMS.getKey(item)));
+                    items.add(String.valueOf(BuiltInRegistries.ITEM.getKey(item)));
                 }
                 builtIn.put(e.getKey().toString(),
                         "registered=" + isRegisteredFanType(e.getKey()) + " items=" + items);
@@ -317,7 +317,7 @@ public class BellowsMediaRegistry {
         int bucketlessFluids = 0;
 
         // block tags
-        for (TagKey<Block> tagKey : ForgeRegistries.BLOCKS.tags().getTagNames().toList()) {
+        for (TagKey<Block> tagKey : BuiltInRegistries.BLOCK.getTagNames().toList()) {
     ResourceLocation tagId = tagKey.location();
     ResourceLocation typeId = catalystTypeIdFor(tagId);
     if (typeId == null) continue;
@@ -335,7 +335,7 @@ public class BellowsMediaRegistry {
 }
 
         // item tags
-        for (TagKey<Item> tagKey : ForgeRegistries.ITEMS.tags().getTagNames().toList()) {
+        for (TagKey<Item> tagKey : BuiltInRegistries.ITEM.getTagNames().toList()) {
     ResourceLocation tagId = tagKey.location();
     ResourceLocation typeId = catalystTypeIdFor(tagId);
     if (typeId == null) continue;
@@ -348,7 +348,7 @@ public class BellowsMediaRegistry {
 }
 
         // fluid tags
-        for (TagKey<Fluid> tagKey : ForgeRegistries.FLUIDS.tags().getTagNames().toList()) {
+        for (TagKey<Fluid> tagKey : BuiltInRegistries.FLUID.getTagNames().toList()) {
     ResourceLocation tagId = tagKey.location();
     ResourceLocation typeId = catalystTypeIdFor(tagId);
     if (typeId == null) continue;
@@ -370,7 +370,7 @@ public class BellowsMediaRegistry {
     /** 按 id 后缀识别染料桶。 */
     private static void scanItemPatterns(Map<Item, List<ResourceLocation>> map) {
         int matched = 0;
-        for (ResourceLocation itemId : ForgeRegistries.ITEMS.getKeys()) {
+        for (ResourceLocation itemId : BuiltInRegistries.ITEM.keySet()) {
             String path = itemId.getPath();
             String suffix = null;
             if (path.endsWith(DYE_BUCKET_SUFFIX) && path.length() > DYE_BUCKET_SUFFIX.length()) {
@@ -382,7 +382,7 @@ public class BellowsMediaRegistry {
             if (suffix == null) continue;
 
             String variant = path.substring(0, path.length() - suffix.length());
-            Item item = ForgeRegistries.ITEMS.getValue(itemId);
+            Item item = BuiltInRegistries.ITEM.get(itemId);
             if (item == null || item == Items.AIR) continue;
 
             boolean bound = false;
@@ -620,7 +620,7 @@ public class BellowsMediaRegistry {
     /**
      * 已解析规则的「物品 → 覆盖」索引，随 {@link #RULE_CACHE} 同步重建。
      *
-     * <p>原来是 {@code overrideFor} 里逐条 {@code rule.item().equals(ForgeRegistries.ITEMS.getKey(item))}
+     * <p>原来是 {@code overrideFor} 里逐条 {@code rule.item().equals(BuiltInRegistries.ITEM.getKey(item))}
      * —— 既是线性扫，每条规则还各查一次注册表，而它挂在渲染与逐物品冷却窗口上。</p>
      */
     private static volatile Map<Item, MediaTypeOverride> OVERRIDE_INDEX = Map.of();
@@ -673,7 +673,8 @@ public class BellowsMediaRegistry {
             }
 
             // 物品级规则
-            if (ForgeRegistries.ITEMS.getValue(leftId) == null) {
+            // PORT NOTE: vanilla 的 DefaultedRegistry 对未知 id 返回 Items.AIR，Forge 的 getValue 返回 null
+            if (BuiltInRegistries.ITEM.get(leftId) == Items.AIR) {
                 CreateHandMade.LOGGER.warn(
                         "bellows_type_overrides: '{}' is not a registered item; rule ignored", leftId);
                 continue;
@@ -694,7 +695,7 @@ public class BellowsMediaRegistry {
                 continue;
             }
             if (!isRegisteredFanType(typeId)) {
-                if (ModList.get().isLoaded(typeId.getNamespace())) {
+                if (FabricLoader.getInstance().isModLoaded(typeId.getNamespace())) {
                     CreateHandMade.LOGGER.warn(
                             "bellows_type_overrides: unknown fan type {} in '{}' (ignored)", typeId, entry);
                 } else {
@@ -711,7 +712,7 @@ public class BellowsMediaRegistry {
         // 索引在 volatile 发布前写完，之后只读，并发安全。
         Map<Item, MediaTypeOverride> index = new HashMap<>();
         for (OverrideRule rule : parsed) {
-            Item item = ForgeRegistries.ITEMS.getValue(rule.item());
+            Item item = BuiltInRegistries.ITEM.get(rule.item());
             if (item == null || item == Items.AIR) continue;
             index.putIfAbsent(item, new MediaTypeOverride(rule.typeId()));
         }
@@ -757,8 +758,8 @@ public class BellowsMediaRegistry {
             if (e.getValue().size() > 1) conflicts.add(e.getKey());
         }
         conflicts.sort((a, b) -> {
-            ResourceLocation ka = ForgeRegistries.ITEMS.getKey(a);
-            ResourceLocation kb = ForgeRegistries.ITEMS.getKey(b);
+            ResourceLocation ka = BuiltInRegistries.ITEM.getKey(a);
+            ResourceLocation kb = BuiltInRegistries.ITEM.getKey(b);
             return String.valueOf(ka).compareTo(String.valueOf(kb));
         });
 
@@ -780,7 +781,7 @@ public class BellowsMediaRegistry {
             String note = override == null ? ""
                     : (override.disabled() ? "  [disabled]" : "  [prefers " + override.typeId() + "]");
             CreateHandMade.LOGGER.warn(" - {}: {}{}",
-                    ForgeRegistries.ITEMS.getKey(item), byItem.get(item), note);
+                    BuiltInRegistries.ITEM.getKey(item), byItem.get(item), note);
         }
         CreateHandMade.LOGGER.warn(
                 "Please configure 'tools.bellows.bellows_type_overrides' in create_hand_made-server.toml");
@@ -797,7 +798,7 @@ public class BellowsMediaRegistry {
      * 烈焰人燃烧室物品，解析一次后缓存。
      *
      * <p>它被 {@link #isSuppressed} 在逐 id 收集介质时反复调用，而
-     * {@code ForgeRegistries.ITEMS.getValue} 每次都要查一次注册表。物品注册表在游戏生命周期里
+     * {@code BuiltInRegistries.ITEM.get} 每次都要查一次注册表。物品注册表在游戏生命周期里
      * 不变，缓存安全；只在拿到非空结果时才写缓存，避免早期空注册表把 null 毒化进来。</p>
      */
     private static volatile Item BLAZE_BURNER_ITEM;
@@ -807,7 +808,7 @@ public class BellowsMediaRegistry {
         Item cached = BLAZE_BURNER_ITEM;
         if (cached != null) return cached;
 
-        Item item = ForgeRegistries.ITEMS.getValue(BLAZE_BURNER_ID);
+        Item item = BuiltInRegistries.ITEM.get(BLAZE_BURNER_ID);
         if (item == null || item == Items.AIR) return null;
         BLAZE_BURNER_ITEM = item;
         return item;
@@ -826,7 +827,7 @@ public class BellowsMediaRegistry {
         if (!isRegisteredFanType(typeId)) return List.of();
         List<Item> out = new ArrayList<>(ids.size());
         for (ResourceLocation id : ids) {
-            Item item = ForgeRegistries.ITEMS.getValue(id);
+            Item item = BuiltInRegistries.ITEM.get(id);
             if (item != null && item != Items.AIR) out.add(item);
         }
         return out;

@@ -16,6 +16,15 @@ import java.util.List;
  *
  * <p>主配置的每一项都直接对着 {@link Config} 里的 {@code ForgeConfigSpec.Value} 读写，
  * 范围与默认值照抄 {@code defineInRange} —— 界面里改不出配置文件不允许的值。</p>
+ *
+ * <p>PORT NOTE（Forge → Fabric）：本文件本身**没有**任何 Forge 专属代码。Forge 侧的
+ * {@code ConfigScreenHandler.ConfigScreenFactory}（模组列表里那个「Config」按钮）在 Fabric 侧
+ * 不存在，改由 ModMenu 的 {@code ModMenuApi#getModConfigScreenFactory} 直接返回
+ * {@code HandMadeConfigScreen}（接线在客户端入口，不在本文件）。{@link HandMadeConfigScreen}
+ * 的构造签名保持不变，正是为了这种直接实例化。</p>
+ *
+ * <p>这里出现的两个 {@code net.minecraftforge.common.ForgeConfigSpec.*} 全限定名由
+ * ForgeConfigAPIPort（fcap）提供，Forge 与 Fabric 共用同一套配置 API。</p>
  */
 public final class ConfigScreens {
 

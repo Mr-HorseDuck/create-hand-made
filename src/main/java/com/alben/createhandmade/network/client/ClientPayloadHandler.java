@@ -29,10 +29,17 @@ import net.minecraft.world.phys.shapes.Shapes;
 import java.util.List;
 
 /**
- * ★ Forge 1.20.1 版本：
- *   - 移除了 NeoForge 的 IPayloadContext / enqueueWork 机制
- *   - 所有 handleXxx 方法不再接收 context 参数
- *   - 主线程保证由 SimpleChannel 的 consumerMainThread 提供
+ * ★ Fabric 1.20.1 版本：
+ *   - 包体是 {@code com.simibubi.create.foundation.networking.SimplePacketBase} 的子类，
+ *     解码在客户端由 simplenetworking 完成，本类只负责「拿到包对象之后做什么」；
+ *   - 所有 handleXxx 方法不再接收 context / 连接参数；
+ *   - 主线程保证由 {@code SimplePacketBase.Context#enqueueWork} 提供
+ *     （包体的 {@code handle(Context)} 里已经包好，见各 Packet 类）。
+ *
+ * <p>PORT NOTE: 本类整体是 client-only 的（引用 {@code Minecraft}、{@code AllSpecialTextures}、
+ * {@code FluidFX} 等），专用服务端永远解析不到它 —— 因为本模组的包全是 S2C，
+ * 服务端不注册解码器，也就不会走到 {@code handle(Context)}。因此不再需要 Forge 的
+ * {@code DistExecutor.unsafeRunWhenOn(Dist.CLIENT, ...)} 包裹。</p>
  */
 public class ClientPayloadHandler {
 

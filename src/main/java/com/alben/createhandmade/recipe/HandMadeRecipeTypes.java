@@ -2,114 +2,139 @@ package com.alben.createhandmade.recipe;
 
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.recipe.serializer.HandMadeBellowsRecipeSerializer;
+import com.alben.createhandmade.recipe.serializer.HandMadeSequencedAssemblyRecipeSerializer;
 import com.alben.createhandmade.recipe.serializer.HandMadeStonecuttingRecipeSerializer;
 import com.alben.createhandmade.recipe.serializer.HandMadeToolRecipeSerializer;
-import com.alben.createhandmade.recipe.serializer.HandMadeSequencedAssemblyRecipeSerializer;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.foundation.recipe.IRecipeTypeInfo;
-import net.minecraft.core.registries.Registries;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
+
+import java.util.function.Supplier;
 
 /**
  * 本模组自己的 RecipeType / RecipeSerializer 注册表（L3 独占层）。
+ *
+ * <p>Fabric 移植：Forge 的 {@code DeferredRegister} / {@code RegistryObject} 在 Fabric 上不存在，
+ * 这里改成「静态实例 + {@code Supplier} 公开字段」的两段式 —— 实例在类加载时构造，
+ * 真正写入 {@link BuiltInRegistries} 发生在 {@link #register()}，由主入口在注册表冻结前调用。
+ * 公开字段保持 {@code Supplier} 形态，因此外部一律 {@code XXX.get()} 的调用点无需改动。</p>
  */
 public class HandMadeRecipeTypes {
 
-    public static final DeferredRegister<RecipeType<?>> RECIPE_TYPES =
-            DeferredRegister.create(Registries.RECIPE_TYPE, CreateHandMade.MODID);
+    private static final String MODID = CreateHandMade.MODID;
 
-    public static final DeferredRegister<RecipeSerializer<?>> RECIPE_SERIALIZERS =
-            DeferredRegister.create(Registries.RECIPE_SERIALIZER, CreateHandMade.MODID);
+    private static boolean registered;
 
-    // ==================== stonecutting ====================
+    // ==================== 实例（类加载时构造，register() 时写入注册表） ====================
 
-    public static final RegistryObject<RecipeType<HandMadeRecipes.Stonecutting>> STONECUTTING_RECIPE =
-            RECIPE_TYPES.register("stonecutting_recipe", () -> RecipeType.simple(
-                    new ResourceLocation(CreateHandMade.MODID, "stonecutting_recipe")));
+    // PORT NOTE: 1.20.1 mojmap 的 RecipeType 只是接口，没有 Forge 的 RecipeType.simple(...)；
+    // 用匿名实现承载，实际的 Registry.register 仍在 register() 里做。
+    private static final RecipeType<HandMadeRecipes.Stonecutting> STONECUTTING_TYPE =
+            new RecipeType<HandMadeRecipes.Stonecutting>() {
+                @Override public String toString() { return MODID + ":stonecutting_recipe"; }
+            };
+    private static final RecipeSerializer<HandMadeRecipes.Stonecutting> STONECUTTING_SERIALIZER_IMPL =
+            new HandMadeStonecuttingRecipeSerializer();
 
-    public static final RegistryObject<RecipeSerializer<HandMadeRecipes.Stonecutting>> STONECUTTING_SERIALIZER =
-            RECIPE_SERIALIZERS.register("stonecutting_recipe",
-                    HandMadeStonecuttingRecipeSerializer::new);
+    @SuppressWarnings("rawtypes")
+    private static final RecipeType<ProcessingRecipe<RecipeWrapper>> TOOL_TYPE =
+            new RecipeType<ProcessingRecipe<RecipeWrapper>>() {
+                @Override public String toString() { return MODID + ":tool_recipe"; }
+            };
+    private static final RecipeSerializer<ProcessingRecipe<RecipeWrapper>> TOOL_SERIALIZER_IMPL =
+            new HandMadeToolRecipeSerializer();
 
-    // ==================== tool_recipe（通用 L3 独占） ====================
+    private static final RecipeType<HandMadeRecipes.Bellows> BELLOWS_TYPE =
+            new RecipeType<HandMadeRecipes.Bellows>() {
+                @Override public String toString() { return MODID + ":bellows_recipe"; }
+            };
+    private static final RecipeSerializer<HandMadeRecipes.Bellows> BELLOWS_SERIALIZER_IMPL =
+            new HandMadeBellowsRecipeSerializer();
+
+    private static final RecipeType<HandMadeSequencedAssemblyRecipe> HAND_SEQUENCED_ASSEMBLY_TYPE =
+            new RecipeType<HandMadeSequencedAssemblyRecipe>() {
+                @Override public String toString() { return MODID + ":hand_sequenced_assembly"; }
+            };
+    private static final RecipeSerializer<HandMadeSequencedAssemblyRecipe> HAND_SEQUENCED_ASSEMBLY_SERIALIZER_IMPL =
+            new HandMadeSequencedAssemblyRecipeSerializer();
+
+    // ==================== 对外字段（保持 .get() 调用点不变） ====================
+
+    public static final Supplier<RecipeType<HandMadeRecipes.Stonecutting>> STONECUTTING_RECIPE =
+            () -> STONECUTTING_TYPE;
+
+    public static final Supplier<RecipeSerializer<HandMadeRecipes.Stonecutting>> STONECUTTING_SERIALIZER =
+            () -> STONECUTTING_SERIALIZER_IMPL;
 
     /**
      * create_hand_made:tool_recipe —— 通用 L3 独占类型。
      *
-     * 泛型升到 ProcessingRecipe<RecipeWrapper>，同时容纳所有家族：
-     * HandMadeRecipes.Cutting / HandMadeRecipes.Pressing / ...
-     * 按 JSON 的 tool 字段分派。
+     * <p>泛型升到 {@code ProcessingRecipe<RecipeWrapper>}，同时容纳所有家族：
+     * {@link HandMadeRecipes.Cutting} / {@link HandMadeRecipes.Pressing} / ...
+     * 按 JSON 的 tool 字段分派。</p>
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    public static final RegistryObject<RecipeType<ProcessingRecipe<RecipeWrapper>>> TOOL_RECIPE =
-            RECIPE_TYPES.register("tool_recipe", () -> (RecipeType) RecipeType.simple(
-                    new ResourceLocation(CreateHandMade.MODID, "tool_recipe")));
+    public static final Supplier<RecipeType<ProcessingRecipe<RecipeWrapper>>> TOOL_RECIPE =
+            () -> TOOL_TYPE;
 
     /** 按 tool 字段分派到对应家族 serializer 的自定义实现。 */
-    public static final RegistryObject<RecipeSerializer<ProcessingRecipe<RecipeWrapper>>> TOOL_SERIALIZER =
-            RECIPE_SERIALIZERS.register("tool_recipe",
-                    HandMadeToolRecipeSerializer::new);
+    public static final Supplier<RecipeSerializer<ProcessingRecipe<RecipeWrapper>>> TOOL_SERIALIZER =
+            () -> TOOL_SERIALIZER_IMPL;
 
     /** IRecipeTypeInfo 包装，供 ProcessingRecipe 构造使用。 */
     public static final IRecipeTypeInfo TOOL_RECIPE_INFO = new IRecipeTypeInfo() {
         @Override
         public ResourceLocation getId() {
-            return new ResourceLocation(CreateHandMade.MODID, "tool_recipe");
+            return id("tool_recipe");
         }
 
         @SuppressWarnings("unchecked")
         @Override
         public <T extends RecipeSerializer<?>> T getSerializer() {
-            return (T) TOOL_SERIALIZER.get();
+            return (T) TOOL_SERIALIZER_IMPL;
         }
 
         @SuppressWarnings("unchecked")
         @Override
         public <T extends RecipeType<?>> T getType() {
-            return (T) TOOL_RECIPE.get();
+            return (T) TOOL_TYPE;
         }
     };
 
-    // ==================== bellows（风箱独立 type） ====================
+    public static final Supplier<RecipeType<HandMadeRecipes.Bellows>> BELLOWS_RECIPE =
+            () -> BELLOWS_TYPE;
 
-    public static final RegistryObject<RecipeType<HandMadeRecipes.Bellows>> BELLOWS_RECIPE =
-        RECIPE_TYPES.register("bellows_recipe", () -> RecipeType.simple(
-                new ResourceLocation(CreateHandMade.MODID, "bellows_recipe")));
-
-    public static final RegistryObject<RecipeSerializer<HandMadeRecipes.Bellows>> BELLOWS_SERIALIZER =
-        RECIPE_SERIALIZERS.register("bellows_recipe",
-                HandMadeBellowsRecipeSerializer::new);
+    public static final Supplier<RecipeSerializer<HandMadeRecipes.Bellows>> BELLOWS_SERIALIZER =
+            () -> BELLOWS_SERIALIZER_IMPL;
 
     public static final IRecipeTypeInfo BELLOWS_RECIPE_INFO = new IRecipeTypeInfo() {
-    @Override
-    public ResourceLocation getId() {
-        return new ResourceLocation(CreateHandMade.MODID, "bellows_recipe");
-    }
+        @Override
+        public ResourceLocation getId() {
+            return id("bellows_recipe");
+        }
 
-    @SuppressWarnings("unchecked")
-    @Override
-    public <T extends RecipeSerializer<?>> T getSerializer() {
-        return (T) BELLOWS_SERIALIZER.get();
-    }
+        @SuppressWarnings("unchecked")
+        @Override
+        public <T extends RecipeSerializer<?>> T getSerializer() {
+            return (T) BELLOWS_SERIALIZER_IMPL;
+        }
 
-    @SuppressWarnings("unchecked")
-    @Override
-    public <T extends RecipeType<?>> T getType() {
-        return (T) BELLOWS_RECIPE.get();
-    }
+        @SuppressWarnings("unchecked")
+        @Override
+        public <T extends RecipeType<?>> T getType() {
+            return (T) BELLOWS_TYPE;
+        }
     };
 
-    // ==================== hand_sequenced_assembly（手搓专属序列组装） ====================
-
-    /** L3 通用类型的完整 id：序列组装的步骤必须是这个 type，加载期用它做校验。 */
-    public static final String TOOL_RECIPE_ID = CreateHandMade.MODID + ":tool_recipe";
+    /**
+     * L3 通用类型的完整 id：序列组装的步骤必须是这个 type，加载期用它做校验。
+     */
+    public static final String TOOL_RECIPE_ID = MODID + ":tool_recipe";
 
     /**
      * 风箱独占类型的完整 id。
@@ -117,7 +142,7 @@ public class HandMadeRecipeTypes {
      * <p>序列组装的 {@code sequence} 里也可以写风箱步骤（它实现 {@code HandMadeAssemblyStep}），
      * 那一步的 {@code type} 就是这个 —— 加载期校验要放行两种 id。</p>
      */
-    public static final String BELLOWS_RECIPE_ID = CreateHandMade.MODID + ":bellows_recipe";
+    public static final String BELLOWS_RECIPE_ID = MODID + ":bellows_recipe";
 
     /**
      * create_hand_made:hand_sequenced_assembly —— 手搓专属序列组装。
@@ -131,16 +156,40 @@ public class HandMadeRecipeTypes {
      * 但 {@code sequence} 里的每一步必须是本模组的 L3 配方（{@code create_hand_made:tool_recipe}），
      * serializer 会在加载期校验。</p>
      */
-    public static final RegistryObject<RecipeType<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY =
-            RECIPE_TYPES.register("hand_sequenced_assembly", () -> RecipeType.simple(
-                    new ResourceLocation(CreateHandMade.MODID, "hand_sequenced_assembly")));
+    public static final Supplier<RecipeType<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY =
+            () -> HAND_SEQUENCED_ASSEMBLY_TYPE;
 
-    public static final RegistryObject<RecipeSerializer<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY_SERIALIZER =
-            RECIPE_SERIALIZERS.register("hand_sequenced_assembly",
-                    HandMadeSequencedAssemblyRecipeSerializer::new);
+    public static final Supplier<RecipeSerializer<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY_SERIALIZER =
+            () -> HAND_SEQUENCED_ASSEMBLY_SERIALIZER_IMPL;
 
-    public static void register(IEventBus modEventBus) {
-        RECIPE_TYPES.register(modEventBus);
-        RECIPE_SERIALIZERS.register(modEventBus);
+    private HandMadeRecipeTypes() {
+    }
+
+    private static ResourceLocation id(String path) {
+        return new ResourceLocation(MODID, path);
+    }
+
+    /**
+     * 把所有类型与序列化器写入 {@link BuiltInRegistries}。
+     *
+     * <p>必须在注册表冻结之前（mod 初始化的最早阶段）调用一次，且幂等。</p>
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void register() {
+        if (registered) return;
+        registered = true;
+
+        Registry.register(BuiltInRegistries.RECIPE_TYPE, id("stonecutting_recipe"), STONECUTTING_TYPE);
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id("stonecutting_recipe"), STONECUTTING_SERIALIZER_IMPL);
+
+        Registry.register(BuiltInRegistries.RECIPE_TYPE, id("tool_recipe"), TOOL_TYPE);
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id("tool_recipe"), TOOL_SERIALIZER_IMPL);
+
+        Registry.register(BuiltInRegistries.RECIPE_TYPE, id("bellows_recipe"), BELLOWS_TYPE);
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id("bellows_recipe"), BELLOWS_SERIALIZER_IMPL);
+
+        Registry.register(BuiltInRegistries.RECIPE_TYPE, id("hand_sequenced_assembly"), HAND_SEQUENCED_ASSEMBLY_TYPE);
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id("hand_sequenced_assembly"),
+                HAND_SEQUENCED_ASSEMBLY_SERIALIZER_IMPL);
     }
 }

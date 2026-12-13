@@ -11,7 +11,7 @@ import com.alben.createhandmade.recipe.ToolType;
 import com.alben.createhandmade.registry.ModItems;
 import com.google.gson.JsonObject;
 import com.simibubi.create.AllRecipeTypes;
-import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
+import com.simibubi.create.compat.recipeViewerCommon.SequencedAssemblySubCategoryType;
 import com.simibubi.create.content.fluids.transfer.FillingRecipe;
 import com.simibubi.create.content.kinetics.crusher.AbstractCrushingRecipe;
 import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe;
@@ -35,7 +35,7 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleItemRecipe;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -161,7 +161,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
             return HandMadeAssemblyRecipe.super.getJEISubCategory();
         }
 
@@ -304,8 +304,13 @@ public final class HandMadeRecipes {
          * <p>本模组自己的流水线类别（{@code HandSequencedAssemblyCategory}）自己排版、不走子类别；
          * 这里服务于「作者把 bellows 步骤塞进原版 {@code create:sequenced_assembly}」的场合。 */
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
-            return () -> BellowsAssemblySubCategory::new;
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
+            // [PORT] Fabric 版 Create 的三家渲染器打包在 record 里；REI/EMI 复用 Create 的压床图标，
+            // 避免它们各自的子类别为 null 触发 NPE。
+            return new SequencedAssemblySubCategoryType(
+                    () -> BellowsAssemblySubCategory::new,
+                    SequencedAssemblySubCategoryType.PRESSING.rei(),
+                    SequencedAssemblySubCategoryType.PRESSING.emi());
         }
     }
 
@@ -331,7 +336,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public boolean matches(RecipeWrapper inv, Level level) {
+        public boolean matches(Container inv, Level level) {
             if (inv.isEmpty()) return false;
             return !ingredients.isEmpty() && ingredients.get(0).test(inv.getItem(0));
         }
@@ -368,7 +373,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
             return HandMadeAssemblyRecipe.super.getJEISubCategory();
         }
 
@@ -422,7 +427,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
             return HandMadeAssemblyRecipe.super.getJEISubCategory();
         }
 
@@ -476,7 +481,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
             return HandMadeAssemblyRecipe.super.getJEISubCategory();
         }
 
@@ -603,7 +608,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
             return HandMadeAssemblyRecipe.super.getJEISubCategory();
         }
 
@@ -675,7 +680,7 @@ public final class HandMadeRecipes {
         }
 
         @Override
-        public Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
+        public SequencedAssemblySubCategoryType getJEISubCategory() {
             return HandMadeAssemblyRecipe.super.getJEISubCategory();
         }
 

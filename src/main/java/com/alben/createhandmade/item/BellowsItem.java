@@ -6,7 +6,6 @@ import com.alben.createhandmade.api.HandMadeResult;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
-import com.alben.createhandmade.item.renderer.BellowsItemRenderer;
 import com.alben.createhandmade.network.BellowsBlastPacket;
 import com.alben.createhandmade.network.ModNetwork;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
@@ -22,7 +21,6 @@ import com.simibubi.create.content.kinetics.fan.processing.FanProcessingType;
 import com.simibubi.create.content.logistics.depot.DepotBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.damageTypes.CreateDamageSources;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import com.simibubi.create.foundation.recipe.RecipeApplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -35,6 +33,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -61,26 +60,27 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.common.ForgeMod;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
-import net.minecraftforge.network.PacketDistributor;
+// PORT NOTE: Forge 专属 API（事件总线 / ForgeMod 属性 / items 能力 / PacketDistributor /
+// Entity#getPersistentData）换成 Fabric API + Porting Lib 等价物；
+// 物品的客户端渲染器改为由 ModItems 的 customRenderedItem 挂载。
+import io.github.fabricators_of_create.porting_lib.attributes.PortingLibAttributes;
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
-@Mod.EventBusSubscriber
+// PORT NOTE: Forge 的 @Mod.EventBusSubscriber 自动注册改为显式 register()，
+// 由主入口调用（本类 static 块也兜底调用一次，幂等）。
 public class BellowsItem extends Item {
 
     /** 兜底值；实际值由配置 {@code [tools.bellows]} 下的秒数项决定（秒 × 20 = tick）。 */
@@ -108,30 +108,69 @@ public class BellowsItem extends Item {
     public static final String NBT_TYPE_INDEX = "BellowsTypeIndex";
     public static final String NBT_TYPE_ID = "BellowsTypeId";
 
+    /**
+     * PORT NOTE: 替代 Forge 的 {@code Entity#getPersistentData()} 去重通道——记录本 tick 内
+     * 「该实体已经施加过哪些吹风类型」，由 register() 注册的 END_SERVER_TICK 每 tick 清空。
+     * 只在服务端线程读写，故用普通 HashMap。
+     */
+    private static final Map<Entity, Set<ResourceLocation>> FAN_APPLIED_THIS_TICK = new HashMap<>();
+
     public BellowsItem(Properties properties) {
         super(properties);
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 15;
     }
 
-    @Override
-    @OnlyIn(Dist.CLIENT)
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new BellowsItemRenderer()));
+    // PORT NOTE: Forge 的 initializeClient + SimpleCustomRenderer 整段移除，
+    // 渲染器改由 ModItems 用 .transform(CreateRegistrate.customRenderedItem(...)) 挂载。
+
+    // ================= 事件注册（替代 Forge 的 @Mod.EventBusSubscriber） =================
+
+    private static boolean REGISTERED;
+
+    /**
+     * PORT NOTE: Forge 用 {@code @Mod.EventBusSubscriber} 把 {@code @SubscribeEvent} 自动挂到事件总线；
+     * Fabric 没有全局事件总线，改成显式注册。幂等，主入口调用一次即可。
+     */
+    public static void register() {
+        if (REGISTERED) return;
+        REGISTERED = true;
+
+        UseBlockCallback.EVENT.register(BellowsItem::onRightClickBlock);
+        // PORT NOTE: 原来 {@code Entity#getPersistentData()} 用来做「同一 tick 同类型只生效一次」的去重，
+        // Fabric 侧没有持久化 NBT 通道，改为每个服务端 tick 清空的临时表（语义等价，见 applyFanEffect）。
+        ServerTickEvents.END_SERVER_TICK.register(server -> FAN_APPLIED_THIS_TICK.clear());
+    }
+
+    static {
+        register();
     }
 
     // ================= 右键拦截 =================
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        if (!(player.getMainHandItem().getItem() instanceof BellowsItem)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code PlayerInteractEvent.RightClickBlock} + {@code setUseBlock(DENY)}
+     * 只挡掉方块交互（工作台/传送带上的物品处理），随后物品自己的 {@code use(...)} 照常执行。
+     *
+     * <p>Fabric 的 {@link UseBlockCallback} 一旦返回非 PASS 就会短路整个 useItemOn，
+     * 物品使用也跟着没了；所以这里在判定需要拦截时返回 SUCCESS 来抢下这次交互，
+     * 并**手动补调** {@code use(...)}，把原本由事件管线完成的「物品使用」补回来。
+     * 返回值直接取 {@code use(...)} 的结果，PASS 时等价于让原版流程继续。</p>
+     *
+     * <p>另外 Forge 的该事件主/副手都会触发（原实现只检查主手），这里限定只在主手时处理，
+     * 副手交给原版流程（{@code use(...)} 对 OFF_HAND 本来就返回 pass）。</p>
+     */
+    public static InteractionResult onRightClickBlock(Player player, Level level, InteractionHand hand,
+                                                      BlockHitResult hitResult) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!(player.getMainHandItem().getItem() instanceof BellowsItem)) return InteractionResult.PASS;
 
-        Level level = event.getLevel();
-        BlockPos pos = event.getPos();
+        BlockPos pos = hitResult.getBlockPos();
 
         boolean shouldIntercept = false;
 
@@ -141,9 +180,10 @@ public class BellowsItem extends Item {
             shouldIntercept = true;
         }
 
-        if (shouldIntercept) {
-            event.setUseBlock(Event.Result.DENY);
-        }
+        if (!shouldIntercept) return InteractionResult.PASS;
+
+        InteractionResultHolder<ItemStack> result = player.getMainHandItem().use(level, player, hand);
+        return result.getResult();
     }
 
     // ================= 蓄力 =================
@@ -215,7 +255,9 @@ public class BellowsItem extends Item {
         // 玩家用潜行右键显式选过的类型；没选过（或换了副手介质后已不适用）就是 null
         ResourceLocation chosen = chosenTypeId(stack, orderedTypes(media));
 
-        double reach = player.getAttributeValue(ForgeMod.BLOCK_REACH.get());
+        // PORT NOTE: Forge 的 ForgeMod.BLOCK_REACH.get()（Holder<Attribute>）→ Porting Lib 的
+        // PortingLibAttributes.BLOCK_REACH（Attribute），1.20.1 的 getAttributeValue 有 Attribute 重载。
+        double reach = player.getAttributeValue(PortingLibAttributes.BLOCK_REACH);
         Vec3 eye = player.getEyePosition(1);
         Vec3 look = player.getViewVector(1);
 
@@ -376,7 +418,7 @@ public class BellowsItem extends Item {
                             typeLabel(candidates.get(next)), next + 1, candidates.size());
             player.displayClientMessage(message.withStyle(ChatFormatting.GREEN), true);
 
-            level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.get(),
+            level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(),
                     SoundSource.PLAYERS, 0.5f, 1.4f);
         }
 
@@ -632,11 +674,12 @@ public class BellowsItem extends Item {
     if (typeId == null) return;
 
     // ★ 同一 tick 内同一个 type 只施加一次
-    CompoundTag data = entity.getPersistentData();
-    String key = "HandMadeFanApplied_" + typeId;
-    long now = level.getGameTime();
-    if (data.getLong(key) == now) return;
-    data.putLong(key, now);
+    // PORT NOTE: 原实现用 Forge 的 Entity#getPersistentData()（实体自带的持久化 NBT）记 lastTick，
+    // Fabric 侧没有这条通道。改成一张「每个服务端 tick 清空」的临时表（register() 里注册清空），
+    // 语义完全等价：同一 tick 内 (实体, 类型) 只生效一次，且不会跨 tick 留存、不会让实体引用活过一 tick。
+    Set<ResourceLocation> appliedTypes =
+            FAN_APPLIED_THIS_TICK.computeIfAbsent(entity, e -> new HashSet<>());
+    if (!appliedTypes.add(typeId)) return;
 
     String ns = typeId.getNamespace();
     String path = typeId.getPath();
@@ -1086,12 +1129,9 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
                 spawnBlast
         );
 
-        double rangeSq = 64.0 * 64.0;
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(origin.x, origin.y, origin.z) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // PORT NOTE: Forge 的 PacketDistributor.PLAYER.with(() -> p) 手工遍历 → SimpleNetworking
+        // 的 sendToClientsAround（同样的 64 格半径内广播）。
+        ModNetwork.CHANNEL.sendToClientsAround(packet, serverLevel, origin, 64.0);
     }
 
     /** 反查类型 id。第三方类型也走 BellowsMediaRegistry，不再硬编码 4 种。 */

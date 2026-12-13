@@ -1,5 +1,7 @@
 package com.alben.createhandmade.network;
 
+import com.alben.createhandmade.network.client.ClientPayloadHandler;
+import com.simibubi.create.foundation.networking.SimplePacketBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
@@ -8,14 +10,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * ★ Forge 1.20.1 版本：
- *   - 不再实现 CustomPacketPayload / Type / StreamCodec
- *   - 编解码基于 FriendlyByteBuf
- *   - List<ItemStack> 手动循环处理
- *   - ParticleStyle 枚举用 writeEnum / readEnum（1.20.1 已支持）
- *   - 保留便捷构造器：单个 ItemStack 版本
+ * 压床 / 部署 / 搅拌的物品碎屑粒子包（S2C）。
+ *
+ * <p>编解码基于 {@link FriendlyByteBuf}；{@code List<ItemStack>} 手动写 size + 循环，
+ * {@code ParticleStyle} 用 {@code writeEnum / readEnum}（1.20.1 已支持）。</p>
  */
-public class PressParticlesPacket {
+public class PressParticlesPacket extends SimplePacketBase {
 
     public enum ParticleStyle {
         DEPLOY, PRESS, STIR
@@ -41,7 +41,6 @@ public class PressParticlesPacket {
     public PressParticlesPacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
 
-        // ★ List<ItemStack> 手动循环解码
         int stackCount = buf.readVarInt();
         List<ItemStack> decoded = new ArrayList<>(stackCount);
         for (int i = 0; i < stackCount; i++) {
@@ -49,23 +48,27 @@ public class PressParticlesPacket {
         }
         this.stacks = decoded;
 
-        // ★ 枚举用 writeEnum / readEnum
         this.style = buf.readEnum(ParticleStyle.class);
     }
 
-    // ================= 编码 =================
+    // ================= 编解码 =================
 
-    public void encode(FriendlyByteBuf buf) {
+    @Override
+    public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
 
-        // ★ List<ItemStack> 手动循环编码
         buf.writeVarInt(stacks.size());
         for (ItemStack s : stacks) {
             buf.writeItem(s);
         }
 
-        // ★ 枚举用 writeEnum
         buf.writeEnum(style);
+    }
+
+    @Override
+    public boolean handle(SimplePacketBase.Context context) {
+        context.enqueueWork(() -> ClientPayloadHandler.handlePressParticles(this));
+        return true;
     }
 
     // ================= 访问器 =================

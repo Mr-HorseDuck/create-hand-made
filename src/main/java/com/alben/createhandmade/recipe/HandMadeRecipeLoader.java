@@ -4,14 +4,14 @@ import com.alben.createhandmade.CreateHandMade;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.io.BufferedReader;
 import java.util.ArrayList;
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 手搓配方数据包加载器 —— L2 过滤层，同时充当"注册自己到 /reload 列表"的事件订阅者。
+ * 手搓配方数据包加载器 —— L2 过滤层，同时负责把自己挂进 {@code /reload} 列表。
  *
  * <pre>
  *   L2 过滤:  data/&lt;ns&gt;/handmade/filter/&lt;tool&gt;.json
@@ -27,17 +27,34 @@ import java.util.Map;
  *
  * <p>L3 独占配方已迁移到独立 RecipeType（{@code create_hand_made:tool_recipe} 等），
  * 由 Minecraft 原生加载 {@code data/<ns>/recipes/*.json}，不再经过本类。</p>
+ *
+ * <p>Fabric 移植：Forge 的 {@code AddReloadListenerEvent + @Mod.EventBusSubscriber} 自动注册
+ * 换成 Fabric 的 {@link ResourceManagerHelper#get(PackType)}，由主入口调用 {@link #register()}。</p>
  */
-@Mod.EventBusSubscriber(modid = CreateHandMade.MODID)
-public class HandMadeRecipeLoader extends SimplePreparableReloadListener<Void> {
+public class HandMadeRecipeLoader extends SimplePreparableReloadListener<Void>
+        implements IdentifiableResourceReloadListener {
 
     private static final Gson GSON = new Gson();
 
     private static final String FILTER_DIR = "handmade/filter";
 
-    @SubscribeEvent
-    public static void onAddReloadListener(AddReloadListenerEvent event) {
-        event.addListener(new HandMadeRecipeLoader());
+    private static final ResourceLocation FABRIC_ID =
+            new ResourceLocation(CreateHandMade.MODID, "recipe_filters");
+
+    private static final HandMadeRecipeLoader INSTANCE = new HandMadeRecipeLoader();
+
+    private static boolean registered;
+
+    /** 注册到服务端数据包的重载监听列表（幂等）。 */
+    public static void register() {
+        if (registered) return;
+        registered = true;
+        ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(INSTANCE);
+    }
+
+    @Override
+    public ResourceLocation getFabricId() {
+        return FABRIC_ID;
     }
 
     @Override

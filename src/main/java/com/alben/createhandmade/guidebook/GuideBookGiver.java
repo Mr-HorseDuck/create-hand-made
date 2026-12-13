@@ -2,16 +2,16 @@ package com.alben.createhandmade.guidebook;
 
 import com.alben.createhandmade.Config;
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.util.PersistentDataHolder;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
@@ -29,7 +29,7 @@ import java.lang.reflect.Method;
  *   <li>{@code create_hand_made:handbook} 这个独立物品 —— 万一以后真有模组注册了同名物品。</li>
  * </ol>
  *
- * <p>没装 Patchouli 的玩家完全无感（{@link ModList#isLoaded} 直接挡掉，连注册表都不查）。</p>
+ * <p>没装 Patchouli 的玩家完全无感（{@code FabricLoader#isModLoaded} 直接挡掉，连注册表都不查）。</p>
  *
  * <h2>「每人一次」是怎么判定的</h2>
  * <p>标记写在<b>玩家自己的持久数据</b>里（{@code create_hand_made:guidebook_given}），而且只有本模组会写。
@@ -41,7 +41,7 @@ import java.lang.reflect.Method;
  * </ul>
  * <p>服务端已经有很多老玩家、想统一补发，用 {@code /chm book @a}。</p>
  */
-@Mod.EventBusSubscriber(modid = CreateHandMade.MODID)
+@SuppressWarnings("unused")
 public final class GuideBookGiver {
 
     /** 手册的资源路径（同时也是 book.json 所在目录名）。 */
@@ -65,24 +65,56 @@ public final class GuideBookGiver {
 
     // ==================== 事件 ====================
 
-    @SubscribeEvent
-    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        tryGive(player, false);
+    private static boolean registered;
+
+    /**
+     * 注册服务端事件。幂等：重复调用不会重复注册。
+     *
+     * <p>PORT NOTE（Forge → Fabric）：旧的 {@code @Mod.EventBusSubscriber} + {@code @SubscribeEvent}
+     * 改为显式自注册：</p>
+     * <ul>
+     *   <li>{@code PlayerEvent.PlayerLoggedInEvent} → {@code ServerPlayConnectionEvents.JOIN}；</li>
+     *   <li>{@code PlayerEvent.Clone} → {@code ServerPlayerEvents.COPY_FROM}
+     *       （第三参 {@code alive} 就是旧版的 {@code !isWasDeath()}）。</li>
+     * </ul>
+     * <p>由 {@code CreateHandMade} 主初始化调用一次。</p>
+     */
+    public static void register() {
+        if (registered) return;
+        registered = true;
+        ServerPlayConnectionEvents.JOIN.register(
+                (handler, sender, server) -> tryGive(handler.getPlayer(), false));
+        ServerPlayerEvents.COPY_FROM.register(GuideBookGiver::onPlayerCopy);
     }
 
     /**
-     * 死亡重生 / 换维度会 Clone 一次玩家对象。
+     * 死亡重生 / 换维度会重建一次玩家对象。
      *
-     * <p>正常情况「已赠送」标记会跟着玩家数据一起复制过来，这里是兜底：
-     * 万一某个整合包把玩家数据洗了，也不会因为丢标记就再也不给。</p>
+     * <p>正常情况「已赠送」标记会跟着玩家数据一起复制过来（Forge 版由 NBT 复制天然完成，
+     * 这里因为我们把标记放进了自己的持久化数据块，需要显式搬一次），所以下面先手动搬运标记；
+     * 然后对「非死亡」的重建再兜底 tryGive —— 万一某个整合包把玩家数据洗了，也不会因为丢标记就再也不给。</p>
      */
-    @SubscribeEvent
-    public static void onPlayerClone(PlayerEvent.Clone event) {
-        if (event.isWasDeath()) return;
-        if (event.getEntity() instanceof ServerPlayer player) {
-            tryGive(player, false);
+    private static void onPlayerCopy(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive) {
+        // 1) 先搬运「已赠送」标记（等价于旧版 NBT 自动复制）
+        if (persistentData(oldPlayer).getBoolean(GIVEN_TAG)) {
+            persistentData(newPlayer).putBoolean(GIVEN_TAG, true);
         }
+        // 2) 旧版：if (event.isWasDeath()) return;  →  这里即 !alive
+        if (!alive) return;
+        tryGive(newPlayer, false);
+    }
+
+    // ==================== 持久化数据 ====================
+
+    /**
+     * Forge {@code player.getPersistentData()} 的 Fabric 替代品。
+     *
+     * <p>PORT NOTE：Fabric 没有给实体挂自定义持久数据的能力，本模组由
+     * {@code EntityPersistentDataMixin} + {@link PersistentDataHolder} 补上，
+     * 数据随实体 NBT 保存（键 {@code create_hand_made:data}），语义与 Forge 版一致。</p>
+     */
+    private static CompoundTag persistentData(ServerPlayer player) {
+        return ((PersistentDataHolder) player).chm$persistentData();
     }
 
     // ==================== 赠送 ====================
@@ -94,7 +126,7 @@ public final class GuideBookGiver {
      * @return 真的发出去了一本
      */
     public static boolean tryGive(ServerPlayer player, boolean force) {
-        if (!ModList.get().isLoaded("patchouli")) {
+        if (!FabricLoader.getInstance().isModLoaded("patchouli")) {
             // 静默失败最难查：开发环境（runClient）默认没装 Patchouli，
             // 表现就是「开场没送书」——这里提示一次，日志里能直接看到原因。
             if (!loggedMissingPatchouli) {
@@ -117,7 +149,7 @@ public final class GuideBookGiver {
             return false;
         }
 
-        CompoundTag data = player.getPersistentData();
+        CompoundTag data = persistentData(player);
         if (!force && data.getBoolean(GIVEN_TAG)) {
             return false;
         }
@@ -157,13 +189,13 @@ public final class GuideBookGiver {
             return fromApi;
         }
 
-        Item dedicated = ForgeRegistries.ITEMS.getValue(BOOK_ID);
+        Item dedicated = BuiltInRegistries.ITEM.get(BOOK_ID);
         if (dedicated != null) {
             logSource("独立物品 " + BOOK_ID);
             return new ItemStack(dedicated);
         }
 
-        Item generic = ForgeRegistries.ITEMS.getValue(new ResourceLocation("patchouli", "guide_book"));
+        Item generic = BuiltInRegistries.ITEM.get(new ResourceLocation("patchouli", "guide_book"));
         if (generic != null) {
             ItemStack stack = new ItemStack(generic);
             stack.getOrCreateTag().putString(BOOK_NBT_KEY, BOOK_ID.toString());
@@ -223,12 +255,12 @@ public final class GuideBookGiver {
 
     /** 这本书是否已经发给过该玩家（调试用）。 */
     public static boolean hasBeenGiven(ServerPlayer player) {
-        return player.getPersistentData().getBoolean(GIVEN_TAG);
+        return persistentData(player).getBoolean(GIVEN_TAG);
     }
 
     /** 清掉"已赠送"标记，下次登录会再送一本（调试用）。 */
     public static void resetGivenFlag(@Nullable ServerPlayer player) {
         if (player == null) return;
-        player.getPersistentData().remove(GIVEN_TAG);
+        persistentData(player).remove(GIVEN_TAG);
     }
 }

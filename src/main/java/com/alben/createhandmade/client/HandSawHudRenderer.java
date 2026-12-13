@@ -4,6 +4,7 @@ import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.item.HandSawItem;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.util.ItemStacks;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -14,17 +15,27 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderGuiEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
 public class HandSawHudRenderer {
+
+    /**
+     * 注册 HUD 回调。幂等：重复调用不会重复注册。
+     *
+     * <p>PORT NOTE：Forge 的 {@code @Mod.EventBusSubscriber} + {@code RenderGuiEvent.Post}
+     * 在 Fabric 侧改由 {@code HudRenderCallback#EVENT} 提供（回调形参直接给 {@code GuiGraphics} 与 tick delta）。
+     * 由 {@code CreateHandMadeClient} 在客户端初始化时调用。</p>
+     */
+    public static void register() {
+        if (registered) return;
+        registered = true;
+        HudRenderCallback.EVENT.register(HandSawHudRenderer::onRenderGui);
+    }
+
+    private static boolean registered;
 
     /** 模组自带槽位贴图（18×18，含 1px 边框） */
     private static final ResourceLocation SLOT_SPRITE =
@@ -85,8 +96,7 @@ public class HandSawHudRenderer {
         return cached;
     }
 
-    @SubscribeEvent
-    public static void onRenderGui(RenderGuiEvent.Post event) {
+    public static void onRenderGui(GuiGraphics graphics, float tickDelta) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null) return;
@@ -118,7 +128,6 @@ public class HandSawHudRenderer {
         if (index < 0 || index >= total) index = 0;
 
         // 计算位置：多行网格，整体水平居中；垂直方向上"最下面一行"固定在屏幕 1/3 处
-        GuiGraphics graphics = event.getGuiGraphics();
         int screenWidth = mc.getWindow().getGuiScaledWidth();
         int screenHeight = mc.getWindow().getGuiScaledHeight();
 

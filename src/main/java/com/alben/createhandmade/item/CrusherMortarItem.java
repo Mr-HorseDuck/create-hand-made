@@ -5,7 +5,6 @@ import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.item.contents.MortarContents;
-import com.alben.createhandmade.item.renderer.MortarItemRenderer;
 import com.alben.createhandmade.api.HandMadeResult;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
@@ -21,7 +20,6 @@ import com.simibubi.create.content.kinetics.millstone.MillingRecipe;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.foundation.item.CustomUseEffectsItem;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import net.createmod.catnip.data.TriState;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -40,18 +38,19 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
+// PORT NOTE: Forge 的 items.{IItemHandler,ItemStackHandler} 与 api.distmarker/client.extensions
+// 在 Fabric 下对应 porting_lib.transfer.item.* 与 Fabric Transfer API（已 javap 核实）。
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import io.github.fabricators_of_create.porting_lib.transfer.item.SlottedStackStorage;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
+import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
 
 public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
 
@@ -72,8 +71,10 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
         return SyncedServerConfig.crusherMortarProcessing();
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 15;
     }
 
@@ -257,8 +258,8 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
     // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。碾磨没有方块坐标，pos 用使用者的位置。
     public static HandMadeResult tryGrindOnce(Level level, LivingEntity entity, ItemStack mortar,
-                                              @Nullable IItemHandler inputInv,
-                                              @Nullable IItemHandler outputInv,
+                                              @Nullable SlottedStackStorage inputInv,
+                                              @Nullable SlottedStackStorage outputInv,
                                               @Nullable FilterItemStack filter, boolean simulate) {
         HandMadeResult result = tryGrindOnceImpl(level, entity, mortar, inputInv, outputInv, filter, simulate);
         if (!simulate && result.isSuccess()) {
@@ -269,8 +270,8 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
 
     /** 旧签名（boolean）。内部调用方继续用它。 */
     public static boolean tryGrindOnce(Level level, LivingEntity entity, ItemStack mortar,
-                                        @Nullable IItemHandler inputInv,
-                                        @Nullable IItemHandler outputInv,
+                                        @Nullable SlottedStackStorage inputInv,
+                                        @Nullable SlottedStackStorage outputInv,
                                         @Nullable FilterItemStack filter) {
         return tryGrindOnce(level, entity, mortar, inputInv, outputInv, filter, false).isSuccess();
     }
@@ -282,8 +283,8 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
      * 全通过才取料；{@code simulate} 为 true 时在判定通过后直接返回，无任何副作用。</p>
      */
     private static HandMadeResult tryGrindOnceImpl(Level level, LivingEntity entity, ItemStack mortar,
-                                                   @Nullable IItemHandler inputInv,
-                                                   @Nullable IItemHandler outputInv,
+                                                   @Nullable SlottedStackStorage inputInv,
+                                                   @Nullable SlottedStackStorage outputInv,
                                                    @Nullable FilterItemStack filter, boolean simulate) {
         if (level.isClientSide) return HandMadeResult.CLIENT_SIDE;
         if (!(level instanceof ServerLevel serverLevel)) return HandMadeResult.INVALID_TARGET;
@@ -298,7 +299,7 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
             candidate = off.copyWithCount(1);
             fromOffhand = true;
         } else if (inputInv != null) {
-            for (int i = 0; i < inputInv.getSlots(); i++) {
+            for (int i = 0; i < inputInv.getSlotCount(); i++) {
                 ItemStack slot = inputInv.getStackInSlot(i);
                 if (slot.isEmpty()) continue;
                 if (findRecipe(level, slot) == null) continue;
@@ -331,7 +332,7 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
             off.shrink(1);
             material = candidate;
         } else {
-            material = inputInv.extractItem(fromInputSlot, 1, false);
+            material = extractOneFromSlot(inputInv, fromInputSlot);
             if (material.isEmpty()) return HandMadeResult.NO_INPUT;
         }
 
@@ -340,10 +341,7 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
             ItemStack remaining = result.copy();
 
             if (outputInv != null) {
-                for (int i = 0; i < outputInv.getSlots(); i++) {
-                    remaining = outputInv.insertItem(i, remaining, false);
-                    if (remaining.isEmpty()) break;
-                }
+                remaining = insertIntoHandler(outputInv, remaining);
             }
 
             if (!remaining.isEmpty()) {
@@ -407,11 +405,8 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
                 getUseDuration(stack) - remainingTicks, getWindupTicks());
     }
 
-    @Override
-    @OnlyIn(Dist.CLIENT)
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new MortarItemRenderer()));
-    }
+    // PORT NOTE: Forge 的 initializeClient(SimpleCustomRenderer) 整段删除，
+    // 渲染器改由 registry/ModItems 用 CreateRegistrate.customRenderedItem(...) 挂载。
 
     @Override
     public TriState shouldTriggerUseEffects(ItemStack stack, LivingEntity entity) {
@@ -422,4 +417,37 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
     public boolean triggerUseEffects(ItemStack stack, LivingEntity entity, int count, RandomSource random) {
         return true;
     }
+
+    // ================= 容器适配（Fabric Transfer API） =================
+    // PORT NOTE: Forge 的 IItemHandler#extractItem(slot, amount, simulate) / #insertItem(slot, stack, simulate)
+    // 在 Fabric Transfer API 里没有 simulate 布尔，用 Transaction 表达：不 commit 即等价于 simulate。
+    // 下面两个调用点都在「真正执行」分支（simulate 已提前 return），故一律 commit。
+
+    /** 从指定槽位抽 1 个物品（等价 IItemHandler#extractItem(slot, 1, false)）。 */
+    private static ItemStack extractOneFromSlot(SlottedStackStorage inv, int slot) {
+        SingleSlotStorage<ItemVariant> single = inv.getSlot(slot);
+        ItemVariant variant = single.getResource();
+        if (variant.isBlank()) return ItemStack.EMPTY;
+        try (Transaction tx = Transaction.openOuter()) {
+            long extracted = single.extract(variant, 1L, tx);
+            tx.commit();
+            return variant.toStack((int) extracted);
+        }
+    }
+
+    /** 把剩余物品尽量塞进容器，返回塞不下的部分（等价逐槽 insertItem(i, stack, false)）。 */
+    private static ItemStack insertIntoHandler(SlottedStackStorage inv, ItemStack stack) {
+        if (stack.isEmpty()) return ItemStack.EMPTY;
+        ItemVariant variant = ItemVariant.of(stack);
+        try (Transaction tx = Transaction.openOuter()) {
+            long inserted = inv.insert(variant, stack.getCount(), tx);
+            tx.commit();
+            int filled = (int) inserted;
+            if (filled <= 0) return stack;
+            ItemStack leftover = stack.copy();
+            leftover.shrink(filled);
+            return leftover;
+        }
+    }
+
 }

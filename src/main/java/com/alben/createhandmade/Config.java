@@ -135,8 +135,8 @@ public class Config {
                          "注意：本配置的默认值不会回填到已有 toml 文件，",
                          "     升级后请删除 bellows_type_overrides 所在行并重启，或手动抄写默认值",
                          "默认: []")
-                .defineListAllowEmpty("bellows_type_overrides",
-                        List.of(),
+                .defineListAllowEmpty(List.of("bellows_type_overrides"),
+                        () -> List.of(),
                         obj -> obj instanceof String);
 
         bellowsPushStrength = builder

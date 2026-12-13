@@ -10,13 +10,12 @@ import com.simibubi.create.content.kinetics.press.PressingRecipe;
 import com.simibubi.create.content.kinetics.saw.CuttingRecipe;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
 import mezz.jei.api.recipe.RecipeType;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 
 /**
- * ★ Forge 1.20.1 版本。
+ * ★ 1.20.1 Fabric 版本（JEI 15.20.0.106 fabric-api）。
  *
  * 泛型使用 Create 原配方类作为公共父类型：
  *   - HandMadeRecipes.Cutting        extends CuttingRecipe

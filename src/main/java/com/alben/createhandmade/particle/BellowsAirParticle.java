@@ -20,8 +20,8 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -235,7 +235,7 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
 
         @Override
         public @NotNull ParticleType<?> getType() {
-            return ModParticleTypes.BELLOWS_AIR.get();
+            return ModParticleTypes.BELLOWS_AIR;
         }
 
         @Override
@@ -291,7 +291,7 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
         }
 
         @Override
-        @OnlyIn(Dist.CLIENT)
+        @Environment(EnvType.CLIENT)
         public SpriteParticleRegistration<Data> getMetaFactory() {
             return Provider::new;
         }

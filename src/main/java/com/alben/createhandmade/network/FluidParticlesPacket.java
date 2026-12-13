@@ -1,17 +1,20 @@
 package com.alben.createhandmade.network;
 
+import com.alben.createhandmade.network.client.ClientPayloadHandler;
+import com.simibubi.create.foundation.networking.SimplePacketBase;
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.fluids.FluidStack;
 
 /**
- * ★ Forge 1.20.1 版本：
- *   - 不再实现 CustomPacketPayload / Type / StreamCodec
- *   - 编解码基于 FriendlyByteBuf
- *   - FluidStack 用 Forge 扩展的 writeToPacket / readFromPacket
- *   - FluidStack 导入路径从 net.neoforged.neoforge.fluids 换到 net.minecraftforge.fluids
+ * 流体粒子包（S2C）。
+ *
+ * <p>Forge 的 {@code net.minecraftforge.fluids.FluidStack} 在 Fabric 上由 Porting Lib
+ * 提供同名类：{@code io.github.fabricators_of_create.porting_lib.fluids.FluidStack}，
+ * 它同样带 {@code writeToPacket / readFromPacket}（自动处理空流体与 NBT），
+ * 与 Create 自己的 {@code FluidSplashPacket} 用法一致。</p>
  */
-public class FluidParticlesPacket {
+public class FluidParticlesPacket extends SimplePacketBase {
 
     private final BlockPos pos;
     private final FluidStack fluid;
@@ -25,16 +28,21 @@ public class FluidParticlesPacket {
 
     public FluidParticlesPacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
-        // ★ Forge 扩展：readFromPacket 自动处理空流体与 NBT
         this.fluid = FluidStack.readFromPacket(buf);
     }
 
-    // ================= 编码 =================
+    // ================= 编解码 =================
 
-    public void encode(FriendlyByteBuf buf) {
+    @Override
+    public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
-        // ★ Forge 扩展：writeToPacket 自动处理空流体与 NBT
         fluid.writeToPacket(buf);
+    }
+
+    @Override
+    public boolean handle(SimplePacketBase.Context context) {
+        context.enqueueWork(() -> ClientPayloadHandler.handleFluidParticles(this));
+        return true;
     }
 
     // ================= 访问器 =================

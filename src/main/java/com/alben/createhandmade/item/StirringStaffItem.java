@@ -1,10 +1,14 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.registry.ModRegistries;
+import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Multimap;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.network.ModNetwork;
-import com.alben.createhandmade.item.renderer.StirringStaffRenderer;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
 import com.alben.createhandmade.network.StirringStatePacket;
@@ -18,13 +22,11 @@ import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.foundation.item.CustomUseEffectsItem;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import com.simibubi.create.foundation.recipe.RecipeFinder;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 import net.createmod.catnip.data.TriState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
@@ -45,17 +47,12 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
+import net.minecraft.world.phys.Vec3;
+import io.github.fabricators_of_create.porting_lib.enchant.CustomEnchantingBehaviorItem;
+import io.github.fabricators_of_create.porting_lib.entity.events.PlayerEvents;
+import io.github.fabricators_of_create.porting_lib.entity.events.player.AttackEntityEvent;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.world.InteractionResult;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -63,10 +60,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
-import java.util.function.Consumer;
 
-@Mod.EventBusSubscriber
-public class StirringStaffItem extends Item implements CustomUseEffectsItem {
+// PORT NOTE: Forge 的 @Mod.EventBusSubscriber 自动注册改为显式 register()，
+// 由主入口调用（本类 static 块也兜底调用一次，幂等）。
+// canApplyAtEnchantingTable 的原版/Forge 扩展点由 Porting Lib 的
+// CustomEnchantingBehaviorItem 提供（默认实现即 Forge 的 category 判定）。
+public class StirringStaffItem extends Item implements CustomUseEffectsItem, CustomEnchantingBehaviorItem {
+
+    // PORT NOTE: Forge 的 ItemAttributeModifierEvent 在 Fabric 侧由 ModRegistries.ItemAttributes.modifiersFor
+    // 预先算好；这里把结果「并入」vanilla 默认值（原 Forge 是追加语义，不是替换）。
+    @Override
+    public Multimap<Attribute, AttributeModifier> getDefaultAttributeModifiers(EquipmentSlot slot) {
+        Multimap<Attribute, AttributeModifier> base = super.getDefaultAttributeModifiers(slot);
+        Multimap<Attribute, AttributeModifier> extra =
+                ModRegistries.ItemAttributes.modifiersFor(new ItemStack(this), slot);
+        if (extra.isEmpty()) return base;
+        return ImmutableMultimap.<Attribute, AttributeModifier>builder().putAll(base).putAll(extra).build();
+    }
 
     private static final Object MIXING_RECIPE_KEY = new Object();
 
@@ -93,20 +103,39 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         super(properties);
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 15;
     }
 
     @Override
     public boolean canApplyAtEnchantingTable(ItemStack stack, Enchantment enchantment) {
         if (enchantment == Enchantments.SHARPNESS) return true;
-        return super.canApplyAtEnchantingTable(stack, enchantment);
+        return CustomEnchantingBehaviorItem.super.canApplyAtEnchantingTable(stack, enchantment);
+    }
+
+    // ================= 事件注册（替代 Forge 的 @Mod.EventBusSubscriber） =================
+
+    private static boolean REGISTERED;
+
+    /** PORT NOTE: 幂等注册，主入口调用一次即可。 */
+    public static void register() {
+        if (REGISTERED) return;
+        REGISTERED = true;
+
+        AttackEntityEvent.ATTACK_ENTITY.register(StirringStaffItem::onAttackEntity);
+        UseBlockCallback.EVENT.register(StirringStaffItem::onRightClickBlock);
+        PlayerEvents.LOGGED_OUT.register(StirringStaffItem::onPlayerLogout);
+    }
+
+    static {
+        register();
     }
 
     // ================= 攻击扣耐久 =================
 
-    @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
@@ -124,15 +153,24 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
 
     // ================= 右键拦截 =================
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        if (!(player.getItemInHand(event.getHand()).getItem() instanceof StirringStaffItem)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code PlayerInteractEvent.RightClickBlock} + {@code setUseBlock(DENY)}
+     * → Fabric {@link UseBlockCallback}。返回非 PASS 会短路整个 useItemOn，
+     * 所以命中拦截时手动补调 {@code use(...)}。
+     * 原事件主/副手都会触发，这里只在主手处理（副手的使用由 use() 里的
+     * shift 判定覆盖）。
+     */
+    public static InteractionResult onRightClickBlock(Player player, Level level, InteractionHand hand,
+                                                      BlockHitResult hitResult) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!(player.getMainHandItem().getItem() instanceof StirringStaffItem)) return InteractionResult.PASS;
 
-        if (!(event.getLevel().getBlockEntity(event.getPos()) instanceof BasinBlockEntity basin)) return;
-        if (basin.isEmpty()) return;
+        BlockPos pos = hitResult.getBlockPos();
+        if (!(level.getBlockEntity(pos) instanceof BasinBlockEntity basin)) return InteractionResult.PASS;
+        if (basin.isEmpty()) return InteractionResult.PASS;
 
-        event.setUseBlock(Event.Result.DENY);
+        InteractionResultHolder<ItemStack> result = player.getMainHandItem().use(level, player, hand);
+        return result.getResult();
     }
 
     // ================= 右键 =================
@@ -231,12 +269,9 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         if (!level.isClientSide && usedTicks % 4 == 0) {
             if (level instanceof ServerLevel serverLevel) {
                 StirringStatePacket packet = new StirringStatePacket(pos);
-                // 一次 NEAR 广播取代「遍历全体玩家 + 逐个距离判断 + 逐个发包」：
-                // 服务端自己算距离，同一 tick 只发一条包。
-                ModNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
-                        () -> new PacketDistributor.TargetPoint(
-                                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                                64.0, serverLevel.dimension())), packet);
+                // PORT NOTE: Forge 的 PacketDistributor.NEAR 广播 → SimpleNetworking.sendToClientsAround
+                // （服务端自己算距离，同一 tick 只发一条包）。
+                ModNetwork.CHANNEL.sendToClientsAround(packet, serverLevel, Vec3.atCenterOf(pos), 64.0);
 
                 AllSoundEvents.MIXING.playOnServer(level, pos, 3.0f, 2f);
                 broadcastStirParticles(level, pos, basin);
@@ -246,8 +281,8 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
 
     public static void broadcastStirParticles(Level level, BlockPos pos, BasinBlockEntity basin) {
         List<ItemStack> stacks = new ArrayList<>();
-        for (int i = 0; i < basin.inputInventory.getSlots(); i++) {
-            ItemStack s = basin.inputInventory.getItem(i);
+        for (int i = 0; i < basin.inputInventory.getSlotCount(); i++) {
+            ItemStack s = basin.inputInventory.getStackInSlot(i);
             if (!s.isEmpty()) stacks.add(s.copy());
         }
         if (stacks.isEmpty()) return;
@@ -255,13 +290,8 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
 
         PressParticlesPacket packet = new PressParticlesPacket(
                 pos, stacks, ParticleStyle.STIR);
-        double rangeSq = 64.0 * 64.0;
-
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // PORT NOTE: 手工遍历 64 格内玩家 → SimpleNetworking.sendToClientsAround（同样的半径语义）
+        ModNetwork.CHANNEL.sendToClientsAround(packet, serverLevel, Vec3.atCenterOf(pos), 64.0);
     }
 
     // ================= 松手：清理缓存 =================
@@ -281,9 +311,10 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
 
     // ================= 玩家下线清理 =================
 
-    @SubscribeEvent
-    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        STIRRING_TARGET_SERVER.remove(event.getEntity().getUUID());
+    public static void onPlayerLogout(Player player) {
+        if (player != null) {
+            STIRRING_TARGET_SERVER.remove(player.getUUID());
+        }
     }
 
     // ================= 三层配方查询 =================
@@ -352,11 +383,5 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
     @Override
     public boolean triggerUseEffects(ItemStack stack, LivingEntity entity, int count, RandomSource random) {
         return true;
-    }
-
-    @Override
-    @OnlyIn(Dist.CLIENT)
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new StirringStaffRenderer()));
     }
 }

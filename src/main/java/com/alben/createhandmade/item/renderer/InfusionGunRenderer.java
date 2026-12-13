@@ -18,8 +18,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
-import net.minecraftforge.fluids.FluidStack;
+import net.minecraft.world.level.material.FluidState;
+// PORT NOTE: Forge 的 IClientFluidTypeExtensions 在 Fabric 侧换为 FluidRenderHandlerRegistry
+import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandler;
+import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderHandlerRegistry;
+// PORT NOTE: Forge FluidStack -> Porting Lib FluidStack（amount 为 long）
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
 
 import org.joml.Vector3f;
 
@@ -73,27 +77,34 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
         if (fluid.isEmpty())
             return;
 
-        IClientFluidTypeExtensions ext;
+        FluidRenderHandler handler;
         try {
-            // 1.20.1：of() 接受 Fluid / FluidType，不接受 FluidStack
-            ext = IClientFluidTypeExtensions.of(fluid.getFluid());
+            // 1.20.1 Fabric：按 Fluid 取渲染处理器（替代 Forge 的 IClientFluidTypeExtensions.of）
+            handler = FluidRenderHandlerRegistry.INSTANCE.get(fluid.getFluid());
         } catch (Throwable t) {
             return;
         }
-
-        ResourceLocation still = ext.getStillTexture(fluid);
-        if (still == null)
+        if (handler == null)
             return;
 
-        TextureAtlasSprite sprite = Minecraft.getInstance()
-                .getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-                .apply(still);
+        FluidState fluidState = fluid.getFluid().defaultFluidState();
+        TextureAtlasSprite[] sprites = handler.getFluidSprites(null, null, fluidState);
+        if (sprites == null || sprites.length == 0 || sprites[0] == null)
+            return;
+        TextureAtlasSprite sprite = sprites[0];
 
-        float fill = Math.min(1.0F, fluid.getAmount() / (float) InfusionGunContents.capacity());
+        float fill = Math.min(1.0F, (float) fluid.getAmount() / (float) InfusionGunContents.capacity());
         if (fill <= 0.0F)
             return;
 
-        int argb = ext.getTintColor(fluid);
+        int argb;
+        try {
+            argb = handler.getFluidColor(null, null, fluidState);
+        } catch (Throwable t) {
+            argb = -1;
+        }
+        if (argb == -1)
+            argb = 0xFFFFFFFF;                  // Fabric 约定 -1 = 无 tint
         int alpha = (argb >>> 24) & 0xFF;
         if (alpha == 0)
             alpha = 255;                        // 上游给 0 视为“无 tint”，不要画成透明

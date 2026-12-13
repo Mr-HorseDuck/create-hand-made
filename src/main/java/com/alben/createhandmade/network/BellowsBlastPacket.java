@@ -1,24 +1,27 @@
 package com.alben.createhandmade.network;
 
+import com.alben.createhandmade.network.client.ClientPayloadHandler;
+import com.simibubi.create.foundation.networking.SimplePacketBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * ★ Forge 1.20.1 版本：
- *   - 不再实现 CustomPacketPayload / Type / StreamCodec
- *   - 编解码基于 FriendlyByteBuf
- *   - 可空 BlockPos 用 writeBoolean + writeBlockPos 组合表达
- *   - ItemStack 用 writeItem / readItem（Forge 扩展，自动处理 NBT 与空栈）
- *   - List 手动写入 size + 循环
+ * 风箱气流包（S2C）：射线路径 + 末端爆发的全部参数。
+ *
+ * <p>{@code pos} 可为 null（有些爆发没有落点），用 {@code writeBoolean + writeBlockPos} 组合表达；
+ * {@code List<ItemStack>} 用 {@code writeItem / readItem}（自动处理 NBT 与空栈），
+ * List 手动写 size + 循环。</p>
+ *
+ * <p>注：原作 {@code pos} 上有 {@code @Nullable}；Fabric 侧注解库来源不一（create 走 jetbrains，
+ * 本工程多数文件用 javax），为免引入编译期依赖，这里只在 javadoc 里注明可空。</p>
  */
-public class BellowsBlastPacket {
+public class BellowsBlastPacket extends SimplePacketBase {
 
-    @Nullable
+
     private final BlockPos pos;
     private final double originX, originY, originZ;
     private final double targetX, targetY, targetZ;
@@ -26,7 +29,7 @@ public class BellowsBlastPacket {
     private final String typeId;
     private final boolean spawnBlast;
 
-    public BellowsBlastPacket(@Nullable BlockPos pos,
+    public BellowsBlastPacket(BlockPos pos,
                               double originX, double originY, double originZ,
                               double targetX, double targetY, double targetZ,
                               List<ItemStack> stacks,
@@ -47,7 +50,7 @@ public class BellowsBlastPacket {
     // ================= 解码构造器 =================
 
     public BellowsBlastPacket(FriendlyByteBuf buf) {
-        // ★ 可空 BlockPos：先读 boolean 判断，再读坐标
+        // 可空 BlockPos：先读 boolean 判断，再读坐标
         boolean hasPos = buf.readBoolean();
         this.pos = hasPos ? buf.readBlockPos() : null;
 
@@ -58,7 +61,7 @@ public class BellowsBlastPacket {
         this.targetY = buf.readDouble();
         this.targetZ = buf.readDouble();
 
-        // ★ List<ItemStack> 手动循环解码
+        // List<ItemStack> 手动循环解码
         int stackCount = buf.readVarInt();
         List<ItemStack> decoded = new ArrayList<>(stackCount);
         for (int i = 0; i < stackCount; i++) {
@@ -70,10 +73,10 @@ public class BellowsBlastPacket {
         this.spawnBlast = buf.readBoolean();
     }
 
-    // ================= 编码 =================
+    // ================= 编解码 =================
 
-    public void encode(FriendlyByteBuf buf) {
-        // 可空 BlockPos
+    @Override
+    public void write(FriendlyByteBuf buf) {
         buf.writeBoolean(pos != null);
         if (pos != null) {
             buf.writeBlockPos(pos);
@@ -86,7 +89,6 @@ public class BellowsBlastPacket {
         buf.writeDouble(targetY);
         buf.writeDouble(targetZ);
 
-        // List<ItemStack> 手动循环编码
         buf.writeVarInt(stacks.size());
         for (ItemStack s : stacks) {
             buf.writeItem(s);
@@ -96,9 +98,15 @@ public class BellowsBlastPacket {
         buf.writeBoolean(spawnBlast);
     }
 
+    @Override
+    public boolean handle(SimplePacketBase.Context context) {
+        context.enqueueWork(() -> ClientPayloadHandler.handleBellowsBlast(this));
+        return true;
+    }
+
     // ================= 访问器 =================
 
-    @Nullable
+
     public BlockPos pos() { return pos; }
     public double originX() { return originX; }
     public double originY() { return originY; }

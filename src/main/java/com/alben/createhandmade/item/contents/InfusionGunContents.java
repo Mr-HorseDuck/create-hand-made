@@ -4,7 +4,11 @@ import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fluids.FluidStack;
+// PORT NOTE: Forge FluidStack -> Porting Lib FluidStack（amount 为 long，读取处统一窄化成 int）
+// PORT NOTE: droplet 81000 = 1 bucket（Fabric Transfer API 单位），即 1 mB == 81 droplet。
+// PORT NOTE:   本类内部的 FluidStack 与所有比较一律 droplet；配置项仍是 mB，
+// PORT NOTE:   换算只发生在 capacityMb() <-> capacity() 这一对方法里（全项目唯一换算点）。
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
 
 import java.util.Objects;
 
@@ -20,17 +24,34 @@ public record InfusionGunContents(FluidStack fluid) {
     public static final int DEFAULT_CAPACITY = 1000;
 
     /**
-     * 当前灌注枪容量（mB）。来自服务端配置 {@code [tools.infusion_gun] capacity}。
+     * 1 mB == 81 droplet（Fabric Transfer API：{@code FluidConstants.BUCKET == 81000}）。
+     *
+     * <p>内部一律 droplet；只有配置读取与对外显示（mB）需要乘/除它。</p>
+     */
+    public static final int DROPLETS_PER_MB = 81;
+
+    /**
+     * 当前灌注枪容量（<b>mB</b>），即配置原值。只给「对外显示 / 配置对照」用，内部请用
+     * {@link #capacity()}（droplet）。
      *
      * <p>★ SERVER 配置在多人游戏里客户端拿到的是本地文件的值，所以物品图标上的液面
      * 可能和服务端实际容量不一致；玩法逻辑（装液/上限判断）永远在服务端执行，不受影响。</p>
      */
-    public static int capacity() {
+    public static int capacityMb() {
         try {
             return com.alben.createhandmade.Config.INSTANCE.infusionGunCapacity.get();
         } catch (Throwable t) {
             return DEFAULT_CAPACITY;
         }
+    }
+
+    /**
+     * 当前灌注枪容量（<b>droplet</b>）——内部一切容量判断都用它。
+     *
+     * <p>这是 mB → droplet 的<b>唯一</b>换算点；不要在别处再乘 81。</p>
+     */
+    public static int capacity() {
+        return capacityMb() * DROPLETS_PER_MB;
     }
 
     /** 1.20.1：NBT 存储 key（替代 DataComponentType） */
@@ -120,17 +141,26 @@ public record InfusionGunContents(FluidStack fluid) {
         return fluid.isEmpty();
     }
 
+    /** 当前液体量（<b>droplet</b>）。 */
     public int amount() {
-        return fluid.getAmount();
+        return (int) fluid.getAmount();
     }
 
+    /** 当前剩余空间（<b>droplet</b>）。 */
     public int remaining() {
-        return capacity() - fluid.getAmount();
+        return capacity() - (int) fluid.getAmount();
+    }
+
+    /** 当前液体量换算成 mB，供 tooltip / HUD 显示（droplet ÷ 81，四舍五入）。 */
+    public int amountMb() {
+        return (int) Math.round(fluid.getAmount() / (double) DROPLETS_PER_MB);
     }
 
     /**
      * 累加注入：把 added 加入到现有液体中（同种 / 现有为空时）。
      * 1.20.1 用 new FluidStack(fluid, amount, tag) 替代 1.21 的 copyWithAmount()。
+     *
+     * <p>added 的 amount 必须已经是 droplet（调用方从 Transfer API / FluidIngredient 拿到的都是 droplet）。</p>
      */
     public InfusionGunContents withFill(FluidStack added) {
         if (added == null || added.isEmpty()) return this;
@@ -139,11 +169,11 @@ public record InfusionGunContents(FluidStack fluid) {
             return this;
         }
 
-        int current = fluid.isEmpty() ? 0 : fluid.getAmount();
+        int current = fluid.isEmpty() ? 0 : (int) fluid.getAmount();
         int space = capacity() - current;
         if (space <= 0) return this;
 
-        int toAdd = Math.min(space, added.getAmount());
+        int toAdd = (int) Math.min(space, added.getAmount());
         if (toAdd <= 0) return this;
 
         FluidStack base = fluid.isEmpty() ? added : fluid;
@@ -152,13 +182,13 @@ public record InfusionGunContents(FluidStack fluid) {
     }
 
     /**
-     * 消耗指定量。
+     * 消耗指定量（amount 为 <b>droplet</b>）。
      * 1.20.1 用 new FluidStack(fluid, amount, tag) 替代 1.21 的 copyWithAmount()。
      */
     public InfusionGunContents withDrain(int amount) {
         if (amount <= 0 || fluid.isEmpty()) return this;
-        int actual = Math.min(fluid.getAmount(), amount);
-        int remainingAmount = fluid.getAmount() - actual;
+        int actual = (int) Math.min(fluid.getAmount(), (long) amount);
+        int remainingAmount = (int) fluid.getAmount() - actual;
         if (remainingAmount <= 0) return new InfusionGunContents(FluidStack.EMPTY);
         FluidStack result = new FluidStack(fluid.getFluid(), remainingAmount, fluid.getTag());
         return new InfusionGunContents(result);

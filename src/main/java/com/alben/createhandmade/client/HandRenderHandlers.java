@@ -1,30 +1,49 @@
 package com.alben.createhandmade.client;
 
-import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.HandSawItem;
 import com.alben.createhandmade.item.InfusionGunItem;
 import com.alben.createhandmade.item.contents.InfusionGunContents;
-import net.minecraft.client.Minecraft;
+import net.fabricmc.fabric.api.transfer.v1.client.fluid.FluidVariantRendering;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.IItemDecorator;
-import net.minecraftforge.client.event.RenderHandEvent;
-import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 /**
- * 手部渲染相关的三个客户端处理器：风箱 / 手锯的「副手原版渲染取消」，灌注枪的液体条装饰。
+ * 手部渲染相关的两个判定 + 灌注枪的液体条装饰。
+ *
+ * <p>PORT NOTE（Forge → Fabric）：Forge 的 {@code RenderHandEvent} /
+ * {@code IItemDecorator} / {@code RegisterItemDecorationsEvent} 在 Fabric 侧都不存在。
+ * 所以这里不再有事件订阅，改为两组「被动调用」的静态方法，由 Mixin 打进来：</p>
+ * <ul>
+ *   <li>{@link #shouldCancelHandRender} ← {@code ItemInHandRendererMixin}
+ *       注入 {@code ItemInHandRenderer#renderArmWithItem} 的 HEAD 并 cancel，
+ *       等价于旧版 {@code RenderHandEvent#setCanceled(true)}；</li>
+ *   <li>{@link InfusionGunDecorator#render} ← {@code GuiGraphicsDecorationsMixin}
+ *       注入 {@code GuiGraphics#renderItemDecorations} 的 TAIL，等价于旧版
+ *       {@code IItemDecorator#render}。</li>
+ * </ul>
  */
 public final class HandRenderHandlers {
 
     private HandRenderHandlers() {}
+
+    // ==================== 手部渲染取消 ====================
+
+    /**
+     * 这只手的原版渲染是否应该被取消（风箱 / 手锯的「介质分身」问题）。
+     *
+     * <p>由 {@code ItemInHandRendererMixin} 在 {@code renderArmWithItem} 开头调用；
+     * 返回 {@code true} 时 Mixin 直接 cancel，与旧版的 {@code setCanceled(true)} 等价。</p>
+     */
+    public static boolean shouldCancelHandRender(AbstractClientPlayer player, InteractionHand hand) {
+        if (player == null) return false;
+        return shouldCancelForBellows(player, hand) || shouldCancelForHandSaw(player, hand);
+    }
 
     /**
      * 正在使用风箱时，隐藏"另一只手（持有介质的那只）"的原版渲染。
@@ -36,35 +55,27 @@ public final class HandRenderHandlers {
      * 必须根据 {@code getUsedItemHand()} 动态判断"风箱在哪只手、介质在另一只手"，
      * 然后取消**介质那只手**的渲染。</p>
      */
-    @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
-    public static class Bellows {
+    private static boolean shouldCancelForBellows(AbstractClientPlayer player, InteractionHand hand) {
+        // 必须正在使用风箱
+        if (!player.isUsingItem()) return false;
+        ItemStack used = player.getUseItem();
+        if (!(used.getItem() instanceof BellowsItem)) return false;
 
-        @SubscribeEvent
-        public static void onRenderHand(RenderHandEvent event) {
-            LocalPlayer player = Minecraft.getInstance().player;
-            if (player == null) return;
+        // 风箱正在被哪只手使用？介质在另一只手。
+        InteractionHand bellowsHand = player.getUsedItemHand();
+        InteractionHand mediaHand = (bellowsHand == InteractionHand.MAIN_HAND)
+                ? InteractionHand.OFF_HAND
+                : InteractionHand.MAIN_HAND;
 
-            // 必须正在使用风箱
-            if (!player.isUsingItem()) return;
-            ItemStack used = player.getUseItem();
-            if (!(used.getItem() instanceof BellowsItem)) return;
+        // 只取消"介质那只手"的原版渲染
+        if (hand != mediaHand) return false;
 
-            // 风箱正在被哪只手使用？介质在另一只手。
-            InteractionHand bellowsHand = player.getUsedItemHand();
-            InteractionHand mediaHand = (bellowsHand == InteractionHand.MAIN_HAND)
-                    ? InteractionHand.OFF_HAND
-                    : InteractionHand.MAIN_HAND;
+        // 介质必须存在且是合法介质
+        ItemStack media = player.getItemInHand(mediaHand);
+        if (media.isEmpty()) return false;
+        if (BellowsMediaRegistry.resolve(media) == null) return false;
 
-            // 只取消"介质那只手"的原版渲染
-            if (event.getHand() != mediaHand) return;
-
-            // 介质必须存在且是合法介质
-            ItemStack media = player.getItemInHand(mediaHand);
-            if (media.isEmpty()) return;
-            if (BellowsMediaRegistry.resolve(media) == null) return;
-
-            event.setCanceled(true);
-        }
+        return true;
     }
 
     /**
@@ -76,37 +87,40 @@ public final class HandRenderHandlers {
      * <p>取消条件与 {@code HandSawItemRenderer} 画预览的条件严格对应：
      * 副手 + 主手手持手锯且正在使用它（= 切削中）+ 副手有原料。</p>
      */
-    @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
-    public static class HandSaw {
+    private static boolean shouldCancelForHandSaw(AbstractClientPlayer player, InteractionHand hand) {
+        // 只处理副手
+        if (hand != InteractionHand.OFF_HAND) return false;
 
-        @SubscribeEvent
-        public static void onRenderHand(RenderHandEvent event) {
-            // 只处理副手
-            if (event.getHand() != InteractionHand.OFF_HAND) return;
+        // 主手必须是手锯
+        if (!(player.getMainHandItem().getItem() instanceof HandSawItem)) return false;
 
-            LocalPlayer player = Minecraft.getInstance().player;
-            if (player == null) return;
+        // 必须正在使用主手的手锯（= 切削中）
+        if (!player.isUsingItem()) return false;
+        if (player.getUsedItemHand() != InteractionHand.MAIN_HAND) return false;
+        if (player.getUseItem() != player.getMainHandItem()) return false;
 
-            // 主手必须是手锯
-            if (!(player.getMainHandItem().getItem() instanceof HandSawItem)) return;
+        // 副手必须有原料
+        if (player.getOffhandItem().isEmpty()) return false;
 
-            // 必须正在使用主手的手锯（= 切削中）
-            if (!player.isUsingItem()) return;
-            if (player.getUsedItemHand() != InteractionHand.MAIN_HAND) return;
-            if (player.getUseItem() != player.getMainHandItem()) return;
-
-            // 副手必须有原料
-            if (player.getOffhandItem().isEmpty()) return;
-
-            event.setCanceled(true);
-        }
+        return true;
     }
 
-    /** 灌注枪物品图标上的液体存量条。 */
-    public static class InfusionGunDecorator implements IItemDecorator {
+    // ==================== 灌注枪液体条 ====================
 
-        @Override
-        public boolean render(GuiGraphics guiGraphics, Font font, ItemStack stack, int xOffset, int yOffset) {
+    /**
+     * 灌注枪物品图标上的液体存量条（2px 高，贴在图标左下）。
+     *
+     * <p>原为 {@code IItemDecorator} 的实现类，由 {@code RegisterItemDecorationsEvent} 注册；
+     * Fabric 侧改由 {@code GuiGraphicsDecorationsMixin} 在
+     * {@code GuiGraphics#renderItemDecorations(Font, ItemStack, int, int, String)} 的 TAIL 调用。
+     * 类名保留，避免其它文件的外部引用失效。</p>
+     */
+    public static class InfusionGunDecorator {
+
+        /**
+         * @return 是否真的画了东西（旧 {@code IItemDecorator#render} 的返回值语义）
+         */
+        public static boolean render(GuiGraphics guiGraphics, Font font, ItemStack stack, int xOffset, int yOffset) {
             if (!(stack.getItem() instanceof InfusionGunItem)) return false;
             InfusionGunContents contents = InfusionGunItem.getContents(stack);
             if (contents.isEmpty()) return false;
@@ -118,9 +132,12 @@ public final class HandRenderHandlers {
             int barY = yOffset + 13;
             int barWidth = 12;
 
-            // ★ 正确方式：通过 IClientFluidTypeExtensions 获取客户端渲染用的 tint color
-            int liquidColor = IClientFluidTypeExtensions.of(contents.fluid().getFluid())
-                    .getTintColor(contents.fluid());
+            // PORT NOTE：Forge 的 IClientFluidTypeExtensions#getTintColor 在 Fabric 无对应物
+            // （Porting Lib fluids 不含任何客户端着色 API）。改用 Fabric Transfer API 的
+            // FluidVariantRendering#getColor —— 等价于「用流体自己的渲染色」。
+            // 语义差异：FluidVariant.of(Fluid) 不带 NBT，所以染色只看流体类型，
+            // 不区分「同种流体不同 NBT」（如带药水效果的）。灌注枪只存单一流体，可接受。
+            int liquidColor = FluidVariantRendering.getColor(FluidVariant.of(contents.fluid().getFluid()));
 
             // 兜底：如果某些流体没有定义 tint，可能会返回 0xFFFFFF（白色）
             guiGraphics.fill(barX, barY, barX + barWidth, barY + barHeight, 0x80000000);

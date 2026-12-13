@@ -4,7 +4,6 @@ import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.item.contents.InfusionGunContents;
-import com.alben.createhandmade.item.renderer.InfusionGunRenderer;
 import com.alben.createhandmade.network.FluidParticlesPacket;
 import com.alben.createhandmade.network.ModNetwork;
 import com.alben.createhandmade.api.HandMadeResult;
@@ -25,13 +24,11 @@ import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.fluid.FluidHelper;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -41,6 +38,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -52,23 +50,22 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
-import net.minecraftforge.network.PacketDistributor;
+// PORT NOTE: Forge 的 fluids.FluidStack / IFluidHandler / ForgeCapabilities / LazyOptional
+// 换成 Porting Lib 流体栈 + Fabric Transfer API（Storage<FluidVariant> / FluidStorage.SIDED）。
+// PORT NOTE: droplet 81000 = 1 bucket（1 mB == 81 droplet）；本文件里出现的流体量一律 droplet，
+// mB <-> droplet 的唯一换算点在 InfusionGunContents.capacityMb()/capacity()。
+import io.github.fabricators_of_create.porting_lib.entity.events.PlayerEvents;
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
+import net.fabricmc.fabric.api.transfer.v1.storage.StorageUtil;
+import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -79,21 +76,25 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 
-@Mod.EventBusSubscriber
+// PORT NOTE: Forge 的 @Mod.EventBusSubscriber 自动注册改为显式 register()，
+// 由主入口调用（本类 static 块也兜底调用一次，幂等）。
 public class InfusionGunItem extends Item {
 
     private static final int LONG_PRESS_THRESHOLD = 4;
     private static final int EXTRACT_RATE = 50;
     private static final int SLOW_EXTRACT_RATE = 25;
     private static final int SLOW_EXTRACT_INTERVAL = 8;
+    // PORT NOTE: 原 Forge 的 10000 (mB) 累计上限 -> droplet 等价 10000 * 81
+    private static final long MAX_PENDING_EXTRACT_DROPLETS = 10_000L * 81L;
     private static final int FLUID_BLOCK_PICKUP_TICKS = 40;
-    private static final int FLUID_BLOCK_AMOUNT = 1000;
+    // PORT NOTE: 原 Forge 值 1000 (mB) -> droplet 等价：1000 * 81 = 81000（正好 1 bucket）
+    private static final int FLUID_BLOCK_AMOUNT = 81_000;
     private static final float FILL_SOUND_VOLUME = 0.7f;
 
     private static final Map<UUID, PressInfo> PRESSING = new HashMap<>();
-    private static final Map<UUID, Integer> PENDING_EXTRACT = new HashMap<>();
+    // PORT NOTE: 值是 droplet（原 Forge 是 mB 的 int），故改成 Long
+    private static final Map<UUID, Long> PENDING_EXTRACT = new HashMap<>();
     private static final Map<UUID, Boolean> EXTRACT_DAMAGED = new HashMap<>();
     private static final Set<UUID> PICKUP_TRIGGERED = new HashSet<>();
 
@@ -105,40 +106,63 @@ public class InfusionGunItem extends Item {
         super(properties);
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 15;
+    }
+
+    // ================= 事件注册（替代 Forge 的 @Mod.EventBusSubscriber） =================
+
+    private static boolean REGISTERED;
+
+    /** PORT NOTE: 幂等注册，主入口调用一次即可。 */
+    public static void register() {
+        if (REGISTERED) return;
+        REGISTERED = true;
+
+        UseBlockCallback.EVENT.register(InfusionGunItem::onRightClickBlock);
+        PlayerEvents.LOGGED_OUT.register(InfusionGunItem::onPlayerLogout);
+    }
+
+    static {
+        register();
     }
 
     // ================= 拦截右键 =================
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        if (!(player.getMainHandItem().getItem() instanceof InfusionGunItem)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code PlayerInteractEvent.RightClickBlock} + {@code setUseBlock(DENY)}
+     * → Fabric {@link UseBlockCallback}。返回非 PASS 会短路整个 useItemOn，所以命中拦截时
+     * 手动补调 {@code use(...)}（等价于原事件管线里「方块被拒、物品使用照走」）。
+     */
+    public static InteractionResult onRightClickBlock(Player player, Level level, InteractionHand hand,
+                                                      BlockHitResult hitResult) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!(player.getMainHandItem().getItem() instanceof InfusionGunItem)) return InteractionResult.PASS;
 
-        Level level = event.getLevel();
-        BlockPos pos = event.getPos();
-        Direction face = event.getFace();
         ItemStack gun = player.getMainHandItem();
+        BlockPos pos = hitResult.getBlockPos();
+        Direction face = hitResult.getDirection();
 
-        if (face == null) return;
-        if (!canInteractAt(level, pos, face, player, gun)) return;
+        if (!canInteractAt(level, pos, face, player, gun)) return InteractionResult.PASS;
 
-        event.setUseBlock(Event.Result.DENY);
+        InteractionResultHolder<ItemStack> result = player.getMainHandItem().use(level, player, hand);
+        return result.getResult();
     }
 
     private static boolean canInteractAt(Level level, BlockPos pos, Direction face,
                                           Player player, ItemStack gun) {
         if (isFluidSource(level, pos)) return true;
 
-        IFluidHandler fluidHandler = getFluidHandler(level, pos);
+        Storage<FluidVariant> fluidHandler = getFluidHandler(level, pos);
         if (fluidHandler != null) {
             InfusionGunContents contents = getContents(gun);
             if (!contents.isEmpty()) return true;
-            for (int i = 0; i < fluidHandler.getTanks(); i++) {
-                if (!fluidHandler.getFluidInTank(i).isEmpty()) return true;
-            }
+            // PORT NOTE: Forge 逐 tank 检查 getFluidInTank(i)；Fabric 用 StorageUtil 找任意已存资源
+            FluidVariant stored = StorageUtil.findStoredResource(fluidHandler);
+            if (stored != null && !stored.isBlank()) return true;
         }
 
         InfusionGunContents contents = getContents(gun);
@@ -153,12 +177,15 @@ public class InfusionGunItem extends Item {
         return false;
     }
 
+    /**
+     * PORT NOTE: 原 Forge 「be.getCapability(ForgeCapabilities.FLUID_HANDLER)」→ Fabric
+     * {@code FluidStorage.SIDED.find(level, pos, null)}。返回类型随之变成
+     * {@link Storage}&lt;{@link FluidVariant}&gt;（与 api/CreateHandMadeApi#fluidHandlerAt 对齐）。
+     */
     @Nullable
-    public static IFluidHandler getFluidHandler(Level level, BlockPos pos) {
-        BlockEntity be = level.getBlockEntity(pos);
-        if (be == null) return null;
-        LazyOptional<IFluidHandler> opt = be.getCapability(ForgeCapabilities.FLUID_HANDLER, null);
-        return opt.orElse(null);
+    public static Storage<FluidVariant> getFluidHandler(Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) == null) return null;
+        return FluidStorage.SIDED.find(level, pos, null);
     }
 
     // ================= use =================
@@ -247,7 +274,7 @@ public class InfusionGunItem extends Item {
 
         // ★ 先取快照再清空，否则提示里没有流体名与数量
         FluidStack fluid = contents.fluid().copy();
-        int amount = contents.amount();
+        int amount = contents.amountMb();   // PORT NOTE: 提示里显示 mB
 
         setContents(gun, null);
 
@@ -349,13 +376,10 @@ public class InfusionGunItem extends Item {
             CreateHandMade.debug("tryPlaceFluidBlock: mayInteract denied at {}", target);
             return false;
         }
-        // ★ 走 Forge 的流体放置事件，让保护类 mod 有机会改状态或拒绝
-        BlockState hookedState = ForgeEventFactory.fireFluidPlaceBlockEvent(
-                level, target, target, sourceState);
-        if (hookedState.isAir()) {
-            CreateHandMade.debug("tryPlaceFluidBlock: FluidPlaceBlockEvent denied at {}", target);
-            return false;
-        }
+        // PORT NOTE: Forge 的 ForgeEventFactory.fireFluidPlaceBlockEvent 在 Fabric 无等价物
+        // （没有 FluidPlaceBlockEvent 事件总线）。这里退化为「直接用源方块状态放置」，
+        // 保护逻辑仍由上面的 player.mayInteract 负责。见 PORT_QUESTIONS.md。
+        BlockState hookedState = sourceState;
 
         level.setBlockAndUpdate(target, hookedState);
         setContents(gun, contents.withDrain(FLUID_BLOCK_AMOUNT));
@@ -421,41 +445,45 @@ public class InfusionGunItem extends Item {
     // ================= 累计抽取 =================
 
     public static void tryExtractTick(Level level, BlockPos pos, LivingEntity entity, ItemStack gun, int rate) {
-        IFluidHandler handler = getFluidHandler(level, pos);
+        Storage<FluidVariant> handler = getFluidHandler(level, pos);
         if (handler == null) return;
 
         InfusionGunContents contents = getContents(gun);
         if (contents.remaining() <= 0) return;
 
-        int pending = Math.min(PENDING_EXTRACT.getOrDefault(entity.getUUID(), 0) + rate, 10000);
+        // PORT NOTE: 公开签名的 int rate 仍按 Forge 基线的 mB 语义（第三方接入方按 mB 传），
+        // 内部一律 droplet —— 这里是本方法唯一的换算点。
+        long rateDroplets = (long) rate * InfusionGunContents.DROPLETS_PER_MB;
+        long pending = Math.min(PENDING_EXTRACT.getOrDefault(entity.getUUID(), 0L) + rateDroplets,
+                MAX_PENDING_EXTRACT_DROPLETS);
 
-        FluidStack source = FluidStack.EMPTY;
-        for (int i = 0; i < handler.getTanks(); i++) {
-            FluidStack inTank = handler.getFluidInTank(i);
-            if (inTank.isEmpty()) continue;
-            if (!contents.isEmpty() && !FluidStack.areFluidStackTagsEqual(contents.fluid(), inTank)) {
-                continue;
-            }
-            source = inTank;
-            break;
-        }
-
-        if (source.isEmpty()) {
+        // PORT NOTE: Forge 逐 tank 找「与枪内流体一致」的槽；Fabric 用 StorageUtil 的谓词版本做同一筛选。
+        FluidVariant sourceVariant = StorageUtil.findStoredResource(handler, variant -> {
+            if (variant.isBlank()) return false;
+            if (contents.isEmpty()) return true;
+            FluidStack held = contents.fluid();
+            return variant.equals(FluidVariant.of(held.getFluid(), held.getTag()));
+        });
+        if (sourceVariant == null || sourceVariant.isBlank()) {
             PENDING_EXTRACT.remove(entity.getUUID());
             return;
         }
 
-        int want = Math.min(Math.min(pending, contents.remaining()), source.getAmount());
+        long want = Math.min(pending, contents.remaining());
         if (want <= 0) return;
 
-        FluidStack toDrain = new FluidStack(source.getFluid(), want, source.getTag());
-        FluidStack actual = handler.drain(toDrain, IFluidHandler.FluidAction.EXECUTE);
-        if (actual.isEmpty()) {
+        long extracted;
+        try (Transaction tx = Transaction.openOuter()) {
+            extracted = handler.extract(sourceVariant, want, tx);
+            if (extracted > 0) tx.commit();
+        }
+        if (extracted <= 0) {
             PENDING_EXTRACT.put(entity.getUUID(), pending);
             return;
         }
 
-        PENDING_EXTRACT.put(entity.getUUID(), Math.max(0, pending - actual.getAmount()));
+        FluidStack actual = new FluidStack(sourceVariant, extracted);
+        PENDING_EXTRACT.put(entity.getUUID(), Math.max(0L, pending - extracted));
         setContents(gun, contents.withFill(actual));
 
         if (!EXTRACT_DAMAGED.getOrDefault(entity.getUUID(), false)) {
@@ -524,7 +552,8 @@ public class InfusionGunItem extends Item {
                 if (required == null) return TransportedResult.doNothing();
 
                 List<FluidStack> matching = required.getMatchingFluidStacks();
-                int requiredAmount = matching.isEmpty() ? 0 : matching.get(0).getAmount();
+                // PORT NOTE: create-fabric 的 FluidStack#getAmount() 是 long
+                long requiredAmount = matching.isEmpty() ? 0L : matching.get(0).getAmount();
                 if (contents.fluid().getAmount() < requiredAmount) return TransportedResult.doNothing();
 
                 List<ItemStack> results;
@@ -541,14 +570,14 @@ public class InfusionGunItem extends Item {
                 success[0] = true;
                 if (simulate) return TransportedResult.doNothing();   // 预演：到此为止
 
-                setContents(gun, contents.withDrain(requiredAmount));
+                setContents(gun, contents.withDrain((int) requiredAmount));
                 broadcastFluidParticles(level, pos, contents.fluid());
 
                 return finishInject(item, stack, results);
             }
 
             if (GenericItemFilling.canItemBeFilled(level, stack)) {
-                int required = GenericItemFilling.getRequiredAmountForItem(level, stack, contents.fluid());
+                long required = GenericItemFilling.getRequiredAmountForItem(level, stack, contents.fluid());
                 if (required <= 0) return TransportedResult.doNothing();
                 if (contents.fluid().getAmount() < required) return TransportedResult.doNothing();
 
@@ -565,7 +594,7 @@ public class InfusionGunItem extends Item {
                 success[0] = true;
                 if (simulate) return TransportedResult.doNothing();   // 预演：到此为止
 
-                setContents(gun, contents.withDrain(required));
+                setContents(gun, contents.withDrain((int) required));
                 broadcastFluidParticles(level, pos, contents.fluid());
 
                 return finishInject(item, stack, results);
@@ -637,28 +666,32 @@ public class InfusionGunItem extends Item {
     /**
      * 把枪里的流体注入方块。
      *
-     * <p>★ 支持预演：{@code simulate} 为 true 时用 {@code FluidAction.SIMULATE} 问一次
-     * "这里能接受多少"，能接受就返回 {@link HandMadeResult#SUCCESS}——不倒流体、不扣耐久、不播音效。</p>
+     * <p>★ 支持预演：{@code simulate} 为 true 时开一个不 commit 的 Transaction 问一次
+     * "这里能接受多少"（等价 Forge 的 FluidAction.SIMULATE），能接受就返回
+     * {@link HandMadeResult#SUCCESS}——不倒流体、不扣耐久、不播音效。</p>
      */
     private static HandMadeResult tryStoreFluidImpl(Level level, BlockPos pos, LivingEntity entity,
                                                     ItemStack gun, boolean simulate) {
         if (level.isClientSide) return HandMadeResult.CLIENT_SIDE;
 
-        IFluidHandler handler = getFluidHandler(level, pos);
+        Storage<FluidVariant> handler = getFluidHandler(level, pos);
         if (handler == null) return HandMadeResult.NO_HANDLER;
 
         InfusionGunContents contents = getContents(gun);
         if (contents.isEmpty()) return HandMadeResult.NO_FLUID;
 
         FluidStack fluid = contents.fluid();
-        int actual = handler.fill(fluid.copy(), simulate
-                ? IFluidHandler.FluidAction.SIMULATE
-                : IFluidHandler.FluidAction.EXECUTE);
-        if (actual <= 0) return HandMadeResult.NO_SPACE;
+        FluidVariant variant = FluidVariant.of(fluid.getFluid(), fluid.getTag());
+        long accepted;
+        try (Transaction tx = Transaction.openOuter()) {
+            accepted = handler.insert(variant, fluid.getAmount(), tx);
+            if (!simulate) tx.commit();   // 预演不 commit，事务关闭即回滚
+        }
+        if (accepted <= 0) return HandMadeResult.NO_SPACE;
 
         if (simulate) return HandMadeResult.SUCCESS;
 
-        setContents(gun, contents.withDrain(actual));
+        setContents(gun, contents.withDrain((int) accepted));
         damageGun(gun, entity);
 
         level.playSound(null, pos, FluidHelper.getEmptySound(fluid),
@@ -698,7 +731,7 @@ public class InfusionGunItem extends Item {
             }
 
             if (GenericItemFilling.canItemBeFilled(level, item.stack)) {
-                int required = GenericItemFilling.getRequiredAmountForItem(level, item.stack, contents.fluid());
+                long required = GenericItemFilling.getRequiredAmountForItem(level, item.stack, contents.fluid());
                 if (required > 0 && contents.fluid().getAmount() >= required) {
                     found[0] = true;
                 }
@@ -743,7 +776,9 @@ public class InfusionGunItem extends Item {
         RecipeWrapper wrapper = null;
 
         // ---- 段 1：L3 独立 type ----
-        for (ProcessingRecipe<RecipeWrapper> r : level.getRecipeManager()
+        // PORT NOTE: create-fabric 的 Filling extends FillingRecipe extends ProcessingRecipe<Container>，
+        // 与 RecipeType<ProcessingRecipe<RecipeWrapper>> 不兼容（泛型不变），故按 Recipe<?> 遍历再 instanceof。
+        for (Recipe<?> r : level.getRecipeManager()
                 .getAllRecipesFor(HandMadeRecipeTypes.TOOL_RECIPE.get())) {
             if (!(r instanceof HandMadeRecipes.Filling hfr)) continue;
             if (hfr.getTool() != ToolType.INFUSION_GUN) continue;
@@ -811,9 +846,9 @@ public class InfusionGunItem extends Item {
 
     // ================= 玩家下线清理 =================
 
-    @SubscribeEvent
-    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        UUID uuid = event.getEntity().getUUID();
+    public static void onPlayerLogout(Player player) {
+        if (player == null) return;
+        UUID uuid = player.getUUID();
         PRESSING.remove(uuid);
         PENDING_EXTRACT.remove(uuid);
         EXTRACT_DAMAGED.remove(uuid);
@@ -832,19 +867,17 @@ public class InfusionGunItem extends Item {
                     .withStyle(ChatFormatting.GRAY));
         } else {
             FluidStack fluid = contents.fluid();
+            // PORT NOTE: 内部是 droplet，对外显示换算回 mB（否则会显示 81000 mB）
             tooltip.add(Component.translatable("item.create_hand_made.infusion_gun.contents",
                             fluid.getDisplayName(),
-                            fluid.getAmount(),
-                            InfusionGunContents.capacity())
+                            contents.amountMb(),
+                            InfusionGunContents.capacityMb())
                     .withStyle(ChatFormatting.AQUA));
         }
     }
 
-    @Override
-    @OnlyIn(Dist.CLIENT)
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new InfusionGunRenderer()));
-    }
+    // PORT NOTE: Forge 的 initializeClient(SimpleCustomRenderer) 整段删除，
+    // 渲染器改由 registry/ModItems 用 CreateRegistrate.customRenderedItem(...) 挂载。
 
     // ================= 广播流体粒子 =================
 
@@ -853,12 +886,7 @@ public class InfusionGunItem extends Item {
         if (fluid.isEmpty()) return;
 
         FluidParticlesPacket packet = new FluidParticlesPacket(pos, fluid.copy());
-        double rangeSq = 64.0 * 64.0;
-
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // PORT NOTE: 手工遍历 64 格内玩家 → SimpleNetworking.sendToClientsAround（同样的半径语义）
+        ModNetwork.CHANNEL.sendToClientsAround(packet, serverLevel, Vec3.atCenterOf(pos), 64.0);
     }
 }

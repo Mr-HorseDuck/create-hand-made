@@ -4,18 +4,18 @@ import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.alben.createhandmade.registry.ModItems;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
-import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
+import com.simibubi.create.compat.jei.category.sequencedAssembly.JeiSequencedAssemblySubCategory;
 import com.simibubi.create.content.processing.sequenced.SequencedRecipe;
 import com.mojang.blaze3d.vertex.PoseStack;
-import mezz.jei.api.forge.ForgeTypes;
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
+import mezz.jei.api.fabric.constants.FabricTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.FluidType;
 
 import java.util.List;
 
@@ -40,10 +40,10 @@ import java.util.List;
  * <p>与 {@code BellowsExclusiveCategory} 一致：副手介质<b>不消耗</b>，属于"工具/条件"而不是
  * "原料"，用 {@link RecipeIngredientRole#CATALYST} 表达；同时也避免玩家误以为吹一次要吃掉一个。</p>
  *
- * <p>★ 移植自 1.21.1 分支（0.7.1-beta），JEI 的流体类型从 {@code NeoForgeTypes} 换回
- * 1.20.1 的 {@link ForgeTypes}。</p>
+ * <p>★ 移植自 1.21.1 分支（0.7.1-beta）。1.20.1 Fabric 的 JEI 流体类型是
+ * {@link FabricTypes#FLUID_STACK}（Fabric 侧不再有 {@code ForgeTypes}）。</p>
  */
-public class BellowsAssemblySubCategory extends SequencedAssemblySubCategory {
+public class BellowsAssemblySubCategory extends JeiSequencedAssemblySubCategory {
 
     /** 与 Create 内置子类别同宽（步骤列宽 25）。 */
     private static final int WIDTH = 25;
@@ -76,7 +76,9 @@ public class BellowsAssemblySubCategory extends SequencedAssemblySubCategory {
             slot.addItemStacks(media);
         }
         for (Fluid fluid : fluids) {
-            slot.addIngredient(ForgeTypes.FLUID_STACK, new FluidStack(fluid, FluidType.BUCKET_VOLUME));
+            // PORT NOTE: Forge 的 BUCKET_VOLUME（1000 mB）在 Fabric 侧对应 FluidConstants.BUCKET（81000 droplet）。
+            slot.addIngredient(FabricTypes.FLUID_STACK,
+                    CreateRecipeCategory.toJei(new FluidStack(fluid, FluidConstants.BUCKET)));
         }
     }
 

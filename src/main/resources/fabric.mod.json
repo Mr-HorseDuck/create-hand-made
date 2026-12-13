@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "id": "create_hand_made",
+  "version": "${version}",
+  "name": "Create: Hand Made",
+  "description": "A Create addon adding manual crafting tools. Fabric port for 1.20.1.",
+  "authors": [
+    "alben, colin_101"
+  ],
+  "contact": {
+    "homepage": "https://github.com/Mr-HorseDuck/create-hand-made",
+    "sources": "https://github.com/Mr-HorseDuck/create-hand-made",
+    "issues": "https://github.com/Mr-HorseDuck/create-hand-made/issues"
+  },
+  "license": "MIT",
+  "icon": "mod_logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.alben.createhandmade.CreateHandMade"
+    ],
+    "client": [
+      "com.alben.createhandmade.CreateHandMadeClient"
+    ],
+    "jei_mod_plugin": [
+      "com.alben.createhandmade.compat.jei.CreateHandMadeJEI"
+    ],
+    "emi": [
+      "com.alben.createhandmade.compat.emi.CreateHandMadeEMI"
+    ],
+    "modmenu": [
+      "com.alben.createhandmade.compat.modmenu.CreateHandMadeModMenu"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "create_hand_made.mixins.json"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "fabric-api": ">=0.92.0",
+    "create": ">=6.0.8",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  },
+  "suggests": {
+    "jei": ">=15.20.0",
+    "emi": ">=1.1.0",
+    "kubejs": ">=2001.6.5",
+    "patchouli": ">=1.20.1-84",
+    "modmenu": "*"
+  }
+}

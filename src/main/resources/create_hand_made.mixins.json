@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.alben.createhandmade.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "EntityPersistentDataMixin"
+  ],
+  "client": [
+    "client.GuiGraphicsDecorationsMixin",
+    "client.ItemInHandRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

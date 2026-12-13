@@ -7,13 +7,15 @@ import com.alben.createhandmade.registry.ModItems;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
-import mezz.jei.api.forge.ForgeTypes;
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
+import mezz.jei.api.fabric.constants.FabricTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.gui.element.GuiGameElement;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,8 +24,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.FluidType;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -56,8 +56,11 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
                 catalyst.addItemStacks(media);
             }
             for (Fluid fluid : fluids) {
-                catalyst.addIngredient(ForgeTypes.FLUID_STACK,
-                        new FluidStack(fluid, FluidType.BUCKET_VOLUME));
+                // PORT NOTE: Forge 的流体量纲是 mB（FluidType.BUCKET_VOLUME = 1000）；
+                // Fabric 侧 porting_lib 的 FluidStack 用 droplet，FluidConstants.BUCKET = 81000 才是「一个桶」。
+                // JEI 的 Fabric 流体 ingredient 直接取这个量，与 Create 自己的 addFluidSlot 一致。
+                catalyst.addIngredient(FabricTypes.FLUID_STACK,
+                        CreateRecipeCategory.toJei(new FluidStack(fluid, FluidConstants.BUCKET)));
             }
         }
 

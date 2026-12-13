@@ -1,5 +1,10 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.registry.ModRegistries;
+import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Multimap;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
@@ -33,38 +38,71 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
-import net.minecraftforge.network.PacketDistributor;
+// PORT NOTE: Forge 事件总线 / 能力 / PacketDistributor 换成 Fabric API + Porting Lib。
+import io.github.fabricators_of_create.porting_lib.entity.events.player.AttackEntityEvent;
+import io.github.fabricators_of_create.porting_lib.event.common.BlockEvents;
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.InteractionHand;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-@Mod.EventBusSubscriber
+// PORT NOTE: Forge 的 @Mod.EventBusSubscriber 自动注册改为显式 register()，
+// 由主入口调用（本类 static 块也兜底调用一次，幂等）。
 public class PointerItem extends Item {
+
+    // PORT NOTE: Forge 的 ItemAttributeModifierEvent 在 Fabric 侧由 ModRegistries.ItemAttributes.modifiersFor
+    // 预先算好；这里把结果「并入」vanilla 默认值（原 Forge 是追加语义，不是替换）。
+    @Override
+    public Multimap<Attribute, AttributeModifier> getDefaultAttributeModifiers(EquipmentSlot slot) {
+        Multimap<Attribute, AttributeModifier> base = super.getDefaultAttributeModifiers(slot);
+        Multimap<Attribute, AttributeModifier> extra =
+                ModRegistries.ItemAttributes.modifiersFor(new ItemStack(this), slot);
+        if (extra.isEmpty()) return base;
+        return ImmutableMultimap.<Attribute, AttributeModifier>builder().putAll(base).putAll(extra).build();
+    }
 
     public PointerItem(Properties properties) {
         super(properties);
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 22;
+    }
+
+    // ================= 事件注册（替代 Forge 的 @Mod.EventBusSubscriber） =================
+
+    private static boolean REGISTERED;
+
+    /** PORT NOTE: 幂等注册，主入口调用一次即可。 */
+    public static void register() {
+        if (REGISTERED) return;
+        REGISTERED = true;
+
+        AttackEntityEvent.ATTACK_ENTITY.register(PointerItem::onAttackEntity);
+        BlockEvents.AFTER_PLACE.register(PointerItem::onPlaceBlock);
+        UseBlockCallback.EVENT.register(PointerItem::onRightClickBlock);
+    }
+
+    static {
+        register();
     }
 
     // ================= 左键攻击 =================
 
-    @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
@@ -82,9 +120,14 @@ public class PointerItem extends Item {
 
     // ================= 右键放置方块 =================
 
-    @SubscribeEvent
-    public static void onPlaceBlock(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code BlockEvent.EntityPlaceEvent} → Porting Lib 的
+     * {@link BlockEvents#AFTER_PLACE}（回调参数是 {@link BlockPlaceContext}，其 {@code getPlayer()}
+     * 对应 Forge 事件的 {@code getEntity()}；非玩家放置时为 null，正好对位原实现的 instanceof 判断）。
+     */
+    public static void onPlaceBlock(BlockPlaceContext context) {
+        Player player = context.getPlayer();
+        if (player == null) return;
         if (player.level().isClientSide) return;
 
         ItemStack mainHand = player.getMainHandItem();
@@ -100,31 +143,36 @@ public class PointerItem extends Item {
 
     // ================= 置物台拦截 =================
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        Level level = event.getLevel();
-        BlockPos pos = event.getPos();
+    /**
+     * PORT NOTE: Forge 的 {@code PlayerInteractEvent.RightClickBlock} + {@code setCanceled(true)}
+     * + {@code setCancellationResult(SUCCESS)} → Fabric {@link UseBlockCallback}。
+     * 返回值非 PASS 即短路整个 useItemOn，与 Forge「取消方块交互并给 SUCCESS」等价；
+     * 这里拦截的是置物台加工（不让置物台自己响应右键），加工逻辑仍只在服务端执行。
+     * 原事件主/副手都会触发，这里只在主手处理。
+     */
+    public static InteractionResult onRightClickBlock(Player player, Level level, InteractionHand hand,
+                                                      BlockHitResult hitResult) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
 
-        if (!(player.getMainHandItem().getItem() instanceof PointerItem)) return;
-        if (player.isShiftKeyDown()) return;
+        BlockPos pos = hitResult.getBlockPos();
+
+        if (!(player.getMainHandItem().getItem() instanceof PointerItem)) return InteractionResult.PASS;
+        if (player.isShiftKeyDown()) return InteractionResult.PASS;
 
         ItemStack tool = player.getOffhandItem();
-        if (tool.isEmpty()) return;
+        if (tool.isEmpty()) return InteractionResult.PASS;
 
-        if (!(level.getBlockEntity(pos) instanceof DepotBlockEntity depot)) return;
+        if (!(level.getBlockEntity(pos) instanceof DepotBlockEntity depot)) return InteractionResult.PASS;
         ItemStack held = depot.getHeldItem();
-        if (held.isEmpty()) return;
+        if (held.isEmpty()) return InteractionResult.PASS;
 
         Recipe<?> found = findRecipe(level, held, tool);
-        if (!isApplicationRecipe(found)) return;
-
-        event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.SUCCESS);
+        if (!isApplicationRecipe(found)) return InteractionResult.PASS;
 
         if (!level.isClientSide) {
             executeDepotProcess(player, level, pos, tool, held, found, depot);
         }
+        return InteractionResult.SUCCESS;
     }
 
     // ================= 置物台加工 =================
@@ -208,9 +256,8 @@ public class PointerItem extends Item {
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide && level instanceof ServerLevel serverLevel) {
                 HighlightBlockPacket packet = new HighlightBlockPacket(pos);
-                ModNetwork.CHANNEL.send(
-                        PacketDistributor.TRACKING_CHUNK.with(() -> serverLevel.getChunkAt(pos)),
-                        packet);
+                // PORT NOTE: PacketDistributor.TRACKING_CHUNK → SimpleNetworking.sendToClientsTracking
+                ModNetwork.CHANNEL.sendToClientsTracking(packet, serverLevel, pos);
 
                 level.playSound(null, pos, SoundEvents.EXPERIENCE_ORB_PICKUP,
                         SoundSource.PLAYERS, 1.0F, 1.0F);
@@ -329,7 +376,9 @@ public class PointerItem extends Item {
         //   多数整合包没有 L3 配方，先建就是白分配（第三方行为每个冷却窗口都会走到这里）。
         RecipeWrapper l3Wrapper = null;
 
-        for (ProcessingRecipe<RecipeWrapper> r : level.getRecipeManager()
+        // PORT NOTE: create-fabric 的 Application/Deploying 系配方是 ProcessingRecipe<Container>，
+        // 与 RecipeType<ProcessingRecipe<RecipeWrapper>> 泛型不兼容，故按 Recipe<?> 遍历再 instanceof。
+        for (Recipe<?> r : level.getRecipeManager()
                 .getAllRecipesFor(HandMadeRecipeTypes.TOOL_RECIPE.get())) {
             if (!(r instanceof HandMadeRecipes.Application har)) continue;
             if (har.getTool() != ToolType.POINTER) continue;
@@ -353,15 +402,17 @@ public class PointerItem extends Item {
         if (sequenced.isPresent()) {
             result = sequenced.get();
         } else {
-            var deploying = AllRecipeTypes.DEPLOYING.find(wrapper, level)
+            // PORT NOTE: 显式给 find 的泛型参数（C=Container, T=DeployerApplicationRecipe）
+            Optional<ItemApplicationRecipe> deploying = AllRecipeTypes.DEPLOYING
+                    .<Container, DeployerApplicationRecipe>find(wrapper, level)
                     .filter(AllRecipeTypes.CAN_BE_AUTOMATED)
                     .map(r -> (ItemApplicationRecipe) r);
             if (deploying.isPresent()) {
                 result = deploying.get();
             } else {
-                var itemApp = AllRecipeTypes.ITEM_APPLICATION.find(wrapper, level)
-                        .filter(AllRecipeTypes.CAN_BE_AUTOMATED)
-                        .map(r -> (ItemApplicationRecipe) r);
+                Optional<ItemApplicationRecipe> itemApp = AllRecipeTypes.ITEM_APPLICATION
+                        .<Container, ItemApplicationRecipe>find(wrapper, level)
+                        .filter(AllRecipeTypes.CAN_BE_AUTOMATED);
                 if (itemApp.isPresent()) result = itemApp.get();
             }
         }
@@ -412,12 +463,8 @@ public class PointerItem extends Item {
 
         PressParticlesPacket packet = new PressParticlesPacket(
                 pos, particleItem, ParticleStyle.DEPLOY);
-        double rangeSq = 64.0 * 64.0;
-
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // PORT NOTE: 手工遍历 64 格内玩家 → SimpleNetworking.sendToClientsAround（同样的半径语义）
+        ModNetwork.CHANNEL.sendToClientsAround(packet, serverLevel,
+                Vec3.atCenterOf(pos), 64.0);
     }
 }

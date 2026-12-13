@@ -1,5 +1,10 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.registry.ModRegistries;
+import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Multimap;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.api.HandMadeResult;
@@ -55,6 +60,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -63,19 +69,18 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeMod;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
-import net.minecraftforge.network.PacketDistributor;
+// PORT NOTE: Forge 专属 API（事件总线 / ForgeMod 属性 / items 能力 / PacketDistributor）换成
+// Fabric API + Porting Lib 等价物。
+import io.github.fabricators_of_create.porting_lib.attributes.PortingLibAttributes;
+import io.github.fabricators_of_create.porting_lib.enchant.CustomEnchantingBehaviorItem;
+import io.github.fabricators_of_create.porting_lib.entity.events.LivingEntityEvents;
+import io.github.fabricators_of_create.porting_lib.entity.events.PlayerEvents;
+import io.github.fabricators_of_create.porting_lib.entity.events.living.LivingHurtEvent;
+import io.github.fabricators_of_create.porting_lib.entity.events.player.AttackEntityEvent;
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.minecraft.world.InteractionResult;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -85,8 +90,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-@Mod.EventBusSubscriber
-public class PressHammerItem extends Item {
+// PORT NOTE: Forge 的 @Mod.EventBusSubscriber 自动注册改为显式 register()，
+// 由主入口调用（本类 static 块也兜底调用一次，幂等）。
+public class PressHammerItem extends Item implements CustomEnchantingBehaviorItem {
+
+    // PORT NOTE: Forge 的 ItemAttributeModifierEvent 在 Fabric 侧由 ModRegistries.ItemAttributes.modifiersFor
+    // 预先算好；这里把结果「并入」vanilla 默认值（原 Forge 是追加语义，不是替换）。
+    @Override
+    public Multimap<Attribute, AttributeModifier> getDefaultAttributeModifiers(EquipmentSlot slot) {
+        Multimap<Attribute, AttributeModifier> base = super.getDefaultAttributeModifiers(slot);
+        Multimap<Attribute, AttributeModifier> extra =
+                ModRegistries.ItemAttributes.modifiersFor(new ItemStack(this), slot);
+        if (extra.isEmpty()) return base;
+        return ImmutableMultimap.<Attribute, AttributeModifier>builder().putAll(base).putAll(extra).build();
+    }
 
     private static final Object COMPACTING_RECIPE_KEY = new Object();
 
@@ -111,20 +128,50 @@ public class PressHammerItem extends Item {
         super(properties);
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 15;
+    }
+
+    // ================= 事件注册（替代 Forge 的 @Mod.EventBusSubscriber） =================
+
+    private static boolean REGISTERED;
+
+    /** PORT NOTE: 幂等注册，主入口调用一次即可。 */
+    public static void register() {
+        if (REGISTERED) return;
+        REGISTERED = true;
+
+        UseBlockCallback.EVENT.register(PressHammerItem::onRightClickBlock);
+        LivingHurtEvent.HURT.register(PressHammerItem::onLivingHurt);
+        // PORT NOTE: Forge 的 LivingKnockBackEvent 在本版 Porting Lib 里没有直接等价物，
+        // 只有 LivingEntityEvents.KNOCKBACK_STRENGTH（回调 (strength, attacker) → 新 strength）。
+        // 见 onKnockback 的说明。
+        LivingEntityEvents.KNOCKBACK_STRENGTH.register(PressHammerItem::onKnockback);
+        AttackEntityEvent.ATTACK_ENTITY.register(PressHammerItem::onAttackEntity);
+        PlayerEvents.LOGGED_OUT.register(PressHammerItem::onPlayerLoggedOut);
+    }
+
+    static {
+        register();
     }
 
     // ================= 拦截右键 =================
 
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        if (!(player.getMainHandItem().getItem() instanceof PressHammerItem)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code PlayerInteractEvent.RightClickBlock} + {@code setUseBlock(DENY)}
+     * → Fabric {@link UseBlockCallback}。返回非 PASS 会短路整个 useItemOn，
+     * 所以命中拦截时手动补调 {@code use(...)}（等价于原事件管线里「方块被拒、物品使用照走」）。
+     * 原事件主/副手都触发，这里只在主手处理。
+     */
+    public static InteractionResult onRightClickBlock(Player player, Level level, InteractionHand hand,
+                                                      BlockHitResult hitResult) {
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!(player.getMainHandItem().getItem() instanceof PressHammerItem)) return InteractionResult.PASS;
 
-        Level level = event.getLevel();
-        BlockPos pos = event.getPos();
+        BlockPos pos = hitResult.getBlockPos();
 
         boolean shouldIntercept = false;
 
@@ -137,9 +184,10 @@ public class PressHammerItem extends Item {
             shouldIntercept = !basin.isEmpty();
         }
 
-        if (shouldIntercept) {
-            event.setUseBlock(Event.Result.DENY);
-        }
+        if (!shouldIntercept) return InteractionResult.PASS;
+
+        InteractionResultHolder<ItemStack> result = player.getMainHandItem().use(level, player, hand);
+        return result.getResult();
     }
 
     // ================= 蓄力 =================
@@ -199,7 +247,7 @@ public class PressHammerItem extends Item {
         long gameTime = level.getGameTime();
         player.swing(player.getUsedItemHand(), true);
 
-        double entityReach = player.getAttributeValue(ForgeMod.ENTITY_REACH.get());
+        double entityReach = player.getAttributeValue(PortingLibAttributes.ENTITY_REACH);
         Vec3 eye = player.getEyePosition(1);
         Vec3 look = player.getViewVector(1);
 
@@ -221,7 +269,7 @@ public class PressHammerItem extends Item {
             return;
         }
 
-        double blockReach = player.getAttributeValue(ForgeMod.BLOCK_REACH.get());
+        double blockReach = player.getAttributeValue(PortingLibAttributes.BLOCK_REACH);
         Vec3 end = eye.add(look.scale(blockReach));
         BlockHitResult hit = level.clip(new ClipContext(eye, end,
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
@@ -254,10 +302,12 @@ public class PressHammerItem extends Item {
         }
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#canApplyAtEnchantingTable 由 Porting Lib 的
+    // CustomEnchantingBehaviorItem 提供（默认实现即 Forge 的附魔类别判定）。
     @Override
     public boolean canApplyAtEnchantingTable(ItemStack stack, Enchantment enchantment) {
         if (enchantment == Enchantments.SHARPNESS) return true;
-        return super.canApplyAtEnchantingTable(stack, enchantment);
+        return CustomEnchantingBehaviorItem.super.canApplyAtEnchantingTable(stack, enchantment);
     }
 
     @Nullable
@@ -272,7 +322,6 @@ public class PressHammerItem extends Item {
 
     // ================= 普通攻击扣耐久 =================
 
-    @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
@@ -290,17 +339,14 @@ public class PressHammerItem extends Item {
      * <p>{@link #CHARGED_ATTACK} 正常只在下次攻击时 {@code remove}，玩家退服不会经过那条路径；
      * 不清的话条目按玩家数累积，且重新进服后同名 UUID 会带着旧标记进来。</p>
      */
-    @SubscribeEvent
-    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() != null) {
-            UUID id = event.getEntity().getUUID();
-            CHARGED_ATTACK.remove(id);
+    public static void onPlayerLoggedOut(Player player) {
+        if (player != null) {
+            CHARGED_ATTACK.remove(player.getUUID());
         }
     }
 
     // ================= 蓄力暴击 =================
 
-    @SubscribeEvent
     public static void onLivingHurt(LivingHurtEvent event) {
         LivingEntity target = event.getEntity();
         if (target.level().isClientSide) return;
@@ -349,22 +395,26 @@ public class PressHammerItem extends Item {
 
     // ================= 蓄力额外击退 =================
 
-    @SubscribeEvent
-    public static void onKnockback(LivingKnockBackEvent event) {
-        LivingEntity target = event.getEntity();
-        ChargeMark mark = CHARGE_TARGET.get(target.getUUID());
-        if (mark == null) return;
+    /**
+     * PORT NOTE: Forge 的 {@code LivingKnockBackEvent} 在本版 Porting Lib 无等价物，
+     * 改用 {@link LivingEntityEvents#KNOCKBACK_STRENGTH}——原版 knockback() 里取出强度后
+     * 回调 {@code (strength, attacker) → strength}，可以按攻击者加 2.0。
+     *
+     * <p>与 Forge 版的差别：回调拿不到「被打的目标」，所以无法用目标 UUID 查
+     * {@link #CHARGE_TARGET}，改为按 attacker UUID 反查标记（同一玩家同一时间只会有一份标记，
+     * 且标记只在 {@code player.attack()} 这次同步调用期间存活，语义等价）。
+     * 也无法在这里精确 remove 那条标记，交给 releaseUsing 的 finally / 事件里的窗口校验清理。</p>
+     */
+    public static double onKnockback(double strength, Player attacker) {
+        if (attacker == null) return strength;
 
-        long elapsed = target.level().getGameTime() - mark.gameTime();
-        if (elapsed > Config.INSTANCE.pressHammerChargeWindowTicks.get()) {
-            CHARGE_TARGET.remove(target.getUUID());
-            return;
+        long now = attacker.level().getGameTime();
+        for (ChargeMark mark : CHARGE_TARGET.values()) {
+            if (!mark.attacker().equals(attacker.getUUID())) continue;
+            if (now - mark.gameTime() > Config.INSTANCE.pressHammerChargeWindowTicks.get()) continue;
+            return strength + 2.0;
         }
-
-        // 击退事件不带攻击者（LivingKnockBackEvent 没有 getAttacker），来源校验交给
-        // "标记只存活于 player.attack() 这次同步调用期间"这条约束来保证。
-        event.setStrength(event.getStrength() + 2.0F);
-        CHARGE_TARGET.remove(target.getUUID());
+        return strength;
     }
 
     // ================= 探测目标物品 =================
@@ -379,8 +429,8 @@ public class PressHammerItem extends Item {
         }
 
         if (level.getBlockEntity(pos) instanceof BasinBlockEntity basin) {
-            for (int i = 0; i < basin.inputInventory.getSlots(); i++) {
-                ItemStack s = basin.inputInventory.getItem(i);
+            for (int i = 0; i < basin.inputInventory.getSlotCount(); i++) {
+                ItemStack s = basin.inputInventory.getStackInSlot(i);
                 if (!s.isEmpty()) result.add(s.copy());
             }
             return result;
@@ -405,13 +455,8 @@ public class PressHammerItem extends Item {
         if (stacks.isEmpty()) return;
 
         PressParticlesPacket packet = new PressParticlesPacket(pos, stacks, ParticleStyle.PRESS);
-        double rangeSq = 64.0 * 64.0;
-
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // PORT NOTE: 手工遍历 64 格内玩家 → SimpleNetworking.sendToClientsAround（同样的半径语义）
+        ModNetwork.CHANNEL.sendToClientsAround(packet, serverLevel, Vec3.atCenterOf(pos), 64.0);
     }
 
     // ================= 工作盆（basin 家族） =================
@@ -572,9 +617,10 @@ public class PressHammerItem extends Item {
             handler.setStackInSlot(0, stack.copyWithCount(1));
             RecipeWrapper wrapper = new RecipeWrapper(handler);
 
-            result = AllRecipeTypes.PRESSING.find(wrapper, level)
+            // PORT NOTE: create-fabric 的 PressingRecipe 是 ProcessingRecipe<Container>，
+            // 必须显式给 AllRecipeTypes.find 的泛型参数（C=Container, T=PressingRecipe）。
+            result = AllRecipeTypes.PRESSING.<Container, PressingRecipe>find(wrapper, level)
                     .filter(AllRecipeTypes.CAN_BE_AUTOMATED)
-                    .map(r -> (PressingRecipe) r)
                     .orElse(null);
         }
 

@@ -4,12 +4,18 @@ import com.alben.createhandmade.recipe.ToolType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.eventbus.api.Event;
 
 import javax.annotation.Nullable;
 
 /**
- * 手搓工具成功完成一次加工后触发（{@link Event}，走 Forge 事件总线，**服务端**）。
+ * 手搓工具成功完成一次加工后触发（走 {@link ToolUseEvents#TOOL_USED} 静态回调，**服务端**）。
+ *
+ * // PORT NOTE: Forge 版继承 net.minecraftforge.eventbus.api.Event，经由 MinecraftForge.EVENT_BUS 投递。
+ * // PORT NOTE: Fabric 没有 Forge 事件总线（整个 classpath 都不含 net.minecraftforge.eventbus），
+ * // PORT NOTE: 因此本类退化为纯数据对象；投递通道改为 ToolUseEvents.TOOL_USED
+ * // PORT NOTE: （Fabric Event + EventFactory.createArrayBacked）。
+ * // PORT NOTE: 类名、构造器参数、五个访问器、isCancelable() 的签名与语义均保持不变，
+ * // PORT NOTE: 第三方只需把 @SubscribeEvent 监听换成 ToolUseEvents.TOOL_USED.register(listener)。
  *
  * <p>用途：附属模组 / KubeJS 想做"每次加工都记一笔"（统计、进度、奖励、触发连锁）时，
  * 不必再包一层写操作。事件在加工**已经生效之后**发出，属于通知性质，**不可取消**——
@@ -22,7 +28,7 @@ import javax.annotation.Nullable;
  *
  * <p>0.7.0 及以前只覆盖"第三方通过 API 触发的加工"，监听方升级后会看到数值跳一档，属预期。</p>
  */
-public class HandMadeToolUsedEvent extends Event {
+public class HandMadeToolUsedEvent {
 
     private final ToolType tool;
     private final Level level;
@@ -65,7 +71,11 @@ public class HandMadeToolUsedEvent extends Event {
         return target;
     }
 
-    @Override
+    /**
+     * // PORT NOTE: 原为 {@code @Override} 覆写 Forge {@code Event#isCancelable()}。
+     * // PORT NOTE: 脱离 Forge 事件体系后不再有父类，方法名与返回值原样保留，供既有调用点继续编译。
+     * 本事件不可取消。
+     */
     public boolean isCancelable() {
         return false;
     }

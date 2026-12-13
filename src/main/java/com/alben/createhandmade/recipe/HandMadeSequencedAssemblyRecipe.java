@@ -23,7 +23,7 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.crafting.conditions.ICondition;
+// [PORT] Forge ICondition 在 Fabric 上不存在，fromJson 退化为两参
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -159,7 +159,7 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
                     + " (a bellows recipe), got: " + type);
         }
 
-        Recipe<?> parsed = RecipeManager.fromJson(stepId, stepJson, ICondition.IContext.EMPTY);
+        Recipe<?> parsed = RecipeManager.fromJson(stepId, stepJson);
         if (!(parsed instanceof ProcessingRecipe<?> recipe) || !(parsed instanceof IAssemblyRecipe assembly)) {
             throw new JsonParseException("Step " + index + " of " + parentId
                     + " is not a ProcessingRecipe with assembly support");
@@ -183,10 +183,22 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
         if (!recipe.getIngredients().isEmpty()) {
             Ingredient transit = Ingredient.of(parent.getTransitionalItem());
             recipe.getIngredients().set(0, index == 0
-                    ? Ingredient.merge(List.of(transit, parent.getIngredient()))
+                    ? mergeIngredients(transit, parent.getIngredient())
                     : transit);
         }
         return new SequencedRecipe<>(recipe);
+    }
+
+    /**
+     * PORT NOTE：1.20.1 的 {@link Ingredient} 是 final，没有 Forge 的
+     * {@code Ingredient.merge(List)}。这里用两个原料展开后的物品并集重建一个 Ingredient ——
+     * 与 Forge 的合并语义一致（任一方命中即可），且配方加载发生在标签绑定之后，
+     * {@code getItems()} 已能正确展开标签。
+     */
+    private static Ingredient mergeIngredients(Ingredient a, Ingredient b) {
+        return Ingredient.of(java.util.stream.Stream.concat(
+                java.util.Arrays.stream(a.getItems()),
+                java.util.Arrays.stream(b.getItems())));
     }
 
     /**

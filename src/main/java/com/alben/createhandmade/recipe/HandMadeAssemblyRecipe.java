@@ -1,7 +1,7 @@
 package com.alben.createhandmade.recipe;
 
 import com.alben.createhandmade.compat.jei.category.sequenced.HandMadeAssemblySubCategory;
-import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
+import com.simibubi.create.compat.recipeViewerCommon.SequencedAssemblySubCategoryType;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.sequenced.IAssemblyRecipe;
 import net.minecraft.network.chat.Component;
@@ -80,7 +80,13 @@ public interface HandMadeAssemblyRecipe extends HandMadeAssemblyStep, HandMadeTo
      * 只有 JEI 在客户端调用时才会真正加载 {@link HandMadeAssemblySubCategory}。</p>
      */
     @Override
-    default Supplier<Supplier<SequencedAssemblySubCategory>> getJEISubCategory() {
-        return () -> HandMadeAssemblySubCategory::new;
+    default SequencedAssemblySubCategoryType getJEISubCategory() {
+        // [PORT] Forge 版返回 Supplier<Supplier<SequencedAssemblySubCategory>>，Fabric 版 Create
+        // 改成 record SequencedAssemblySubCategoryType（JEI / REI / EMI 三家渲染器各一支）。
+        // 必须写在方法体内：方法引用若放进接口静态字段，会在类初始化时提前加载 JEI 客户端类。
+        return new SequencedAssemblySubCategoryType(
+                () -> HandMadeAssemblySubCategory::new,
+                SequencedAssemblySubCategoryType.DEPLOYING.rei(),
+                SequencedAssemblySubCategoryType.DEPLOYING.emi());
     }
 }

@@ -3,7 +3,7 @@ package com.alben.createhandmade.compat.jei.category.sequenced;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.recipe.HandMadeAssemblyRecipe;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
-import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
+import com.simibubi.create.compat.jei.category.sequencedAssembly.JeiSequencedAssemblySubCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.sequenced.SequencedRecipe;
 import com.simibubi.create.foundation.fluid.FluidIngredient;
@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * 序列组装 JEI 步骤的「本模组」子类别：一列 = 一步。
  *
- * <p>结构与 Create 的 {@code SequencedAssemblySubCategory.AssemblyDeploying} 完全一致，
+ * <p>结构与 Create 的 {@code JeiSequencedAssemblySubCategory.AssemblyDeploying} 完全一致，
  * 只是把「机器动画」换成「工具物品图标」——手搓没有机器可画：</p>
  * <pre>
  *  y=15   [附加物 / 流体槽]      ← setRecipe 里加，落在这一列的正上方
@@ -37,7 +37,7 @@ import java.util.List;
  *
  * <p>★ 移植自 1.21.1 分支（0.7.0-beta）；1.20.1 的 {@code PoseStack} 用法与 1.21 一致。</p>
  */
-public class HandMadeAssemblySubCategory extends SequencedAssemblySubCategory {
+public class HandMadeAssemblySubCategory extends JeiSequencedAssemblySubCategory {
 
     /** 与 Create 内置子类同宽（25），这样本模组的步骤列和原版序列组装看起来是一套。 */
     private static final int WIDTH = 25;

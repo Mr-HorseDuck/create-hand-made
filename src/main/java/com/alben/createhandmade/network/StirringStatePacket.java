@@ -1,18 +1,14 @@
 package com.alben.createhandmade.network;
 
+import com.alben.createhandmade.network.client.ClientPayloadHandler;
+import com.simibubi.create.foundation.networking.SimplePacketBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
-
-import java.util.function.Supplier;
 
 /**
- * ★ Forge 1.20.1 版本：
- *   - 不再实现 CustomPacketPayload / Type / StreamCodec
- *   - 改用 SimpleChannel 的 encode / decode / handle 三件套
- *   - 编解码基于 FriendlyByteBuf（不是 RegistryFriendlyByteBuf）
+ * 搅拌状态包（S2C）：告诉客户端某个方块正在被搅拌，特效需要持续。
  */
-public class StirringStatePacket {
+public class StirringStatePacket extends SimplePacketBase {
 
     private final BlockPos pos;
 
@@ -22,12 +18,20 @@ public class StirringStatePacket {
 
     // ================= 编解码 =================
 
+    /** 解码构造器。 */
     public StirringStatePacket(FriendlyByteBuf buf) {
         this.pos = buf.readBlockPos();
     }
 
-    public void encode(FriendlyByteBuf buf) {
+    @Override
+    public void write(FriendlyByteBuf buf) {
         buf.writeBlockPos(this.pos);
+    }
+
+    @Override
+    public boolean handle(SimplePacketBase.Context context) {
+        context.enqueueWork(() -> ClientPayloadHandler.handleStirringState(this));
+        return true;
     }
 
     // ================= 访问器 =================

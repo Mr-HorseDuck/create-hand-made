@@ -1,18 +1,14 @@
 package com.alben.createhandmade.client;
 
-import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.config.SyncedServerConfig;
 import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,10 +18,28 @@ import java.util.Map;
 
 /**
  * 客户端会话级状态：搅拌追踪 + 断线清理，二合一。
+ *
+ * <p>PORT NOTE（Forge → Fabric）：Forge 的 {@code @Mod.EventBusSubscriber} + {@code TickEvent.ClientTickEvent}
+ * + {@code ClientPlayerNetworkEvent.LoggingOut} 在 Fabric 侧全部改为自注册回调，
+ * 由 {@link #register()} 一次性完成，需在客户端初始化（{@code CreateHandMadeClient}）里调用。</p>
  */
 public final class ClientStates {
 
     private ClientStates() {}
+
+    private static boolean registered;
+
+    /**
+     * 注册客户端 tick 与断线回调。幂等：重复调用不会重复注册。
+     */
+    public static void register() {
+        if (registered) return;
+        registered = true;
+        // 等价于旧版 TickEvent.ClientTickEvent 的 Phase.END
+        ClientTickEvents.END_CLIENT_TICK.register(client -> StirAnimation.onClientTick());
+        // 等价于旧版 ClientPlayerNetworkEvent.LoggingOut
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> Reset.onLoggingOut());
+    }
 
     /**
      * 哪些工作盆正在被"搅拌杖"作用。只在客户端使用，不涉及网络同步。
@@ -109,15 +123,12 @@ public final class ClientStates {
      * 视觉上几乎看不出来。如果以后发现这点抖动明显，可选的补救是：客户端在搅拌时按需补发
      * "流动"粒子（自己调 ParticleEngine），而不是再退回 Mixin。</p>
      */
-    @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
     public static final class StirAnimation {
 
         private StirAnimation() {}
 
-        @SubscribeEvent
-        public static void onClientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase != TickEvent.Phase.END) return;
-
+        /** 每个客户端 tick 末尾调用（由 {@link ClientStates#register()} 挂到 END_CLIENT_TICK）。 */
+        public static void onClientTick() {
             List<BlockPos> stirring = Stirring.activePositions();
             if (stirring.isEmpty()) return;
 
@@ -153,13 +164,12 @@ public final class ClientStates {
      *       没拿着指杆就不会被 tick 清掉，换服后会在新世界同一坐标继续画框。</li>
      * </ul>
      */
-    @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
     public static final class Reset {
 
         private Reset() {}
 
-        @SubscribeEvent
-        public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        /** 断线时调用（由 {@link ClientStates#register()} 挂到 ClientPlayConnectionEvents.DISCONNECT）。 */
+        public static void onLoggingOut() {
             SyncedServerConfig.reset();
             Stirring.clear();
             PointerHighlightClient.clearAll();

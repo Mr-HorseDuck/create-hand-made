@@ -1,5 +1,10 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.registry.ModRegistries;
+import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Multimap;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
@@ -7,7 +12,6 @@ import com.alben.createhandmade.Config;
 import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.enchantment.BatchCrafting;
-import com.alben.createhandmade.item.renderer.HandSawItemRenderer;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
@@ -21,7 +25,6 @@ import com.simibubi.create.content.kinetics.saw.SawBlockEntity;
 import com.simibubi.create.content.kinetics.saw.TreeCutter;
 import com.simibubi.create.content.logistics.filter.FilterItemStack;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
-import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -53,26 +56,25 @@ import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.common.ToolAction;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.wrapper.RecipeWrapper;
-import net.minecraftforge.server.ServerLifecycleHooks;
+// PORT NOTE: Forge 专属 API（事件总线 / ToolAction / items 能力 / ServerLifecycleHooks）整体换成
+// Fabric API + Porting Lib 等价物；物品的客户端渲染器改为由 ModItems 的 customRenderedItem 挂载。
+import io.github.fabricators_of_create.porting_lib.enchant.CustomEnchantingBehaviorItem;
+import io.github.fabricators_of_create.porting_lib.entity.events.PlayerEvents;
+import io.github.fabricators_of_create.porting_lib.entity.events.player.AttackEntityEvent;
+import io.github.fabricators_of_create.porting_lib.tool.ToolAction;
+import io.github.fabricators_of_create.porting_lib.tool.ToolActions;
+import io.github.fabricators_of_create.porting_lib.tool.extensions.VanillaToolActionItem;
+import io.github.fabricators_of_create.porting_lib.transfer.item.ItemStackHandler;
+import io.github.fabricators_of_create.porting_lib.transfer.item.RecipeWrapper;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -87,8 +89,20 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-@Mod.EventBusSubscriber
-public class HandSawItem extends Item {
+// PORT NOTE: Forge 的 @Mod.EventBusSubscriber 自动注册改为显式 register()，
+// 由主入口调用（本类 static 块也兜底调用一次，幂等）。
+public class HandSawItem extends Item implements VanillaToolActionItem, CustomEnchantingBehaviorItem {
+
+    // PORT NOTE: Forge 的 ItemAttributeModifierEvent 在 Fabric 侧由 ModRegistries.ItemAttributes.modifiersFor
+    // 预先算好；这里把结果「并入」vanilla 默认值（原 Forge 是追加语义，不是替换）。
+    @Override
+    public Multimap<Attribute, AttributeModifier> getDefaultAttributeModifiers(EquipmentSlot slot) {
+        Multimap<Attribute, AttributeModifier> base = super.getDefaultAttributeModifiers(slot);
+        Multimap<Attribute, AttributeModifier> extra =
+                ModRegistries.ItemAttributes.modifiersFor(new ItemStack(this), slot);
+        if (extra.isEmpty()) return base;
+        return ImmutableMultimap.<Attribute, AttributeModifier>builder().putAll(base).putAll(extra).build();
+    }
 
     private static final int FELL_SOUND_INTERVAL = 4;
 
@@ -151,22 +165,30 @@ public class HandSawItem extends Item {
         }
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#getEnchantmentValue(ItemStack) 在 Fabric/原版无对应重载，
+    // 退回 vanilla 的 Item#getEnchantmentValue()（无参）。这里返回常量，丢掉 stack 参数无行为差异。
     @Override
-    public int getEnchantmentValue(ItemStack stack) {
+    public int getEnchantmentValue() {
         return 15;
     }
 
     // ★ 允许锋利附魔
+    // PORT NOTE: Forge 的 IForgeItem#canApplyAtEnchantingTable 由 Porting Lib 的
+    // CustomEnchantingBehaviorItem 提供（默认实现即 Forge 的附魔类别判定）。
     @Override
     public boolean canApplyAtEnchantingTable(ItemStack stack, Enchantment enchantment) {
         if (enchantment == Enchantments.SHARPNESS) return true;
-        return super.canApplyAtEnchantingTable(stack, enchantment);
+        return CustomEnchantingBehaviorItem.super.canApplyAtEnchantingTable(stack, enchantment);
     }
 
+    /**
+     * PORT NOTE: Forge 的 {@code canPerformAction(ItemStack, ToolAction)} 在 Porting Lib 中改名为
+     * {@code port_lib$canPerformAction}，由 {@link VanillaToolActionItem} 暴露给移植层的工具判定；
+     * 基类 Item 已无对应实现，于是去掉 {@code super.canPerformAction(...)}（Forge 版返回 false）。
+     */
     @Override
-    public boolean canPerformAction(ItemStack stack, ToolAction toolAction) {
-        return ToolActions.DEFAULT_AXE_ACTIONS.contains(toolAction)
-                || super.canPerformAction(stack, toolAction);
+    public boolean port_lib$canPerformAction(ItemStack stack, ToolAction toolAction) {
+        return ToolActions.DEFAULT_AXE_ACTIONS.contains(toolAction);
     }
 
     @Override
@@ -175,16 +197,15 @@ public class HandSawItem extends Item {
         return super.getDestroySpeed(stack, state);
     }
 
+    // PORT NOTE: Forge 的 IForgeItem#isCorrectToolForDrops(ItemStack, BlockState) 在 Fabric/原版
+    // 只有单参版本 Item#isCorrectToolForDrops(BlockState)，这里退回单参（基类默认 false）。
     @Override
-    public boolean isCorrectToolForDrops(ItemStack stack, BlockState state) {
-        return state.is(BlockTags.MINEABLE_WITH_AXE) || super.isCorrectToolForDrops(stack, state);
+    public boolean isCorrectToolForDrops(BlockState state) {
+        return state.is(BlockTags.MINEABLE_WITH_AXE);
     }
 
-    @Override
-    @OnlyIn(Dist.CLIENT)
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(SimpleCustomRenderer.create(this, new HandSawItemRenderer()));
-    }
+    // PORT NOTE: Forge 的 initializeClient + SimpleCustomRenderer 整段移除，
+    // 渲染器改由 ModItems 用 .transform(CreateRegistrate.customRenderedItem(...)) 挂载。
 
     // ================= 使用动画 =================
 
@@ -198,9 +219,32 @@ public class HandSawItem extends Item {
         return 72000;
     }
 
+    // ================= 事件注册（替代 Forge 的 @Mod.EventBusSubscriber） =================
+
+    private static boolean REGISTERED;
+
+    /**
+     * PORT NOTE: Forge 由 {@code @Mod.EventBusSubscriber} 自动把下面这些 {@code @SubscribeEvent}
+     * 挂到事件总线上；Fabric 没有全局事件总线，改为本方法显式注册到对应的 Fabric / Porting Lib
+     * 回调。方法幂等，主入口调用一次即可（本类 static 块也会兜底调用）。
+     */
+    public static void register() {
+        if (REGISTERED) return;
+        REGISTERED = true;
+
+        AttackEntityEvent.ATTACK_ENTITY.register(HandSawItem::onAttackEntity);
+        PlayerEvents.LOGGED_OUT.register(HandSawItem::onPlayerLoggedOut);
+        AttackBlockCallback.EVENT.register(HandSawItem::onLeftClickBlock);
+        ServerTickEvents.END_SERVER_TICK.register(HandSawItem::onServerTick);
+        PlayerBlockBreakEvents.BEFORE.register(HandSawItem::onBlockBreak);
+    }
+
+    static {
+        register();
+    }
+
     // ================= 攻击扣耐久 =================
 
-    @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
@@ -226,9 +270,7 @@ public class HandSawItem extends Item {
      * 残留条目会一直占着内存（UUID → 数据），并在同一 UUID 下次登录时表现为
      * 「一进服就在单手锯贴图」的假状态。</p>
      */
-    @SubscribeEvent
-    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        Player player = event.getEntity();
+    public static void onPlayerLoggedOut(Player player) {
         UUID id = player.getUUID();
         CUTTING_PLAYERS_SERVER.remove(id);
         // ★ 客户端那份也要清：退出世界/换存档时服务端事件不一定会走本地清理路径，
@@ -239,38 +281,31 @@ public class HandSawItem extends Item {
 
     // ================= 左键 START：潜行 + 可锯方块 → 记录候选目标 =================
 
-    @SubscribeEvent
-    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        Player player = event.getEntity();
-        if (!(player.getMainHandItem().getItem() instanceof HandSawItem)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code PlayerInteractEvent.LeftClickBlock} 有 START / STOP / ABORT 三个阶段，
+     * Fabric 的 {@link AttackBlockCallback} 只在左键按下（对应 START）时触发，没有 ABORT；
+     * 原本 ABORT 分支要清的 {@link #FELL_PENDING} 残留条目改由 onServerTick 的状态守卫清理
+     * （不在潜行 / 不持单手锯的条目每 tick 都会被移除），行为等价。
+     */
+    public static InteractionResult onLeftClickBlock(Player player, Level level, InteractionHand hand,
+                                                     BlockPos pos, Direction direction) {
+        if (!(player.getMainHandItem().getItem() instanceof HandSawItem)) return InteractionResult.PASS;
+        if (level.isClientSide) return InteractionResult.PASS;
 
-        Level level = event.getLevel();
-        if (level.isClientSide) return;
+        if (!Config.INSTANCE.enableTreeFelling.get()) return InteractionResult.PASS;
+        if (!player.isShiftKeyDown()) return InteractionResult.PASS;
 
-        BlockPos pos = event.getPos();
+        BlockState state = level.getBlockState(pos);
+        if (!SawBlockEntity.isSawable(state)) return InteractionResult.PASS;
 
-        if (event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START) {
-            if (!Config.INSTANCE.enableTreeFelling.get()) return;
-            if (!player.isShiftKeyDown()) return;
-
-            BlockState state = level.getBlockState(pos);
-            if (!SawBlockEntity.isSawable(state)) return;
-
-            FELL_PENDING.put(player.getUUID(), pos.immutable());
-        } else if (event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.ABORT) {
-            FELL_PENDING.remove(player.getUUID());
-        }
+        FELL_PENDING.put(player.getUUID(), pos.immutable());
+        return InteractionResult.PASS;
     }
 
     // ================= 服务端 tick：砍树循环音效 =================
 
-    @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onServerTick(MinecraftServer server) {
         if (FELL_PENDING.isEmpty()) return;
-
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) return;
 
         boolean playSound = (server.getTickCount() % FELL_SOUND_INTERVAL == 0);
 
@@ -300,22 +335,21 @@ public class HandSawItem extends Item {
 
     // ================= 方块真正被挖碎时：判定并触发整树砍伐 =================
 
-    @SubscribeEvent
-    public static void onBlockBreak(BlockEvent.BreakEvent event) {
-        Player player = event.getPlayer();
-        if (!(player.getMainHandItem().getItem() instanceof HandSawItem)) return;
-        if (!player.isShiftKeyDown()) return;
-        if (!Config.INSTANCE.enableTreeFelling.get()) return;
-
-        Level level = player.level();
-        if (!(level instanceof ServerLevel serverLevel)) return;
-
-        BlockPos pos = event.getPos();
-        BlockState state = event.getState();
-        if (!SawBlockEntity.isSawable(state)) return;
+    /**
+     * PORT NOTE: Forge 的 {@code BlockEvent.BreakEvent} 针对 Fabric 的
+     * {@link PlayerBlockBreakEvents#BEFORE}——同样在方块被移除之前触发，返回 false 可取消；
+     * 这里沿用原逻辑的「不取消、只排一个后置任务」，因此恒返回 true。
+     */
+    public static boolean onBlockBreak(Level level, Player player, BlockPos pos, BlockState state,
+                                       BlockEntity blockEntity) {
+        if (!(player.getMainHandItem().getItem() instanceof HandSawItem)) return true;
+        if (!player.isShiftKeyDown()) return true;
+        if (!Config.INSTANCE.enableTreeFelling.get()) return true;
+        if (!(level instanceof ServerLevel serverLevel)) return true;
+        if (!SawBlockEntity.isSawable(state)) return true;
 
         BlockPos pending = FELL_PENDING.get(player.getUUID());
-        if (pending == null || !pending.equals(pos)) return;
+        if (pending == null || !pending.equals(pos)) return true;
 
         FELL_PENDING.remove(player.getUUID());
 
@@ -325,6 +359,7 @@ public class HandSawItem extends Item {
 
         serverLevel.getServer().execute(() ->
                 fellTreeFromBroken(serverLevel, player, saw, immutablePos, stateSnapshot));
+        return true;
     }
 
     // ================= 右键 =================
@@ -898,7 +933,7 @@ public class HandSawItem extends Item {
                                 result.getHoverName(), next + 1, recipes.size())
                         .withStyle(ChatFormatting.GREEN), true);
 
-        level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.get(),
+        level.playSound(null, player.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(),
                 SoundSource.PLAYERS, 0.5f, 1.4f);
 
         return InteractionResult.SUCCESS;

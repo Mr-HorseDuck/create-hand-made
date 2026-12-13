@@ -7,7 +7,7 @@ import com.alben.createhandmade.recipe.HandMadeAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
-import com.simibubi.create.compat.jei.category.sequencedAssembly.SequencedAssemblySubCategory;
+import com.simibubi.create.compat.jei.category.sequencedAssembly.JeiSequencedAssemblySubCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.content.processing.sequenced.SequencedRecipe;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
@@ -109,16 +109,16 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
     private static final int MORE_HIT_Y1 = 14;
 
     /** 一个子类别实例够用：它无状态（不像 Create 的动画子类要记 offset）。 */
-    private final SequencedAssemblySubCategory stepColumn = new HandMadeAssemblySubCategory();
+    private final JeiSequencedAssemblySubCategory stepColumn = new HandMadeAssemblySubCategory();
     /** 风箱步骤的列：与手搓工具列同宽，混排不会错位。 */
-    private final SequencedAssemblySubCategory bellowsColumn = new BellowsAssemblySubCategory();
+    private final JeiSequencedAssemblySubCategory bellowsColumn = new BellowsAssemblySubCategory();
 
     public HandSequencedAssemblyCategory(Info<HandMadeSequencedAssemblyRecipe> info) {
         super(info);
     }
 
     /** 这一步该用哪一列：风箱步骤（没有 {@code tool} 字段）走风箱列，其余走手搓工具列。 */
-    private SequencedAssemblySubCategory columnFor(SequencedRecipe<?> step) {
+    private JeiSequencedAssemblySubCategory columnFor(SequencedRecipe<?> step) {
         return step.getRecipe() instanceof HandMadeRecipes.Bellows ? bellowsColumn : stepColumn;
     }
 
@@ -178,7 +178,7 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         int visible = Math.min(sequence.size(), MAX_STEPS);
         int x = stepStartX(visible);
         for (int i = 0; i < visible; i++) {
-            SequencedAssemblySubCategory column = columnFor(sequence.get(i));
+            JeiSequencedAssemblySubCategory column = columnFor(sequence.get(i));
             column.setRecipe(builder, sequence.get(i), focuses, x);
             x += column.getWidth() + MARGIN;
         }
@@ -230,7 +230,7 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         graphics.pose().pushPose();
         graphics.pose().translate(x, 0, 0);
         for (int i = 0; i < visible; i++) {
-            SequencedAssemblySubCategory column = columnFor(sequence.get(i));
+            JeiSequencedAssemblySubCategory column = columnFor(sequence.get(i));
             Component numeral = Component.literal(ROMANS[Math.min(i, ROMANS.length - 1)]);
             graphics.drawString(font, numeral,
                     (STEP_WIDTH - font.width(numeral)) / 2, 2, 0x888888, false);

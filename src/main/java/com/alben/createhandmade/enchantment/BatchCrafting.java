@@ -19,7 +19,8 @@ public final class BatchCrafting {
      */
     public static int getBatchSize(ItemStack stack) {
         if (stack.isEmpty()) return 1;
-        int level = stack.getEnchantmentLevel(ModRegistries.Enchantments.BATCH_CRAFTING.get());
+        int level = net.minecraft.world.item.enchantment.EnchantmentHelper
+                .getItemEnchantmentLevel(ModRegistries.Enchantments.BATCH_CRAFTING.get(), stack);
         if (level <= 0) return 1;
         return 1 << level;   // 2^level：1→2, 2→4, 3→8
     }
@@ -42,6 +43,12 @@ public final class BatchCrafting {
             super(Rarity.RARE,
                     ModRegistries.EnchantmentCategories.HAND_MADE_BATCHABLE,
                     new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND});
+        }
+
+        @Override
+        public boolean canEnchant(ItemStack stack) {
+            // PORT NOTE: 1.20.1 无自定义 EnchantmentCategory，白名单在此收窄。
+            return ModRegistries.EnchantmentCategories.isBatchable(stack);
         }
 
         @Override

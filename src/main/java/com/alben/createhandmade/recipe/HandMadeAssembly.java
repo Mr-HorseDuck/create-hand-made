@@ -3,6 +3,7 @@ package com.alben.createhandmade.recipe;
 import com.alben.createhandmade.registry.ModItems;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.foundation.fluid.FluidIngredient;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -114,11 +115,14 @@ public final class HandMadeAssembly {
 
         if (!recipe.getFluidIngredients().isEmpty()) {
             FluidIngredient fluid = recipe.getFluidIngredients().get(0);
-            List<net.minecraftforge.fluids.FluidStack> stacks = fluid.getMatchingFluidStacks();
+            List<io.github.fabricators_of_create.porting_lib.fluids.FluidStack> stacks = fluid.getMatchingFluidStacks();
             Component fluidName = !stacks.isEmpty()
                     ? stacks.get(0).getDisplayName()
                     : Component.translatable("create_hand_made.recipe.assembly.some_fluid");
-            return Component.literal(fluid.getRequiredAmount() + " mB ")
+            // [PORT] Fabric/Porting Lib 的流体单位是 droplet（FluidConstants.BUCKET == 81000），
+            // 换回玩家熟悉的 mB 再显示。
+            long milliBuckets = Math.round(fluid.getRequiredAmount() * 1000.0 / FluidConstants.BUCKET);
+            return Component.literal(milliBuckets + " mB ")
                     .append(fluidName);
         }
 
