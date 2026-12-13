@@ -2,6 +2,7 @@ package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.ModDataComponents;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.recipe.HandMadeCuttingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
@@ -400,10 +401,10 @@ public class HandSawItem extends Item {
     // ================= 切削执行 =================
 
     public static void executeCut(Level level, Player player, ItemStack saw) {
-        ItemStack off = player.getOffhandItem();
-        if (off.isEmpty()) return;
+        ItemStack first = player.getOffhandItem();
+        if (first.isEmpty()) return;
 
-        List<RecipeHolder<? extends Recipe<?>>> recipes = getCuttingRecipes(level, off);
+        List<RecipeHolder<? extends Recipe<?>>> recipes = getCuttingRecipes(level, first);
         if (recipes.isEmpty()) return;
 
         int index = saw.getOrDefault(ModDataComponents.HAND_SAW_RECIPE_INDEX.get(), 0);
@@ -411,38 +412,46 @@ public class HandSawItem extends Item {
 
         Recipe<?> recipe = recipes.get(index).value();
 
-        List<ItemStack> results = new ArrayList<>();
-        // L3 独占配方（切削家族）与 Create 的 CuttingRecipe 一样支持多产物 / 概率产物，
-        // 所以必须走 rollResults；切石（原版 StonecutterRecipe）是单产物；
-        // 都不是时才退回"取第一个产物"的兜底分支。
-        if (recipe instanceof HandMadeCuttingRecipe exclusive) {
-            results = exclusive.rollResults(level.random);
-        } else if (recipe instanceof CuttingRecipe cr) {
-            results = cr.rollResults(level.random);
-        } else if (recipe instanceof SingleItemRecipe sc) {
-            // ★ 切石段：单产物。覆盖 L1（原版 StonecutterRecipe）与 L3（HandMadeStonecuttingRecipe）。
-            //   SingleItemRecipe#getResultItem 返回的是内部 result 实例（不 copy），所以这里必须自己 copy。
-            results.add(sc.getResultItem(level.registryAccess()).copy());
-        } else {
-            results.add(recipe.getResultItem(level.registryAccess()).copy());
-        }
+        // ★ 批量加工附魔：一次结算连切 N 份（2/4/8），耐久仍只扣 1 点。
+        //   只作用于副手那一摞：物品一旦换了、或那摞切空，就提前停（不跨堆叠）。
+        int batch = BatchCrafting.batchSize(level, saw);
+        for (int i = 0; i < batch; i++) {
+            ItemStack off = player.getOffhandItem();
+            if (off.isEmpty() || !ItemStack.isSameItemSameComponents(off, first)) break;
 
-        // ★ 容器残留（对齐动力锯 SawBlockEntity.applyRecipe 里的
-        //   input.hasCraftingRemainingItem() / getCraftingRemainingItem() 分支）。
-        //   必须在 off.shrink(1) 之前取：getCraftingRemainingItem() 是 ItemStack 敏感版本，
-        //   而 shrink 会把数量为 1 的副手栈清空 —— 之后再取就依赖"空栈仍记得原物品"这种实现细节。
-        ItemStack craftingRemainder = off.getCraftingRemainingItem();
+            List<ItemStack> results = new ArrayList<>();
+            // L3 独占配方（切削家族）与 Create 的 CuttingRecipe 一样支持多产物 / 概率产物，
+            // 所以必须走 rollResults；切石（原版 StonecutterRecipe）是单产物；
+            // 都不是时才退回"取第一个产物"的兜底分支。
+            if (recipe instanceof HandMadeCuttingRecipe exclusive) {
+                results = exclusive.rollResults(level.random);
+            } else if (recipe instanceof CuttingRecipe cr) {
+                results = cr.rollResults(level.random);
+            } else if (recipe instanceof SingleItemRecipe sc) {
+                // ★ 切石段：单产物。覆盖 L1（原版 StonecutterRecipe）与 L3（HandMadeStonecuttingRecipe）。
+                //   SingleItemRecipe#getResultItem 返回的是内部 result 实例（不 copy），所以这里必须自己 copy。
+                results.add(sc.getResultItem(level.registryAccess()).copy());
+            } else {
+                results.add(recipe.getResultItem(level.registryAccess()).copy());
+            }
 
-        off.shrink(1);
+            // ★ 容器残留（对齐动力锯 SawBlockEntity.applyRecipe 里的
+            //   input.hasCraftingRemainingItem() / getCraftingRemainingItem() 分支）。
+            //   必须在 off.shrink(1) 之前取：getCraftingRemainingItem() 是 ItemStack 敏感版本，
+            //   而 shrink 会把数量为 1 的副手栈清空 —— 之后再取就依赖"空栈仍记得原物品"这种实现细节。
+            ItemStack craftingRemainder = off.getCraftingRemainingItem();
 
-        if (!craftingRemainder.isEmpty()) {
-            results.add(craftingRemainder);
-        }
+            off.shrink(1);
 
-        for (ItemStack result : results) {
-            if (result.isEmpty()) continue;
-            if (!player.getInventory().add(result.copy())) {
-                player.drop(result.copy(), false);
+            if (!craftingRemainder.isEmpty()) {
+                results.add(craftingRemainder);
+            }
+
+            for (ItemStack result : results) {
+                if (result.isEmpty()) continue;
+                if (!player.getInventory().add(result.copy())) {
+                    player.drop(result.copy(), false);
+                }
             }
         }
 
