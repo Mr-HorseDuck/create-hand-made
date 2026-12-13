@@ -118,6 +118,8 @@ public class PointerItem extends Item {
 
         RecipeHolder<?> recipe = findRecipe(level, held, tool);
         if (recipe == null) return;
+        // ★ 配方的「手持物品」必须就是副手这件 —— 否则会拿副手里随便什么东西去消耗。
+        if (!acceptsHeldItem(recipe, tool)) return;
 
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
@@ -263,6 +265,8 @@ public class PointerItem extends Item {
 
             RecipeHolder<?> recipe = findRecipe(level, held, tool);
             if (recipe == null) return TransportedResult.doNothing();
+            // ★ 同置物台：副手物品不是配方要求的那件时，直接跳过（不消耗、不产出）。
+            if (!acceptsHeldItem(recipe, tool)) return TransportedResult.doNothing();
 
             // 份数受三方共同限制：附魔等级、传送带上那一摞的数量、副手物品还能用几次。
             int times = Math.min(batch, Math.min(held.getCount(), availableUses(tool, recipe)));
@@ -366,6 +370,21 @@ public class PointerItem extends Item {
 
     // ================= 辅助 =================
 
+    /**
+     * 配方要求的「手持物品」是否就是副手这件。
+     *
+     * <p>没有工具字段的配方（别的模组 / KubeJS 生成的 Item Application）一律放行，保持旧行为。</p>
+     */
+    public static boolean acceptsHeldItem(RecipeHolder<?> recipe, ItemStack held) {
+        try {
+            if (recipe.value() instanceof ItemApplicationRecipe ia && !ia.getRequiredHeldItem().test(held)) {
+                return false;
+            }
+        } catch (RuntimeException ignored) {
+            // getRequiredHeldItem() 在没有工具时会抛异常 —— 那种配方不拦
+        }
+        return true;
+    }
     public static void consumeTool(Player player, ItemStack tool, RecipeHolder<?> recipe) {
         // L3 独占配方（应用家族）与 Create 的 ItemApplicationRecipe 都可能有"手持物品不消耗"
         if (recipe.value() instanceof HandMadeApplicationRecipe handmade && handmade.shouldKeepHeldItem()) {
