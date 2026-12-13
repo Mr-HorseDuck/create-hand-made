@@ -54,6 +54,9 @@ public class CreateHandMade {
         // ★ 配方类型注册（tool_recipe / stonecutting_recipe / bellows_recipe）
         HandMadeRecipeTypes.register(modEventBus);
 
+        // ★ 战利品修改器注册（批量加工附魔书进宝箱）
+        ModRegistries.LootModifiers.register(modEventBus);
+
         // 注册到 Forge 事件总线
         MinecraftForge.EVENT_BUS.register(this);
 

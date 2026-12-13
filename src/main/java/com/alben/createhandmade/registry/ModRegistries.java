@@ -2,21 +2,27 @@ package com.alben.createhandmade.registry;
 
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.enchantment.BatchCrafting;
+import com.alben.createhandmade.enchantment.BatchCraftingLootModifier;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.CrusherMortarItem;
 import com.alben.createhandmade.item.HandSawItem;
 import com.alben.createhandmade.item.MortarItem;
+import com.alben.createhandmade.item.PointerItem;
 import com.alben.createhandmade.item.PressHammerItem;
+import com.mojang.serialization.Codec;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentCategory;
 import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.common.loot.IGlobalLootModifier;
 import net.minecraftforge.event.ItemAttributeModifierEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -59,8 +65,31 @@ public final class ModRegistries {
     }
 
     /**
-     * 限定「批量加工」只出现在 5 件支持批量处理的工具上：
-     * 手锯 / 冲压锤 / 研钵 / 碾钵 / 风箱。指杆 / 搅拌杖 / 灌注枪不在此类别。
+     * 全局战利品修改器（让批量加工附魔书能从宝箱里开出来）。
+     *
+     * <p>注册的是「编解码器」而不是实例：真正的生效范围与概率写在
+     * {@code data/create_hand_made/loot_modifiers/*.json}，并在
+     * {@code data/forge/loot_modifiers/global_loot_modifiers.json} 里登记。</p>
+     */
+    public static final class LootModifiers {
+
+        public static final DeferredRegister<Codec<? extends IGlobalLootModifier>> SERIALIZERS =
+                DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS,
+                        CreateHandMade.MODID);
+
+        public static final RegistryObject<Codec<BatchCraftingLootModifier>> BATCH_CRAFTING_BOOK =
+                SERIALIZERS.register("batch_crafting_book", () -> BatchCraftingLootModifier.CODEC);
+
+        public static void register(IEventBus modEventBus) {
+            SERIALIZERS.register(modEventBus);
+        }
+
+        private LootModifiers() {}
+    }
+
+    /**
+     * 限定「批量加工」只出现在 6 件支持批量处理的工具上：
+     * 手锯 / 冲压锤 / 研钵 / 碾钵 / 风箱 / 指杆。搅拌杖 / 灌注枪不在此类别。
      */
     public static final class EnchantmentCategories {
 
@@ -71,6 +100,7 @@ public final class ModRegistries {
                                 || item instanceof MortarItem
                                 || item instanceof CrusherMortarItem
                                 || item instanceof BellowsItem
+                                || item instanceof PointerItem
                 );
 
         private EnchantmentCategories() {}
@@ -96,6 +126,13 @@ public final class ModRegistries {
                             output.accept(ModItems.INFUSION_GUN.get());
                             output.accept(ModItems.BELLOWS.get());
                             output.accept(ModItems.HAND_SAW.get());
+
+                            // 批量加工附魔书：三个等级各摆一本，方便整合包与测试取用
+                            Enchantment batch = Enchantments.BATCH_CRAFTING.get();
+                            for (int level = 1; level <= batch.getMaxLevel(); level++) {
+                                output.accept(EnchantedBookItem.createForEnchantment(
+                                        new EnchantmentInstance(batch, level)));
+                            }
                         })
                         .build());
 

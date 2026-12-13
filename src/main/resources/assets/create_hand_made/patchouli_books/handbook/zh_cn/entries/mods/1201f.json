@@ -1,0 +1,23 @@
+{
+  "name": "1.20.1Forge",
+  "category": "create_hand_made:mods",
+  "icon": "minecraft:anvil",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "前置",
+      "text": "$(l)Create$() 6.0.8+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "可选依赖",
+      "text": "$(l)EMI$() 1.1.0+$(br)$(l)JEI$() 15.2.0+$(br)$(l)Patchouli$() 1.20.1-84+$(br)$(l)KubeJS$() 2001.6.5+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "联动/附属",
+      "text": "$(l)MaidAssemblyLine$() 0.7+"
+    }
+  ]
+}
