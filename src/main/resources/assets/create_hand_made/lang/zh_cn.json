@@ -57,6 +57,9 @@
   "item.create_hand_made.infusion_gun.tooltip.behaviour4": "_吸走_整格流体",
   "item.create_hand_made.infusion_gun.tooltip.condition5": "短按右键点击其它位置时",
   "item.create_hand_made.infusion_gun.tooltip.behaviour5": "放出一格_流体源_",
+  "item.create_hand_made.infusion_gun.tooltip.condition6": "对着空气潜行并按右键时",
+  "item.create_hand_made.infusion_gun.tooltip.behaviour6": "_倒掉_枪内全部液体（不可回收）",
+  "message.create_hand_made.infusion_gun.cleared": "已清空：%s（%s mB）",
 
   "item.create_hand_made.bellows.tooltip.summary": "用于以_副手介质_施加鼓风效果的工具。",
   "item.create_hand_made.bellows.tooltip.condition1": "副手持有介质，长按右键点击置物台或传送带时",
@@ -154,6 +157,7 @@
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "灌注枪的长按门槛与抽取节奏",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "灌注枪长按门槛（tick）",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "灌注枪抽取间隔（tick）",
+  "create_hand_made.configuration.tools.infusion_gun.clear_on_sneak": "对着空气潜行右键倒掉液体",
 
   "create_hand_made.configuration.guidebook": "手册",
   "create_hand_made.configuration.guidebook.give_on_first_join": "首登赠送手册",

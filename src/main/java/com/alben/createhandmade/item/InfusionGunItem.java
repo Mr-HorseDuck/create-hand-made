@@ -172,6 +172,18 @@ public class InfusionGunItem extends Item {
         ItemStack gun = player.getItemInHand(hand);
 
         BlockHitResult hit = getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY);
+
+        // ★ 对着空气潜行右键：把枪里的液体倒掉（配置 clear_on_sneak 可关）。
+        //   只判定「准心没指到方块」，所以绝不会抢掉对着方块的潜行操作（放流体 / 慢速抽取）。
+        if (hit.getType() != HitResult.Type.BLOCK
+                && player.isShiftKeyDown()
+                && ServerConfig.INSTANCE.infusionGunClearOnSneak.get()) {
+            if (level.isClientSide) {
+                return InteractionResultHolder.sidedSuccess(gun, true);
+            }
+            return tryDumpFluid(level, player, gun);
+        }
+
         if (hit.getType() != HitResult.Type.BLOCK) {
             return InteractionResultHolder.pass(gun);
         }
@@ -204,6 +216,32 @@ public class InfusionGunItem extends Item {
 
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(gun);
+    }
+
+    /**
+     * 倒掉枪里的全部液体（对着空气潜行右键）。
+     *
+     * <p>枪里没液体时<b>不吞这一手</b>，直接 pass —— 与「对着方块潜行」的其他行为互不干扰。</p>
+     *
+     * @return 服务端恒为 {@code sidedSuccess}（真的倒掉了）；空了则 {@code pass}
+     */
+    private static InteractionResultHolder<ItemStack> tryDumpFluid(Level level, Player player, ItemStack gun) {
+        InfusionGunContents contents = getContents(gun);
+        FluidStack fluid = contents.fluid();
+        if (fluid.isEmpty() || fluid.getAmount() <= 0) {
+            return InteractionResultHolder.pass(gun);
+        }
+
+        FluidStack dumped = fluid.copy();
+        setContents(gun, contents.withDrain(dumped.getAmount()));
+
+        player.displayClientMessage(Component.translatable(
+                "message.create_hand_made.infusion_gun.cleared",
+                dumped.getHoverName(), dumped.getAmount()), true);
+        level.playSound(null, player.blockPosition(), FluidHelper.getEmptySound(dumped),
+                SoundSource.PLAYERS, 0.8f, 1.0f);
+
+        return InteractionResultHolder.sidedSuccess(gun, false);
     }
 
     @Override

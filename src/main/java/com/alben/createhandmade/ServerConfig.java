@@ -131,6 +131,9 @@ public class ServerConfig {
     /** 灌注枪抽取节奏：每这么多 tick 抽一次。 */
     public final ModConfigSpec.IntValue infusionGunExtractIntervalTicks;
 
+    /** 对着空气潜行右键是否倒掉枪内液体。 */
+    public final ModConfigSpec.BooleanValue infusionGunClearOnSneak;
+
     /** 首登是否赠送手册（默认 false；需要 Patchouli，由整合包作者决定是否开启）。 */
     public final ModConfigSpec.BooleanValue giveGuideBookOnFirstJoin;
 
@@ -330,6 +333,14 @@ public class ServerConfig {
                 .comment("Infusion Gun extraction cadence: extract once every this many ticks.")
                 .translation("create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks")
                 .defineInRange("extract_interval_ticks", 8, 1, 100);
+
+        infusionGunClearOnSneak = builder
+                .comment("Sneak + right-click while aiming at nothing dumps the fluid inside the gun.",
+                        "Only triggers when the crosshair does NOT hit a block, so it never steals the",
+                        "sneak + right-click actions on blocks (place fluid / slow extraction).",
+                        "false: the old behaviour, the gun keeps its fluid.")
+                .translation("create_hand_made.configuration.tools.infusion_gun.clear_on_sneak")
+                .define("clear_on_sneak", true);
         builder.pop();
 
         builder.pop();   // tools
