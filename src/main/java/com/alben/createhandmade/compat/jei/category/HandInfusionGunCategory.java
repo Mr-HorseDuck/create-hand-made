@@ -1,6 +1,6 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import com.alben.createhandmade.item.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.fluids.transfer.FillingRecipe;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
@@ -8,10 +8,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.createmod.catnip.animation.AnimationTickHolder;
-import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -44,18 +41,7 @@ public class HandInfusionGunCategory extends CreateRecipeCategory<FillingRecipe>
         AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
-        // ★ 灌注枪：轻轻上下摇晃
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * 0.4f) * 3f;
-
-        ItemStack gunStack = new ItemStack(ModItems.INFUSION_GUN.get());
-        GuiGameElement.of(gunStack)
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f - 13,
-                        22 + dy,
-                        0)
-                .scale(2)
-                .render(graphics);
+        // 灌注枪：与风箱同一套「沿喷嘴轴压扁」的动作（喷嘴朝左上）
+        AnimatedHandTool.drawInfusionGun(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
     }
 }

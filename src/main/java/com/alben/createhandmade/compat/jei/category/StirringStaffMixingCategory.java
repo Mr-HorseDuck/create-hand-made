@@ -1,6 +1,6 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import com.alben.createhandmade.item.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllBlocks;
@@ -11,10 +11,8 @@ import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.content.processing.recipe.HeatCondition;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
-import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -88,18 +86,9 @@ public class StirringStaffMixingCategory extends BasinCategory {
             ms.popPose();
         }
 
-        // 搅拌杖：上下摇晃
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * 0.4f) * 3f;
-
-        ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF.get());
-        GuiGameElement.of(staffStack)
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f + 3,
-                        15 + dy,
-                        200)
-                .scale(2)
-                .render(graphics);
+        // 搅拌杖（真 3D）：先画盆、再画工具 —— 深度测试正常，盆的几何会挡住插进去的部分。
+        // (center 是杖的中心；64 ≈ 32 像素长的杖，item 的 FIXED 变换自带 0.5 缩放)
+        AnimatedHandTool.drawStirringStaff3DInBasin(graphics,
+                getBackground().getWidth() / 2f + 19, 40, 100, 32f);
     }
 }

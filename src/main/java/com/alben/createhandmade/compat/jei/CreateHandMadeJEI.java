@@ -177,7 +177,7 @@ public class CreateHandMadeJEI implements IModPlugin {
         CreateRecipeCategory.Info<MillingRecipe> mortarMillingInfo = new CreateRecipeCategory.Info<>(
                 ModJeiTypes.MORTAR_MILLING,
                 Component.translatable("jei.create_hand_made.mortar_milling"),
-                new EmptyBackground(177, 55),
+                new EmptyBackground(177, 70),
                 new DoubleItemIcon(
                         () -> new ItemStack(ModItems.MORTAR.get()),
                         () -> new ItemStack(AllItems.WHEAT_FLOUR.get())),

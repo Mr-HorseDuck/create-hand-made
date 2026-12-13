@@ -1,7 +1,7 @@
 package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
-import com.alben.createhandmade.item.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
@@ -11,8 +11,6 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.createmod.catnip.animation.AnimationTickHolder;
-import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -131,18 +129,7 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeBello
                 Component.translatable("jei.create_hand_made.bellows_exclusive.type", shownType),
                 LABEL_X, LABEL_Y, LABEL_COLOR, false);
 
-        // 风箱图标带轻微抖动：与缠魂类别一致，暗示"正在鼓风"
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float shake = (float) Math.sin((ticks + partialTicks) * 0.4f) * 2f;
-
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS.get()))
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f - 13,
-                        22 + shake,
-                        0)
-                .scale(2)
-                .render(graphics);
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
     }
 
     /** 把文本截到不超过 {@code maxWidth} 像素，超出时补省略号。 */

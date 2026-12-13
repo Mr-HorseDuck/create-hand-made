@@ -1,6 +1,6 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import com.alben.createhandmade.item.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.content.processing.recipe.StandardProcessingRecipe;
@@ -9,8 +9,6 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.createmod.catnip.animation.AnimationTickHolder;
-import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
@@ -64,16 +62,7 @@ public class BellowsStandardProcessingCategory extends CreateRecipeCategory<Stan
         AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float shake = (float) Math.sin((ticks + partialTicks) * 0.4f) * 2f;
-
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS.get()))
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f - 13,
-                        22 + shake,
-                        0)
-                .scale(2)
-                .render(graphics);
+        // 风箱：压扁 → 鼓起来（曲线见 AnimatedHandTool）
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
     }
 }

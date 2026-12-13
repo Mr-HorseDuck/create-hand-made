@@ -1,6 +1,6 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import com.alben.createhandmade.item.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
@@ -10,11 +10,8 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.createmod.catnip.animation.AnimationTickHolder;
-import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
@@ -35,14 +32,27 @@ public class PointerApplicationCategory extends CreateRecipeCategory<ItemApplica
                 .addIngredients(recipe.getProcessedItem());
 
         // ★ 保留"工具不消耗"的提示（用 @SuppressWarnings 掉弃用警告）
-        var handItemSlot = builder.addSlot(RecipeIngredientRole.INPUT, 51, 5)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getRequiredHeldItem());
+        // ⚠ 有的 Item Application 配方**没有工具**（KubeJS / 别的模组直接生成的），
+        //   此时 Create 的 getRequiredHeldItem() 会抛 IllegalStateException。
+        //   以前这个异常会一路冒到 JEI 的注册流程里，把后面注册的类别一起带崩；
+        //   这里先探一次，没有工具就整格跳过。
+        boolean hasTool;
+        try {
+            recipe.getRequiredHeldItem();
+            hasTool = true;
+        } catch (RuntimeException e) {
+            hasTool = false;
+        }
+        if (hasTool) {
+            var handItemSlot = builder.addSlot(RecipeIngredientRole.INPUT, 51, 5)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(recipe.getRequiredHeldItem());
 
-        if (recipe.shouldKeepHeldItem()) {
-            handItemSlot.addTooltipCallback((view, tooltip) ->
-                    tooltip.add(1, CreateLang.translateDirect("recipe.deploying.not_consumed")
-                            .withStyle(ChatFormatting.GOLD)));
+            if (recipe.shouldKeepHeldItem()) {
+                handItemSlot.addTooltipCallback((view, tooltip) ->
+                        tooltip.add(1, CreateLang.translateDirect("recipe.deploying.not_consumed")
+                                .withStyle(ChatFormatting.GOLD)));
+            }
         }
 
         List<ProcessingOutput> results = recipe.getRollableResults();
@@ -65,18 +75,7 @@ public class PointerApplicationCategory extends CreateRecipeCategory<ItemApplica
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics,
                 126, 29 + (recipe.getRollableResults().size() > 2 ? -19 : 0));
 
-        // ★ 指杆：轻轻上下摇晃
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * 0.4f) * 3f;
-
-        ItemStack pointerStack = new ItemStack(ModItems.POINTER.get());
-        GuiGameElement.of(pointerStack)
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f - 16,
-                        22 + dy,
-                        100)
-                .scale(2)
-                .render(graphics);
+        // 指杆：小幅点动（曲线与支点见 AnimatedHandTool）
+        AnimatedHandTool.drawPointer(graphics, getBackground().getWidth() / 2f - 16, 22, 100, 2);
     }
 }
