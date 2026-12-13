@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
 import com.alben.createhandmade.network.StirringStatePacket;
@@ -182,23 +183,30 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         if (!(level.getBlockEntity(pos) instanceof BasinBlockEntity basin)) return stack;
 
         // 再检测一次（防中途玩家挪动盆内容）
-        RecipeHolder<?> recipe = findMatchingRecipe(level, basin);
-        if (recipe != null) {
-            if (BasinRecipe.apply(basin, recipe.value())) {
-                basin.notifyChangeOfContents();
-                stack.hurtAndBreak(1, entity, LivingEntity.getSlotForHand(entity.getUsedItemHand()));
-                // ★ b2.7c 完成音"保底"（取代 b2.7 的"无条件补"）：
-                //   本件窗口 = [phase - (duration - 1), phase]，最后一个 tick 已被 onUseTick 让位给这一声
-                //   ⇒ 只统计到 phase - 1。窗口里一次 4t 搅拌音都没真的响过才补
-                //   （音效/音量/音调/位置都与周期音完全一致）。
-                boolean cycleSoundPlayed = phase >= 0
-                        && CycleSoundWindow.hasCycleTick(phase - (duration - 1), phase - 1, 4, 0);
-                if (!cycleSoundPlayed) {
-                    AllSoundEvents.MIXING.playOnServer(level, pos, 3.0f, 2f);
-                }
+        // ★ 批量加工附魔：一次完成按等级连搅 N 次（2/4/8），每轮都重新找配方 ——
+        //   盆内容在每轮 apply 后都会变，不能复用上一轮的匹配结果。耐久仍只扣 1 点。
+        int batch = BatchCrafting.batchSize(level, stack);
+        boolean any = false;
+        for (int round = 0; round < batch; round++) {
+            RecipeHolder<?> matched = findMatchingRecipe(level, basin);
+            if (matched == null || !BasinRecipe.apply(basin, matched.value())) {
+                break;
             }
+            basin.notifyChangeOfContents();
+            any = true;
         }
-        return stack;
+        if (any) {
+            stack.hurtAndBreak(1, entity, LivingEntity.getSlotForHand(entity.getUsedItemHand()));
+            // ★ b2.7c 完成音"保底"（取代 b2.7 的"无条件补"）：
+            //   本件窗口 = [phase - (duration - 1), phase]，最后一个 tick 已被 onUseTick 让位给这一声
+            //   ⇒ 只统计到 phase - 1。窗口里一次 4t 搅拌音都没真的响过才补
+            //   （音效/音量/音调/位置都与周期音完全一致）。
+            boolean cycleSoundPlayed = phase >= 0
+                    && CycleSoundWindow.hasCycleTick(phase - (duration - 1), phase - 1, 4, 0);
+            if (!cycleSoundPlayed) {
+                AllSoundEvents.MIXING.playOnServer(level, pos, 3.0f, 2f);
+            }
+        }        return stack;
     }
 
     // ================= 每 tick：音效 + 粒子 =================
