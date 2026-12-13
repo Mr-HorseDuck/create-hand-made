@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.network.BellowsBlastPacket;
@@ -272,7 +273,8 @@ public class BellowsItem extends Item {
             //   直接打在只有 5 点 health 的 ItemEntity 上，物品既没被加工、又很快被打死。
             if (e instanceof ItemEntity itemEntity) {
                 BlowOutcome outcome = applyToItemEntity(level, itemEntity, candidateIds,
-                        effective.preferred(), pickedType);
+                        effective.preferred(), pickedType,
+                        BatchCrafting.batchSize(level, stack));
                 if (outcome == BlowOutcome.PROCESSED) {
                     processedItem = true;
                     continue;   // 加工成功 ⇒ 不再施加任何实体效果
@@ -841,6 +843,18 @@ public class BellowsItem extends Item {
                                                 List<ResourceLocation> candidateIds,
                                                 @Nullable ResourceLocation preferred,
                                                 FanProcessingType[] pickedOut) {
+        return applyToItemEntity(level, itemEntity, candidateIds, preferred, pickedOut, 1);
+    }
+
+    /**
+     * @param batchLimit 这一口最多吃几个（「批量加工」附魔给的份数）；1 = 原来的"一口一个"。
+     *                   与 {@code process_full_stack} 不叠加：那条配置开启时仍然整组处理。
+     */
+    public static BlowOutcome applyToItemEntity(Level level, ItemEntity itemEntity,
+                                                List<ResourceLocation> candidateIds,
+                                                @Nullable ResourceLocation preferred,
+                                                FanProcessingType[] pickedOut,
+                                                int batchLimit) {
         if (level.isClientSide) return BlowOutcome.NO_RECIPE;
 
         ItemStack stack = itemEntity.getItem();
@@ -862,8 +876,11 @@ public class BellowsItem extends Item {
         }
         if (spentInCandidates && candidates.isEmpty()) return BlowOutcome.ALREADY_PROCESSED;
 
-        // 这次吃几个：默认 1 个（一口只吃一个），配置开启后整组
-        int consumed = ServerConfig.INSTANCE.bellowsProcessFullStack.get() ? stack.getCount() : 1;
+        // 这次吃几个：默认 1 个（一口只吃一个），配置开启后整组；
+        // 批量加工附魔在此基础上抬高单口上限（不跨堆叠，也不与整组配置叠加）。
+        int consumed = ServerConfig.INSTANCE.bellowsProcessFullStack.get()
+                ? stack.getCount()
+                : Math.min(stack.getCount(), Math.max(1, batchLimit));
         ItemStack input = stack.copyWithCount(consumed);
 
         // 选型与置物台 / 传送带完全同一套：先筛"吃得下"，再按有效优先级取一个
