@@ -18,5 +18,5 @@
     "offhand"
   ],
   "supported_items": "#create_hand_made:enchantable/batchable",
-  "weight": 2
+  "weight": 6
 }

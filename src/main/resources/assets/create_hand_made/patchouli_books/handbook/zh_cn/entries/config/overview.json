@@ -7,7 +7,7 @@
     {
       "type": "patchouli:text",
       "title": "配置文件",
-      "text": "主配置：$(c)saves/<存档>/serverconfig/create_hand_made-server.toml$()$(br2)客户端设置在游戏目录的 $(c)config/create_hand_made-client.toml$()。"
+      "text": "主配置：$(c)saves/<存档>/serverconfig/create_hand_made-server.toml$()"
     },
     {
       "type": "patchouli:text",
@@ -16,8 +16,8 @@
     },
     {
       "type": "patchouli:text",
-      "title": "怎么让改动生效",
-      "text": "手改过文件？重连存档（或重启服务器）即可生效——服务端会在玩家进入时把配置推给客户端。"
+      "title": "什么时候生效",
+      "text": "手改完文件后，$(l)重连存档$()（或重启服务器）就会生效 —— 服务端会在你进入时把配置下发。$(br2)配置界面里改则不用等，关闭界面即生效。"
     },
     {
       "type": "patchouli:text",

@@ -12,7 +12,7 @@
     {
       "type": "patchouli:text",
       "title": "Writing an L2 filter",
-      "text": "Datapack:$(br)$(c)data/<namespace>/handmade/filter/<tool>.json$(br)$(br)KubeJS:$(br)$(c)HandMadeEvents.toolFilter(e => e.disable('mortar', 'create:milling/charcoal'))$(br)$(br)$(italic)Disabled recipes vanish from JEI too, so both stay consistent.$()"
+      "text": "Datapack:$(br)$(c)data/<namespace>/handmade/filter/<tool>.json$(br2)KubeJS:$(br)$(c)HandMadeEvents.toolFilter(e => e.disable('mortar', 'create:milling/charcoal'))$(br2)$(italic)Disabled recipes vanish from JEI too, so both stay consistent. $()"
     },
     {
       "type": "patchouli:text",
@@ -22,7 +22,7 @@
     {
       "type": "patchouli:text",
       "title": "Full documentation",
-      "text": "The per-tool recipe source matrix lives in $(c)docs/TOOL_REFERENCE.md$(); the full field reference and KubeJS examples are in $(c)docs/RECIPE_API.md$().$(br)$(br)$(italic)Bellows has no L2 — it has no L1 candidates and matches by fan_type.$()"
+      "text": "The per-tool recipe source matrix lives in $(c)docs/TOOL_REFERENCE.md$(); the full field reference and KubeJS examples are in $(c)docs/RECIPE_API.md$().$(br2)$(italic)Bellows has no L2 — it has no L1 candidates and matches by fan_type. $()"
     }
   ]
 }

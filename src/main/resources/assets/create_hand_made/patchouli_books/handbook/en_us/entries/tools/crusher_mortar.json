@@ -12,12 +12,7 @@
     {
       "type": "patchouli:text",
       "title": "Recipes it can do",
-      "text": "$(li)Create's $(l)crushing$() recipes (first)$(li)Create's $(l)milling$() recipes (fallback)$(li)Exclusive recipes written for $(o)either$() mortar or crusher mortar$(br)$(br)$(italic)Being an upgraded Mortar is intentional.$()"
-    },
-    {
-      "type": "patchouli:text",
-      "title": "Tips",
-      "text": "$(li)It accepts exclusive recipes whose $(l)tool$() field is $(c)mortar$() as well — you don't need to duplicate them.$(li)Filtering follows $(c)crusher_mortar$() table, even for recipes owned by $(c)mortar$()."
+      "text": "$(li)Create's $(l)crushing$() recipes (first)$(li)Create's $(l)milling$() recipes (fallback)$(li)Exclusive recipes written for $(o)either$() mortar or crusher mortar$(br2)$(italic)Being an upgraded Mortar is intentional.$()"
     }
   ]
 }

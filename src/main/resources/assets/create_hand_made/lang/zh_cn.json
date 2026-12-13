@@ -165,7 +165,6 @@
   "item.create_hand_made.handbook.no_patchouli": "需要安装 Patchouli 才能打开",
 
   "create_hand_made.handbook.name": "手搓学手册",
-  "create_hand_made.handbook.subtitle": "用双手完成机械动力的加工流程",
   "create_hand_made.handbook.landing_text": "这本手册讲 8 把手工工具的用法、三层配方系统怎么改、以及各个配置项在哪。$(br2)版本：$(version)",
 
   "enchantment.create_hand_made.batch_crafting": "批量加工",

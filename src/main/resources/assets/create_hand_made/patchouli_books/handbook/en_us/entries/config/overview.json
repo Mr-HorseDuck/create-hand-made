@@ -7,7 +7,7 @@
     {
       "type": "patchouli:text",
       "title": "Config file",
-      "text": "Main: $(c)saves/<world>/serverconfig/create_hand_made-server.toml$()$(br2)Client side settings live next to the game at $(c)config/create_hand_made-client.toml$()."
+      "text": "Main: $(c)saves/<world>/serverconfig/create_hand_made-server.toml$()"
     },
     {
       "type": "patchouli:text",
@@ -17,7 +17,7 @@
     {
       "type": "patchouli:text",
       "title": "Applying changes",
-      "text": "Edited the file by hand? Reconnect to the world (or restart the server) for the values to take effect — the server pushes its config to clients on join."
+      "text": "Edited the file by hand? $(l)Reconnect$() to the world (or restart the server) and the values take effect - the server pushes its config when you join.$(br2)Changes made in the config screen apply right away."
     },
     {
       "type": "patchouli:text",

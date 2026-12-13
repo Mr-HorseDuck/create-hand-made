@@ -13,11 +13,6 @@
       "type": "patchouli:text",
       "title": "Recipes it can do",
       "text": "$(li)Create's $(l)mixing$() recipes$(li)Shapeless crafting that Create allows in a mixer$(li)Automatic brewing$(li)Exclusive stirring recipes$(br2)$(italic)Shapeless support depends on Create's $(c)allowShapelessInMixer$() setting.$()"
-    },
-    {
-      "type": "patchouli:text",
-      "title": "Tips",
-      "text": "$(li)Empty basins and unmatched recipes don't waste durability.$(li)Mixing cycles at a fixed interval; check JEI for the exact recipes."
     }
   ]
 }

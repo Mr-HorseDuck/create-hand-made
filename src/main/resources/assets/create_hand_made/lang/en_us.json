@@ -164,7 +164,6 @@
   "item.create_hand_made.handbook.no_patchouli": "Requires Patchouli to open",
 
   "create_hand_made.handbook.name": "Hand Made Handbook",
-  "create_hand_made.handbook.subtitle": "Machine processing, by hand",
   "create_hand_made.handbook.landing_text": "This handbook covers the eight hand tools, the three-layer recipe system, and where every config option lives.$(br2)Version: $(version)",
 
   "enchantment.create_hand_made.batch_crafting": "Batch Crafting",

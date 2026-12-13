@@ -1,0 +1,57 @@
+{
+  "type": "create_hand_made:hand_sequenced_assembly",
+  "ingredient": {
+    "item": "minecraft:book"
+  },
+  "transitional_item": {
+    "id": "minecraft:book"
+  },
+  "loops": 3,
+  "sequence": [
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "infusion_gun",
+      "ingredients": [
+        {
+          "item": "minecraft:book"
+        },
+        {
+          "type": "neoforge:single",
+          "amount": 100,
+          "fluid": "minecraft:water"
+        }
+      ],
+      "results": [
+        {
+          "id": "minecraft:book"
+        }
+      ]
+    },
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "press_hammer_depot",
+      "ingredients": [
+        {
+          "item": "minecraft:book"
+        }
+      ],
+      "results": [
+        {
+          "id": "minecraft:book"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:enchanted_book",
+      "components": {
+        "minecraft:stored_enchantments": {
+          "levels": {
+            "create_hand_made:batch_crafting": 1
+          }
+        }
+      }
+    }
+  ]
+}

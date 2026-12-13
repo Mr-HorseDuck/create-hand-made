@@ -12,7 +12,7 @@
     {
       "type": "patchouli:text",
       "title": "L2 过滤写法",
-      "text": "数据包：$(br)$(c)data/<命名空间>/handmade/filter/<工具>.json$(br)$(br)KubeJS：$(br)$(c)HandMadeEvents.toolFilter(e => e.disable('mortar', 'create:milling/charcoal'))$(br)$(br)$(italic)被禁的配方在 JEI 里也会消失，口径一致。$()"
+      "text": "数据包：$(br)$(c)data/<命名空间>/handmade/filter/<工具>.json$(br2)KubeJS：$(br)$(c)HandMadeEvents.toolFilter(e => e.disable('mortar', 'create:milling/charcoal'))$(br2)$(italic)被禁的配方在 JEI 里也会消失，口径一致。$()"
     },
     {
       "type": "patchouli:text",
@@ -22,7 +22,7 @@
     {
       "type": "patchouli:text",
       "title": "去哪查完整文档",
-      "text": "工具与配方来源的完整对照表在仓库的 $(c)docs/TOOL_REFERENCE.md$()，三层写法与字段矩阵在 $(c)docs/RECIPE_API.md$()。$(br)$(br)$(italic)风箱没有 L2——它没有 L1 候选，靠 fan_type 匹配。$()"
+      "text": "工具与配方来源的完整对照表在仓库的 $(c)docs/TOOL_REFERENCE.md$()，三层写法与字段矩阵在 $(c)docs/RECIPE_API.md$()。$(br2)$(italic)风箱没有 L2——它没有 L1 候选，靠 fan_type 匹配。$()"
     }
   ]
 }

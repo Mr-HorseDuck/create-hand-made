@@ -1,0 +1,97 @@
+{
+  "type": "create_hand_made:hand_sequenced_assembly",
+  "ingredient": {
+    "type": "neoforge:components",
+    "items": "minecraft:enchanted_book",
+    "components": {
+      "minecraft:stored_enchantments": {
+        "levels": {
+          "create_hand_made:batch_crafting": 1
+        }
+      }
+    }
+  },
+  "transitional_item": {
+    "id": "minecraft:enchanted_book",
+    "components": {
+      "minecraft:stored_enchantments": {
+        "levels": {
+          "create_hand_made:batch_crafting": 1
+        }
+      }
+    }
+  },
+  "loops": 3,
+  "sequence": [
+    {
+      "type": "create_hand_made:bellows_recipe",
+      "fan_type": "create:haunting",
+      "ingredients": [
+        {
+          "type": "neoforge:components",
+          "items": "minecraft:enchanted_book",
+          "components": {
+            "minecraft:stored_enchantments": {
+              "levels": {
+                "create_hand_made:batch_crafting": 1
+              }
+            }
+          }
+        }
+      ],
+      "results": [
+        {
+          "id": "minecraft:enchanted_book",
+          "components": {
+            "minecraft:stored_enchantments": {
+              "levels": {
+                "create_hand_made:batch_crafting": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "press_hammer_depot",
+      "ingredients": [
+        {
+          "type": "neoforge:components",
+          "items": "minecraft:enchanted_book",
+          "components": {
+            "minecraft:stored_enchantments": {
+              "levels": {
+                "create_hand_made:batch_crafting": 1
+              }
+            }
+          }
+        }
+      ],
+      "results": [
+        {
+          "id": "minecraft:enchanted_book",
+          "components": {
+            "minecraft:stored_enchantments": {
+              "levels": {
+                "create_hand_made:batch_crafting": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "id": "minecraft:enchanted_book",
+      "components": {
+        "minecraft:stored_enchantments": {
+          "levels": {
+            "create_hand_made:batch_crafting": 2
+          }
+        }
+      }
+    }
+  ]
+}
