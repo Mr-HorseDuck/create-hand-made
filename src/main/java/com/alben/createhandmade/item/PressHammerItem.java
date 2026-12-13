@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
 import com.alben.createhandmade.recipe.HandMadePressingRecipe;
@@ -189,8 +190,8 @@ public class PressHammerItem extends Item {
             List<ItemStack> particleItems = findTargetItems(level, pos);
 
             // 先压工作盆，未命中再压置物台/传送带（保持原来的短路顺序）
-            if (!tryPressBasin(level, pos)) {
-                tryPressTransported(level, pos);
+            if (!tryPressBasin(level, pos, stack)) {
+                tryPressTransported(level, pos, stack);
             }
 
             if (!particleItems.isEmpty()) {
@@ -328,8 +329,17 @@ public class PressHammerItem extends Item {
     // ================= 工作盆 =================
 
     public static boolean tryPressBasin(Level level, BlockPos pos) {
+        return tryPressBasin(level, pos, ItemStack.EMPTY);
+    }
+
+    /**
+     * @param tool 冲压锤本身（用于读「批量加工」附魔）；{@link ItemStack#EMPTY} 表示不批量。
+     */
+    public static boolean tryPressBasin(Level level, BlockPos pos, ItemStack tool) {
         if (!(level.getBlockEntity(pos) instanceof BasinBlockEntity basin)) return false;
         if (basin.isEmpty()) return false;
+        // ★ 批量加工附魔：一次挥击按等级连压 N 次（2/4/8），耐久仍只扣 1 点。
+        int batch = BatchCrafting.batchSize(level, tool);
 
         // 候选集 = COMPACTING ∪ 可压缩工作台配方，由配方池提供并按配方管理器的
         // 全局顺序合并 —— 与改造前 RecipeFinder.get(level, predicate) 的遍历顺序一致，
@@ -342,14 +352,22 @@ public class PressHammerItem extends Item {
             List<RecipeHolder<?>> merged = HandMadeRecipePool.mergeInGlobalOrder(level,
                     HandMadeRecipePool.getBaseRecipes(HandMadeTool.PRESS_HAMMER_BASIN, level),
                     HandMadeRecipePool.getBaseRecipes(HandMadeTool.PRESS_HAMMER_AUTO_SQUARE, level));
-            for (RecipeHolder<?> holder : merged) {
-                if (BasinRecipe.match(basin, holder.value())) {
-                    if (BasinRecipe.apply(basin, holder.value())) {
-                        basin.notifyChangeOfContents();
-                        return true;
+            boolean any = false;
+            for (int round = 0; round < batch; round++) {
+                boolean applied = false;
+                for (RecipeHolder<?> holder : merged) {
+                    if (BasinRecipe.match(basin, holder.value())) {
+                        if (BasinRecipe.apply(basin, holder.value())) {
+                            basin.notifyChangeOfContents();
+                            any = true;
+                            applied = true;
+                            break;
+                        }
                     }
                 }
+                if (!applied) break;   // 盆里已经匹配不上了，提前收手
             }
+            return any;
         } catch (Exception ignored) {
             // 防御畸形配方导致整个冲压中断
         }
@@ -410,11 +428,20 @@ public class PressHammerItem extends Item {
     }
 
     public static boolean tryPressTransported(Level level, BlockPos pos) {
+        return tryPressTransported(level, pos, ItemStack.EMPTY);
+    }
+
+    /**
+     * @param tool 冲压锤本身（用于读「批量加工」附魔）；{@link ItemStack#EMPTY} 表示不批量。
+     */
+    public static boolean tryPressTransported(Level level, BlockPos pos, ItemStack tool) {
         TransportedItemStackHandlerBehaviour handler =
                 BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
         if (handler == null) return false;
 
         boolean[] success = {false};
+        // ★ 批量加工附魔：一次挥击按等级连压 N 次（2/4/8），耐久仍只扣 1 点。
+        int batch = BatchCrafting.batchSize(level, tool);
 
         handler.handleProcessingOnAllItems(item -> {
             if (success[0]) return TransportedResult.doNothing();
@@ -424,39 +451,38 @@ public class PressHammerItem extends Item {
             RecipeHolder<?> recipe = findPressingRecipe(level, stack);
             if (recipe == null) return TransportedResult.doNothing();
 
-            // 应用配方
-            List<ItemStack> results = RecipeApplier.applyRecipeOn(
-                    level, stack.copyWithCount(1), recipe.value(), true);
+            // 只在这一摞的数量范围内连压，绝不跨堆叠。
+            int times = Math.min(batch, stack.getCount());
+            List<TransportedItemStack> outputs = new ArrayList<>();
+            for (int i = 0; i < times; i++) {
+                List<ItemStack> results = RecipeApplier.applyRecipeOn(
+                        level, stack.copyWithCount(1), recipe.value(), true);
+                for (ItemStack result : results) {
+                    if (result.isEmpty()) continue;
+                    TransportedItemStack copy = item.copy();
+                    copy.stack = result;
+                    outputs.add(copy);
+                }
+            }
 
-            // ★ 配方已匹配 → 消耗 1 个原料（无论产出是否为空）
+            // ★ 配方已匹配 → 消耗 times 个原料（无论产出是否为空）
             success[0] = true;
 
             ItemStack left = stack.copy();
-            left.shrink(1);
-
-            List<TransportedItemStack> outputs = new ArrayList<>();
-            for (ItemStack result : results) {
-                if (result.isEmpty()) continue;
-                TransportedItemStack copy = item.copy();
-                copy.stack = result;
-                outputs.add(copy);
-            }
+            left.setCount(stack.getCount() - times);
 
             if (outputs.isEmpty()) {
-                // 无产出
                 if (left.isEmpty()) return TransportedResult.removeItem();
                 TransportedItemStack leftStack = item.copy();
                 leftStack.stack = left;
                 return TransportedResult.convertTo(leftStack);
             }
-
             if (left.isEmpty()) {
                 return TransportedResult.convertTo(outputs);
-            } else {
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
             }
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
         return success[0];
