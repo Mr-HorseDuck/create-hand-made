@@ -750,6 +750,11 @@ public class BellowsItem extends Item {
             //   介质不消耗：与 L1 一致，本方法从不减少副手物品；
             //   加工成功只扣风箱自身 1 点耐久（见 releaseUsing 末尾）。
             BestMediaType best = selectBestType(level, single, candidateIds, preferred);
+            // ★ 和 Create 一致：已经被同一鼓风类型加工过的物品不再加工
+            //   （否则沙子烧成的玻璃会被下一口当成"能烧"的东西烧掉）。
+            if (best != null && item.processedBy == best.type()) {
+                return TransportedResult.doNothing();
+            }
             if (best == null) {
                 // ★ T11 B8 诊断：介质认得出、但没有任何类型吃下这一件时，给一条可排查的日志。
                 //   节流到 5 秒一次，避免玩家连点时刷屏。
@@ -797,6 +802,9 @@ public class BellowsItem extends Item {
                 if (r.isEmpty()) continue;
                 TransportedItemStack copy = item.copy();
                 copy.stack = r;
+                // ★ 打上"已被该类型加工"的标记：否则同一种鼓风会把刚烧出来的玻璃再加工一次，
+                //   而 blasting 对"烧不出东西"的物品返回空 ⇒ 玻璃被烧毁（表现为概率性消失）。
+                copy.processedBy = best.type();
                 outputs.add(copy);
             }
 
