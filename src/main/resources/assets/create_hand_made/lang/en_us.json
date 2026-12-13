@@ -164,6 +164,9 @@
   "create_hand_made.handbook.subtitle": "Machine processing, by hand",
   "create_hand_made.handbook.landing_text": "This handbook covers the eight hand tools, the three-layer recipe system, and where every config option lives.$(br2)Version: $(version)",
 
+  "enchantment.create_hand_made.batch_crafting": "Batch Crafting",
+  "enchantment.create_hand_made.batch_crafting.desc": "One hand action processes several items at once: level 1 = 2, level 2 = 4, level 3 = 8. Only 1 durability is spent.",
+
   "command.create_hand_made.config.player_only": "This command can only be run by a player",
   "command.create_hand_made.book.no_patchouli": "Patchouli is not installed; cannot hand out the handbook",
   "command.create_hand_made.book.failed": "Failed to hand out the handbook (see the log)",
