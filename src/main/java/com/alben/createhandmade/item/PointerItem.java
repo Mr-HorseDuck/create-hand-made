@@ -20,6 +20,7 @@ import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.recipe.RecipeApplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -377,8 +378,19 @@ public class PointerItem extends Item {
      */
     public static boolean acceptsHeldItem(RecipeHolder<?> recipe, ItemStack held) {
         try {
-            if (recipe.value() instanceof ItemApplicationRecipe ia && !ia.getRequiredHeldItem().test(held)) {
-                return false;
+            // Create 的应用配方（含部署器、序列组装步骤）
+            if (recipe.value() instanceof ItemApplicationRecipe ia) {
+                return ia.getRequiredHeldItem().test(held);
+            }
+            // ★ 本模组 L3 的「应用家族」**不是** ItemApplicationRecipe 的子类
+            //   （它继承 StandardProcessingRecipe），所以必须单独判：
+            //   ingredients[0] = 被加工的物品，ingredients[1] = 手持物品。
+            if (recipe.value() instanceof HandMadeApplicationRecipe ha) {
+                List<Ingredient> ingredients = ha.getIngredients();
+                if (ingredients.size() < 2) {
+                    return true;   // 没写手持物品的配方：不拦，保持旧行为
+                }
+                return ingredients.get(1).test(held);
             }
         } catch (RuntimeException ignored) {
             // getRequiredHeldItem() 在没有工具时会抛异常 —— 那种配方不拦
