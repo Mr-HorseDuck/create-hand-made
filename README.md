@@ -17,6 +17,11 @@
 
 `porting_lib_fluids` 已通过 Jar-in-Jar 内嵌（Create Fabric 自身不含这个模块），无需额外安装。
 
+> **装了 Sodium 就必须同时装 Indium。** Create（以及本模组的 JEI 页面）用 `GuiGameElement`
+> 在配方界面里渲染方块模型，走的是 Fabric Rendering API；Sodium 会接管渲染管线，
+> 缺 Indium 时 FRAPI 不可用，配方界面就会 `Recipe crashed: Tesselating block model`。
+> Create 自己也会在聊天栏提示 `Sodium is installed, but Indium is not`。
+
 ## 构建
 
 ```bash
