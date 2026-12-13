@@ -247,7 +247,8 @@ public class BellowsItem extends Item {
         boolean processed = false;
         FanProcessingType[] pickedType = {null};
         if (pos != null && !particleItems.isEmpty() && type != null) {
-            processed = applyToTarget(level, pos, candidateIds, effective.preferred(), pickedType);
+            processed = applyToTarget(level, pos, candidateIds, effective.preferred(), pickedType,
+                    BatchCrafting.batchSize(level, stack));
         }
         // ★ 有加工目标时，实体效果跟随"物品实际选中的类型"：
         //   否则会出现"物品没被加工、旁边的实体却中了另一类型的效果"（两条路径优先级算法不同）。
@@ -716,6 +717,15 @@ public class BellowsItem extends Item {
     public static boolean applyToTarget(Level level, BlockPos pos, List<ResourceLocation> candidateIds,
                                          @Nullable ResourceLocation preferred,
                                          FanProcessingType[] pickedOut) {
+        return applyToTarget(level, pos, candidateIds, preferred, pickedOut, 1);
+    }
+
+    /**
+     * @param batchLimit 这一口最多吃几个（「批量加工」附魔给的份数）；1 = 原来的"一口一个"。
+     */
+    public static boolean applyToTarget(Level level, BlockPos pos, List<ResourceLocation> candidateIds,
+                                         @Nullable ResourceLocation preferred,
+                                         FanProcessingType[] pickedOut, int batchLimit) {
         TransportedItemStackHandlerBehaviour handler =
                 BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
         if (handler == null) return false;
@@ -753,29 +763,37 @@ public class BellowsItem extends Item {
                 return TransportedResult.doNothing();
             }
 
-            List<ItemStack> results = null;
-            if (best.l3Recipe() != null) {                // 与 L1 的 haunting / splashing 一样带 returnProcessingRemainder=true
-                // （Create 的 blasting / smoking 传 false，那两族的 L1 配方是 vanilla cooking recipe，
-                //  本模组的 L3 一律是 ProcessingRecipe，按后者口径统一）。
-                results = RecipeApplier.applyRecipeOn(level, single, best.l3Recipe().value(), true);
-            }
+            List<ItemStack> allResults = new ArrayList<>();
+            // ★ 批量加工附魔：这一摞按等级连做 N 次（上限 = 这一摞的数量，不跨堆叠）
+            int times = Math.min(Math.max(1, batchLimit), stack.getCount());
+            for (int n = 0; n < times; n++) {
+                List<ItemStack> results = null;
+                if (best.l3Recipe() != null) {            // 与 L1 的 haunting / splashing 一样带 returnProcessingRemainder=true
+                    // （Create 的 blasting / smoking 传 false，那两族的 L1 配方是 vanilla cooking recipe，
+                    //  本模组的 L3 一律是 ProcessingRecipe，按后者口径统一）。
+                    results = RecipeApplier.applyRecipeOn(level, single, best.l3Recipe().value(), true);
+                }
 
-            // L1：真正的"能不能加工"已由 selectBestType 用 canProcess 判过
-            if (results == null) {
-                results = best.type().process(single, level);
-                if (results == null) return TransportedResult.doNothing();
+                // L1：真正的"能不能加工"已由 selectBestType 用 canProcess 判过
+                if (results == null) {
+                    results = best.type().process(single, level);
+                    if (results == null) {
+                        if (n == 0) return TransportedResult.doNothing();
+                        break;
+                    }
+                }
+                // ★ 去掉"输入容器的空壳"（例如龙+ 冷冻把水桶冻成细雪桶时附带的空桶）
+                allResults.addAll(dropContainerRemainder(single, results));
             }
             // 记录"实际选中的类型"，供松手时的实体效果复用（保证两条路径选型一致）
             pickedOut[0] = best.type();
-            // ★ 去掉"输入容器的空壳"（例如龙+ 冷冻把水桶冻成细雪桶时附带的空桶）
-            results = dropContainerRemainder(single, results);
 
             success[0] = true;
             ItemStack left = stack.copy();
-            left.shrink(1);
+            left.setCount(stack.getCount() - times);
 
             List<TransportedItemStack> outputs = new ArrayList<>();
-            for (ItemStack r : results) {
+            for (ItemStack r : allResults) {
                 if (r.isEmpty()) continue;
                 TransportedItemStack copy = item.copy();
                 copy.stack = r;

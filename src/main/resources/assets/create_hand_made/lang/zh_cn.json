@@ -58,8 +58,7 @@
   "item.create_hand_made.infusion_gun.tooltip.condition5": "短按右键点击其它位置时",
   "item.create_hand_made.infusion_gun.tooltip.behaviour5": "放出一格_流体源_",
   "item.create_hand_made.infusion_gun.tooltip.condition6": "对着空气潜行并按右键时",
-  "item.create_hand_made.infusion_gun.tooltip.behaviour6": "_倒掉_枪内全部液体（不可回收）",
-  "message.create_hand_made.infusion_gun.cleared": "已清空：%s（%s mB）",
+  "item.create_hand_made.infusion_gun.tooltip.behaviour6": "_销毁_枪内全部液体",
 
   "item.create_hand_made.bellows.tooltip.summary": "用于以_副手介质_施加鼓风效果的工具。",
   "item.create_hand_made.bellows.tooltip.condition1": "副手持有介质，长按右键点击置物台或传送带时",

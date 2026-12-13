@@ -23,6 +23,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.fluid.FluidHelper;
 import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
 import net.minecraft.ChatFormatting;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
@@ -235,11 +236,10 @@ public class InfusionGunItem extends Item {
         FluidStack dumped = fluid.copy();
         setContents(gun, contents.withDrain(dumped.getAmount()));
 
-        player.displayClientMessage(Component.translatable(
-                "message.create_hand_made.infusion_gun.cleared",
-                dumped.getHoverName(), dumped.getAmount()), true);
-        level.playSound(null, player.blockPosition(), FluidHelper.getEmptySound(dumped),
-                SoundSource.PLAYERS, 0.8f, 1.0f);
+        // 销毁反馈：工具损坏音 + 流体粒子，玩家一眼就知道"没了"（不给文字提示）
+        level.playSound(null, player.blockPosition(), SoundEvents.ITEM_BREAK,
+                SoundSource.PLAYERS, 0.8f, 0.6f);
+        broadcastFluidParticles(level, player.blockPosition(), dumped);
 
         return InteractionResultHolder.sidedSuccess(gun, false);
     }
