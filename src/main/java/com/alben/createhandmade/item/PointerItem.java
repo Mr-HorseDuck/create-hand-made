@@ -21,6 +21,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.recipe.RecipeApplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -243,6 +244,14 @@ public class PointerItem extends Item {
             if (tryProcessBelt(player, level, pos, tool)) return InteractionResult.SUCCESS;
         }
 
+        // ★ 副手的「方块物品」不允许被原版拿去放置。
+        //   以前这里返回 PASS，原版就接着用副手那块方块去 useOn ——
+        //   于是"涂蜡 / 施加"这类操作会顺带把副手那块方块放出来。
+        //   只拦 BlockItem，箱子、按钮这些正常的方块交互不受影响。
+        if (!player.isShiftKeyDown() && player.getOffhandItem().getItem() instanceof BlockItem) {
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
         return InteractionResult.PASS;
     }
 
@@ -397,6 +406,13 @@ public class PointerItem extends Item {
         }
         return true;
     }
+    /**
+     * 消耗一次副手物品。
+     *
+     * <p>★ 容器残留要还：水桶 / 熔岩桶这类物品在动力机械手那边是靠合成残留机制返还的，
+     * 指杆这条路径原来只 {@code shrink(1)}，桶就凭空消失了。这里对齐 {@code SawBlockEntity}
+     * 与手锯的做法：<b>先把残留取出来再扣</b>（扣完再取会依赖"空栈还记得原物品"这种实现细节）。</p>
+     */
     public static void consumeTool(Player player, ItemStack tool, RecipeHolder<?> recipe) {
         // L3 独占配方（应用家族）与 Create 的 ItemApplicationRecipe 都可能有"手持物品不消耗"
         if (recipe.value() instanceof HandMadeApplicationRecipe handmade && handmade.shouldKeepHeldItem()) {
@@ -407,8 +423,14 @@ public class PointerItem extends Item {
         }
         if (tool.getMaxDamage() > 0) {
             tool.hurtAndBreak(1, player, EquipmentSlot.OFFHAND);
-        } else {
-            tool.shrink(1);
+            return;
+        }
+        ItemStack remainder = tool.getCraftingRemainingItem();
+        tool.shrink(1);
+        if (!remainder.isEmpty()) {
+            if (!player.getInventory().add(remainder.copy())) {
+                player.drop(remainder.copy(), false);
+            }
         }
     }
 
