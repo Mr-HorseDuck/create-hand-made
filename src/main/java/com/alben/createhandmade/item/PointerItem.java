@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.network.HighlightBlockPacket;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
 import com.alben.createhandmade.recipe.HandMadeApplicationRecipe;
@@ -138,26 +139,36 @@ public class PointerItem extends Item {
         ItemStack particleItem = held.copy();
         boolean[] success = {false};
 
+        // ★ 批量加工附魔：读**主手的指杆**（tool 参数是副手那个被施加的物品，不是指杆本身）。
+        int batch = BatchCrafting.batchSize(level, player.getMainHandItem());
+
         handler.handleProcessingOnAllItems(item -> {
             if (success[0]) return TransportedResult.doNothing();
             ItemStack stack = item.stack;
             if (stack.isEmpty()) return TransportedResult.doNothing();
 
-            List<ItemStack> results = RecipeApplier.applyRecipeOn(
-                    level, stack.copyWithCount(1), recipe.value(), true);
+            // 份数受三方共同限制：附魔等级、置物台那一摞的数量、副手物品还能用几次。
+            int times = Math.min(batch, Math.min(stack.getCount(), availableUses(tool, recipe)));
+            if (times <= 0) return TransportedResult.doNothing();
+
+            List<TransportedItemStack> outputs = new ArrayList<>();
+            for (int i = 0; i < times; i++) {
+                List<ItemStack> results = RecipeApplier.applyRecipeOn(
+                        level, stack.copyWithCount(1), recipe.value(), true);
+                // 每一份都要单独消耗一次副手物品（交给 consumeTool 决定是扣耐久还是扣数量）
+                consumeTool(player, tool, recipe);
+                for (ItemStack result : results) {
+                    if (result.isEmpty()) continue;
+                    TransportedItemStack copy = item.copy();
+                    copy.stack = result;
+                    outputs.add(copy);
+                }
+            }
 
             success[0] = true;
 
             ItemStack left = stack.copy();
-            left.shrink(1);
-
-            List<TransportedItemStack> outputs = new ArrayList<>();
-            for (ItemStack result : results) {
-                if (result.isEmpty()) continue;
-                TransportedItemStack copy = item.copy();
-                copy.stack = result;
-                outputs.add(copy);
-            }
+            left.setCount(stack.getCount() - times);
 
             if (outputs.isEmpty()) {
                 if (left.isEmpty()) return TransportedResult.removeItem();
@@ -165,20 +176,17 @@ public class PointerItem extends Item {
                 leftStack.stack = left;
                 return TransportedResult.convertTo(leftStack);
             }
-
             if (left.isEmpty()) {
                 return TransportedResult.convertTo(outputs);
-            } else {
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
             }
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
         if (success[0]) {
             depot.notifyUpdate();
             depot.sendData();
-            consumeTool(player, tool, recipe);
 
             ItemStack pointer = player.getMainHandItem();
             if (pointer.getItem() instanceof PointerItem) {
@@ -189,6 +197,19 @@ public class PointerItem extends Item {
         }
     }
 
+    /** 副手物品还能支撑几次施加：不消耗的配方为无限，工具按剩余耐久，普通物品按数量。 */
+    private static int availableUses(ItemStack tool, RecipeHolder<?> recipe) {
+        if (recipe.value() instanceof HandMadeApplicationRecipe handmade && handmade.shouldKeepHeldItem()) {
+            return Integer.MAX_VALUE;
+        }
+        if (recipe.value() instanceof ItemApplicationRecipe ia && ia.shouldKeepHeldItem()) {
+            return Integer.MAX_VALUE;
+        }
+        if (tool.getMaxDamage() > 0) {
+            return Math.max(0, tool.getMaxDamage() - tool.getDamageValue());
+        }
+        return tool.getCount();
+    }
     // ================= useOn =================
 
     @Override
@@ -232,6 +253,9 @@ public class PointerItem extends Item {
         ItemStack[] particleItem = {ItemStack.EMPTY};
         boolean[] success = {false};
 
+        // ★ 批量加工附魔：读主手的指杆（tool 参数是副手那个被施加的物品）。
+        int batch = BatchCrafting.batchSize(level, player.getMainHandItem());
+
         handler.handleProcessingOnAllItems(item -> {
             if (success[0]) return TransportedResult.doNothing();
             ItemStack held = item.stack;
@@ -240,24 +264,28 @@ public class PointerItem extends Item {
             RecipeHolder<?> recipe = findRecipe(level, held, tool);
             if (recipe == null) return TransportedResult.doNothing();
 
-            List<ItemStack> results = RecipeApplier.applyRecipeOn(
-                    level, held.copyWithCount(1), recipe.value(), true);
+            // 份数受三方共同限制：附魔等级、传送带上那一摞的数量、副手物品还能用几次。
+            int times = Math.min(batch, Math.min(held.getCount(), availableUses(tool, recipe)));
+            if (times <= 0) return TransportedResult.doNothing();
+
+            List<TransportedItemStack> outputs = new ArrayList<>();
+            for (int i = 0; i < times; i++) {
+                List<ItemStack> results = RecipeApplier.applyRecipeOn(
+                        level, held.copyWithCount(1), recipe.value(), true);
+                consumeTool(player, tool, recipe);
+                for (ItemStack result : results) {
+                    if (result.isEmpty()) continue;
+                    TransportedItemStack copy = item.copy();
+                    copy.stack = result;
+                    outputs.add(copy);
+                }
+            }
 
             success[0] = true;
             particleItem[0] = held.copy();
 
-            consumeTool(player, tool, recipe);
-
             ItemStack left = held.copy();
-            left.shrink(1);
-
-            List<TransportedItemStack> outputs = new ArrayList<>();
-            for (ItemStack result : results) {
-                if (result.isEmpty()) continue;
-                TransportedItemStack copy = item.copy();
-                copy.stack = result;
-                outputs.add(copy);
-            }
+            left.setCount(held.getCount() - times);
 
             if (outputs.isEmpty()) {
                 if (left.isEmpty()) return TransportedResult.removeItem();
@@ -265,30 +293,16 @@ public class PointerItem extends Item {
                 leftStack.stack = left;
                 return TransportedResult.convertTo(leftStack);
             }
-
             if (left.isEmpty()) {
                 return TransportedResult.convertTo(outputs);
-            } else {
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
             }
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
-        if (success[0]) {
-            playProcessEffects(level, pos, particleItem[0]);
-
-            ItemStack pointer = player.getMainHandItem();
-            if (pointer.getItem() instanceof PointerItem) {
-                pointer.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-            }
-        }
         return success[0];
     }
-
-    // ================= 配方查找 =================
-
-    @Nullable
     public static RecipeHolder<?> findRecipe(Level level, ItemStack target, ItemStack tool) {
         ItemStackHandler tempInv = new ItemStackHandler(2);
         tempInv.setStackInSlot(0, target);
