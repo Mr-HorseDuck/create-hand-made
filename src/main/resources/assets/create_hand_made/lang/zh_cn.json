@@ -174,6 +174,8 @@
 
   "config.create_hand_made.bellows.charge_ticks": "风箱蓄力时长",
   "config.create_hand_made.bellows.charge_ticks.tooltip": "按住右键多久后可以释放（tick）",
+  "config.create_hand_made.bellows.process_full_stack": "整组加工",
+  "config.create_hand_made.bellows.process_full_stack.tooltip": "一口吹风把整组掉落物/整堆物品一次加工完（默认关闭，由「批量加工」附魔决定一口做几个）",
   "config.create_hand_made.bellows.push_strength": "吹飞力度",
   "config.create_hand_made.bellows.push_strength.tooltip": "对着生物吹风时的基础推力，会随距离衰减；0 = 不推",
   "config.create_hand_made.bellows.blast_ignite_seconds": "鼓风点燃秒数",
@@ -238,5 +240,5 @@
   "create_hand_made.recipe.assembly.unknown_tool": "某件手搓工具",
   "create_hand_made.handbook.name": "手搓学：从入门到入土",
   "create_hand_made.handbook.subtitle": "手搓学手册",
-  "create_hand_made.handbook.landing_text": "为 $(l)机械动力$() 添加的一批手工工具——不造机器，徒手把活干完。$(br2)本书按 $(l)工具$()、$(l)配方$() 两块组织，左边目录直接翻，或者从工具分类开始。$(br2)$(italic)作者：$(l:https://github.com/Mr-HorseDuck/)AL_Ben$()（1.21.1）、$(l:https://github.com/Colin1456/)Colin_101$()（1.20.1 / 26.1.2）$(br2)$(gray)版本 $(version)$()"
+  "create_hand_made.handbook.landing_text": "为 $(l)机械动力$() 添加的一批手工工具——不造机器，徒手把活干完。$(br2)本书按 $(l)工具$()、$(l)配方$() 两块组织，左边目录直接翻，或者从工具分类开始。$(br2)$(italic)作者：$(l:https://github.com/Mr-HorseDuck/)AL_Ben$()（1.21.1）、$(l:https://github.com/Colin1456/)Colin_101$()（1.20.1 / 26.1.2）$(br2)$(7)版本 $(version)$()"
 }

@@ -62,6 +62,7 @@ public final class ConfigScreens {
 
         categories.add(new ConfigCategorySpec(tr("bellows"), List.of(
                 integer("bellows.charge_ticks", 1, 200, 10, c.bellowsChargeTicks),
+                bool("bellows.process_full_stack", false, c.bellowsProcessFullStack),
                 integer("bellows.push_strength", 0, 20, 5, c.bellowsPushStrength),
                 integer("bellows.blast_ignite_seconds", 0, 30, 6, c.bellowsBlastIgniteSeconds),
                 integer("bellows.smoke_ignite_seconds", 0, 30, 2, c.bellowsSmokeIgniteSeconds),

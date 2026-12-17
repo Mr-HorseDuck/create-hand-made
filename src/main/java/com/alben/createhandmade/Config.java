@@ -21,6 +21,7 @@ public class Config {
 
     // ==================== 风箱 ====================
     public final ForgeConfigSpec.IntValue bellowsChargeTicks;
+    public final ForgeConfigSpec.BooleanValue bellowsProcessFullStack;
     public final ForgeConfigSpec.ConfigValue<List<? extends String>> bellowsTypeOverrides;
     public final ForgeConfigSpec.IntValue bellowsPushStrength;
     public final ForgeConfigSpec.IntValue bellowsBlastIgniteSeconds;
@@ -123,6 +124,13 @@ public class Config {
                 .comment("蓄力时长：按住右键多久后可以释放",
                          "默认: 10")
                 .defineInRange("charge_ticks", 10, 1, 200);
+
+        bellowsProcessFullStack = builder
+                .comment("一口吹风是否把整组掉落物 / 整堆传送带物品一次加工完",
+                         "false（默认）：一口只加工一个，由「批量加工」附魔决定一口做几个",
+                         "注意：本配置的默认值不会回填到已有 toml 文件，升级后请手动抄写该行",
+                         "默认: false")
+                .define("process_full_stack", false);
 
         bellowsTypeOverrides = builder
                 .comment("风箱介质类型覆盖规则，每行一条",

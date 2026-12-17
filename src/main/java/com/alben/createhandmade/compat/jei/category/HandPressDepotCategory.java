@@ -1,6 +1,6 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import com.alben.createhandmade.registry.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.kinetics.press.PressingRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
@@ -9,19 +9,13 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.createmod.catnip.animation.AnimationTickHolder;
-import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
 
 @ParametersAreNonnullByDefault
 public class HandPressDepotCategory extends CreateRecipeCategory<PressingRecipe> {
-
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.15f;
 
     public HandPressDepotCategory(Info<PressingRecipe> info) {
         super(info);
@@ -56,18 +50,8 @@ public class HandPressDepotCategory extends CreateRecipeCategory<PressingRecipe>
         AllGuiTextures.JEI_SHADOW.render(graphics, 61, 21);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 32);
 
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float impact = (float) Math.abs(Math.sin((ticks + partialTicks) * SHAKE_SPEED));
-        float dy = impact * SHAKE_AMPLITUDE;
-
-        ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER.get());
-        GuiGameElement.of(hammerStack)
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f - 16,
-                        dy,
-                        0)
-                .scale(2)
-                .render(graphics);
+        // 锤子：绕握把末端抡起空敲（(x, y) 是握把点）。
+        // 置物台类别画面比工作盆矮，幅度给小一点（26°），否则抡起来会顶出配方背景上缘。
+        AnimatedHandTool.drawPressHammer(graphics, getBackground().getWidth() / 2f + 12, 6, 0, 2, 26f);
     }
 }

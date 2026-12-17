@@ -6,9 +6,11 @@ import com.alben.createhandmade.enchantment.BatchCraftingLootModifier;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.CrusherMortarItem;
 import com.alben.createhandmade.item.HandSawItem;
+import com.alben.createhandmade.item.InfusionGunItem;
 import com.alben.createhandmade.item.MortarItem;
 import com.alben.createhandmade.item.PointerItem;
 import com.alben.createhandmade.item.PressHammerItem;
+import com.alben.createhandmade.item.StirringStaffItem;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -101,6 +103,8 @@ public final class ModRegistries {
                                 || item instanceof CrusherMortarItem
                                 || item instanceof BellowsItem
                                 || item instanceof PointerItem
+                                || item instanceof StirringStaffItem
+                                || item instanceof InfusionGunItem
                 );
 
         private EnchantmentCategories() {}

@@ -109,7 +109,8 @@
   2. 未命中则回落 Create 原生 `FanProcessingType`（`create:blasting` / `smoking` / `splashing` / `haunting`，含第三方注册的类型）。
 - **介质来源**（`data/<ns>/bellows_media/*.json` + 自动发现 + 内置规则）：物品/标签 → 鼓风类型；服务器配置 `bellows.bellows_type_overrides` 可逐行覆盖。
 - **禁用手段**：没有 L2。想删掉某条 L3 风箱配方，直接删/改那个数据包文件；想禁掉某个介质，用配置覆盖或数据包。
-- **配置**：`bellows.charge_ticks`(10) / `bellows.bellows_type_overrides`（每行 `物品或标签=类型id`） / `bellows.push_strength`(5) / `bellows.blast_ignite_seconds`(6) / `bellows.smoke_ignite_seconds`(2) / `bellows.haunting_seconds`(3)。
+- **配置**：`bellows.charge_ticks`(10) / `bellows.bellows_type_overrides`（每行 `物品或标签=类型id`） / `bellows.push_strength`(5) / `bellows.blast_ignite_seconds`(6) / `bellows.smoke_ignite_seconds`(2) / `bellows.haunting_seconds`(3) / `bellows.process_full_stack`(false)。
+- **批量**：可附 **批量加工**。一口最多吹 2ⁿ 份（1→2、2→4、3→8），每份独立结算；`bellows.process_full_stack` 为 true 时无视附魔、整组/整堆一口吹完。已被同一种风加工过的产物会带「已加工」标记，不会再被同一鼓风烧一次。
 - **耐久**：只有真吹到东西（加工了物品，或吹到实体且介质对实体有实际效果）才扣。
 
 ---

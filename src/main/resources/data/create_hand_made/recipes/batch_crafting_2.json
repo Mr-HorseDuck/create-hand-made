@@ -1,0 +1,83 @@
+{
+  "type": "create_hand_made:hand_sequenced_assembly",
+  "ingredient": {
+    "type": "forge:partial_nbt",
+    "item": "minecraft:enchanted_book",
+    "nbt": "{StoredEnchantments:[{id:\"create_hand_made:batch_crafting\",lvl:1}]}"
+  },
+  "transitionalItem": {
+    "item": "minecraft:enchanted_book",
+    "nbt": {
+      "StoredEnchantments": [
+        {
+          "id": "create_hand_made:batch_crafting",
+          "lvl": 1
+        }
+      ]
+    }
+  },
+  "loops": 3,
+  "sequence": [
+    {
+      "type": "create_hand_made:bellows_recipe",
+      "fan_type": "create:haunting",
+      "ingredients": [
+        {
+          "type": "forge:partial_nbt",
+          "item": "minecraft:enchanted_book",
+          "nbt": "{StoredEnchantments:[{id:\"create_hand_made:batch_crafting\",lvl:1}]}"
+        }
+      ],
+      "results": [
+        {
+          "item": "minecraft:enchanted_book",
+          "nbt": {
+            "StoredEnchantments": [
+              {
+                "id": "create_hand_made:batch_crafting",
+                "lvl": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "press_hammer_depot",
+      "ingredients": [
+        {
+          "type": "forge:partial_nbt",
+          "item": "minecraft:enchanted_book",
+          "nbt": "{StoredEnchantments:[{id:\"create_hand_made:batch_crafting\",lvl:1}]}"
+        }
+      ],
+      "results": [
+        {
+          "item": "minecraft:enchanted_book",
+          "nbt": {
+            "StoredEnchantments": [
+              {
+                "id": "create_hand_made:batch_crafting",
+                "lvl": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "item": "minecraft:enchanted_book",
+      "nbt": {
+        "StoredEnchantments": [
+          {
+            "id": "create_hand_made:batch_crafting",
+            "lvl": 2
+          }
+        ]
+      }
+    }
+  ]
+}

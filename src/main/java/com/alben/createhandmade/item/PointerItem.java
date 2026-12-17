@@ -31,9 +31,11 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
@@ -119,6 +121,8 @@ public class PointerItem extends Item {
 
         Recipe<?> found = findRecipe(level, held, tool);
         if (!isApplicationRecipe(found)) return;
+        // ★ 副手物品不是配方要求的那件时直接跳过（不消耗、不产出）
+        if (!acceptsHeldItem(found, tool)) return;
 
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
@@ -236,6 +240,14 @@ public class PointerItem extends Item {
             if (tryProcessBelt(player, level, pos, tool)) return InteractionResult.SUCCESS;
         }
 
+        // ★ 副手的「方块物品」不允许被原版拿去放置。
+        //   以前这里返回 PASS，原版就接着用副手那块方块去 useOn ——
+        //   于是"涂蜡 / 施加"这类操作会顺带把副手那块方块放出来。
+        //   只拦 BlockItem，箱子、按钮这些正常的方块交互不受影响。
+        if (!player.isShiftKeyDown() && player.getOffhandItem().getItem() instanceof BlockItem) {
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+
         return InteractionResult.PASS;
     }
 
@@ -262,10 +274,14 @@ public class PointerItem extends Item {
             if (!isApplicationRecipe(found)) {
                 return TransportedResult.doNothing();
             }
+            // ★ 同置物台：副手物品不是配方要求的那件时，直接跳过（不消耗、不产出）。
+            if (!acceptsHeldItem(found, tool)) {
+                return TransportedResult.doNothing();
+            }
 
-            // 本格最多吃几份：剩余批量 → 堆叠数量 → 消耗型手持物剩余数量
+            // 本格最多吃几份：剩余批量 → 堆叠数量 → 副手物品还能用几次
             int cap = maxBatch - processed[0];
-            if (!keepsHeldItem(found)) cap = Math.min(cap, tool.getCount());
+            cap = Math.min(cap, availableUses(tool, found));
             int toProcess = Math.min(cap, held.getCount());
             if (toProcess <= 0) return TransportedResult.doNothing();
 
@@ -411,13 +427,56 @@ public class PointerItem extends Item {
                 || recipe instanceof HandMadeRecipes.Application;
     }
 
+    /**
+     * 配方要求的「手持物品」是否就是副手这件。
+     *
+     * <p>没有工具字段的配方（别的模组 / KubeJS 生成的 Item Application）一律放行，保持旧行为。</p>
+     */
+    public static boolean acceptsHeldItem(@Nullable Recipe<?> recipe, ItemStack held) {
+        try {
+            // Create 的应用配方（含部署器、序列组装步骤）
+            if (recipe instanceof ItemApplicationRecipe ia) {
+                return ia.getRequiredHeldItem().test(held);
+            }
+            // ★ 本模组 L3 的「应用家族」在 1.20.1 也继承 ItemApplicationRecipe（父类已覆盖），
+            //   这里再单独判一次以防漏；ingredients[0] = 被加工物品，ingredients[1] = 手持物品。
+            if (recipe instanceof HandMadeRecipes.Application ha) {
+                List<Ingredient> ingredients = ha.getIngredients();
+                if (ingredients.size() < 2) {
+                    return true;   // 没写手持物品的配方：不拦，保持旧行为
+                }
+                return ingredients.get(1).test(held);
+            }
+        } catch (RuntimeException ignored) {
+            // getRequiredHeldItem() 在没有工具时会抛异常 —— 那种配方不拦
+        }
+        return true;
+    }
+
+    /** 副手物品还能支撑几次施加：不消耗的配方为无限，工具按剩余耐久，普通物品按数量。 */
+    private static int availableUses(ItemStack tool, Recipe<?> recipe) {
+        if (keepsHeldItem(recipe)) return Integer.MAX_VALUE;
+        if (tool.getMaxDamage() > 0) {
+            return Math.max(0, tool.getMaxDamage() - tool.getDamageValue());
+        }
+        return tool.getCount();
+    }
+
     private static void consumeTool(Player player, ItemStack tool, Recipe<?> recipe, int times) {
         if (keepsHeldItem(recipe)) return;
         for (int i = 0; i < times && !tool.isEmpty(); i++) {
             if (tool.getMaxDamage() > 0) {
                 tool.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.OFFHAND));
             } else {
+                // ★ 容器残留要还：水桶 / 熔岩桶这类物品原来只 shrink(1)，桶就凭空消失了。
+                //   对齐手锯的做法：先把残留取出来再扣。
+                ItemStack remainder = tool.getCraftingRemainingItem();
                 tool.shrink(1);
+                if (!remainder.isEmpty()) {
+                    if (!player.getInventory().add(remainder.copy())) {
+                        player.drop(remainder.copy(), false);
+                    }
+                }
             }
         }
     }
@@ -439,7 +498,8 @@ public class PointerItem extends Item {
         int batch = BatchCrafting.getBatchSize(pointer);
         if (batch < 1) batch = 1;
         if (keepsHeldItem(recipe)) return batch;
-        return Math.min(batch, Math.max(1, tool.getCount()));
+        // 消耗型：数量 / 剩余耐久 都要够，取小者
+        return Math.min(batch, availableUses(tool, recipe));
     }
 
     private static void playProcessEffects(Level level, BlockPos pos, ItemStack particleItem) {

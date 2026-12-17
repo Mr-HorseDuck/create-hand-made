@@ -3,6 +3,7 @@ package com.alben.createhandmade.item;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.item.contents.InfusionGunContents;
 import com.alben.createhandmade.item.renderer.InfusionGunRenderer;
 import com.alben.createhandmade.network.FluidParticlesPacket;
@@ -512,66 +513,85 @@ public class InfusionGunItem extends Item {
         if (contents.isEmpty()) return HandMadeResult.NO_FLUID;
 
         boolean[] success = {false};
+        // ★ 批量加工附魔：一次注入按等级连做 N 次（2/4/8），耐久仍只扣 1 点。
+        //   每份都重新判定"还需要多少流体"——不够就停（部分完成、已灌的保留）。
+        int batch = BatchCrafting.getBatchSize(gun);
+        int[] fluidLeft = {contents.fluid().getAmount()};
 
         handler.handleProcessingOnAllItems(item -> {
             if (success[0]) return TransportedResult.doNothing();
             ItemStack stack = item.stack;
             if (stack.isEmpty()) return TransportedResult.doNothing();
 
-            Recipe<?> recipe = findFillingRecipe(level, stack, contents.fluid());
-            if (recipe != null) {
-                FluidIngredient required = getRequiredFluidOf(recipe);
-                if (required == null) return TransportedResult.doNothing();
+            int done = 0;
+            int fluidNow = fluidLeft[0];
+            List<ItemStack> allResults = new ArrayList<>();
 
-                List<FluidStack> matching = required.getMatchingFluidStacks();
-                int requiredAmount = matching.isEmpty() ? 0 : matching.get(0).getAmount();
-                if (contents.fluid().getAmount() < requiredAmount) return TransportedResult.doNothing();
+            while (done < batch && done < stack.getCount()) {
+                FluidStack available = new FluidStack(contents.fluid().getFluid(), fluidNow, contents.fluid().getTag());
 
-                List<ItemStack> results;
-                if (recipe instanceof ProcessingRecipe<?> pr) {
-                    results = pr.rollResults();
-                } else {
-                    results = new ArrayList<>();
-                    results.add(recipe.getResultItem(level.registryAccess()).copy());
+                Recipe<?> recipe = findFillingRecipe(level, stack, available);
+                if (recipe != null) {
+                    FluidIngredient required = getRequiredFluidOf(recipe);
+                    if (required == null) break;
+
+                    List<FluidStack> matching = required.getMatchingFluidStacks();
+                    int requiredAmount = matching.isEmpty() ? 0 : matching.get(0).getAmount();
+                    if (requiredAmount <= 0 || fluidNow < requiredAmount) break;
+
+                    List<ItemStack> results;
+                    if (recipe instanceof ProcessingRecipe<?> pr) {
+                        results = pr.rollResults();
+                    } else {
+                        results = new ArrayList<>();
+                        results.add(recipe.getResultItem(level.registryAccess()).copy());
+                    }
+
+                    // ★ 过滤产物
+                    if (!resultsPassFilter(level, results, filter)) break;
+
+                    allResults.addAll(results);
+                    fluidNow -= requiredAmount;
+                    done++;
+                    continue;
                 }
 
-                // ★ 过滤产物
-                if (!resultsPassFilter(level, results, filter)) return TransportedResult.doNothing();
+                if (GenericItemFilling.canItemBeFilled(level, stack)) {
+                    int required = GenericItemFilling.getRequiredAmountForItem(level, stack, available);
+                    if (required <= 0 || fluidNow < required) break;
 
-                success[0] = true;
-                if (simulate) return TransportedResult.doNothing();   // 预演：到此为止
+                    ItemStack simulatedResult = GenericItemFilling.fillItem(
+                            level, required, stack.copy(), available.copy());
+                    if (simulatedResult.isEmpty()) break;
 
-                setContents(gun, contents.withDrain(requiredAmount));
-                broadcastFluidParticles(level, pos, contents.fluid());
+                    List<ItemStack> results = new ArrayList<>();
+                    results.add(simulatedResult);
 
-                return finishInject(item, stack, results);
+                    // ★ 过滤产物
+                    if (!resultsPassFilter(level, results, filter)) break;
+
+                    allResults.addAll(results);
+                    fluidNow -= required;
+                    done++;
+                    continue;
+                }
+
+                break;
             }
 
-            if (GenericItemFilling.canItemBeFilled(level, stack)) {
-                int required = GenericItemFilling.getRequiredAmountForItem(level, stack, contents.fluid());
-                if (required <= 0) return TransportedResult.doNothing();
-                if (contents.fluid().getAmount() < required) return TransportedResult.doNothing();
+            if (done == 0) return TransportedResult.doNothing();
 
-                ItemStack simulatedResult = GenericItemFilling.fillItem(
-                        level, required, stack.copy(), contents.fluid().copy());
-                if (simulatedResult.isEmpty()) return TransportedResult.doNothing();
+            success[0] = true;
+            if (simulate) return TransportedResult.doNothing();   // 预演：到此为止
 
-                List<ItemStack> results = new ArrayList<>();
-                results.add(simulatedResult);
-
-                // ★ 过滤产物
-                if (!resultsPassFilter(level, results, filter)) return TransportedResult.doNothing();
-
-                success[0] = true;
-                if (simulate) return TransportedResult.doNothing();   // 预演：到此为止
-
-                setContents(gun, contents.withDrain(required));
+            fluidLeft[0] = fluidNow;
+            int consumed = contents.fluid().getAmount() - fluidNow;
+            if (consumed > 0) {
+                setContents(gun, contents.withDrain(consumed));
                 broadcastFluidParticles(level, pos, contents.fluid());
-
-                return finishInject(item, stack, results);
             }
 
-            return TransportedResult.doNothing();
+            return finishInjectCount(item, stack, allResults, done);
         });
 
         if (simulate) {
@@ -616,7 +636,35 @@ public class InfusionGunItem extends Item {
         }
     }
 
-    // ================= 存入流体 =================
+    /** 与 {@link #finishInject} 相同，但一次扣掉 {@code done} 个原料（批量加工用）。 */
+    private static TransportedResult finishInjectCount(TransportedItemStack item, ItemStack stack,
+                                                      List<ItemStack> results, int done) {
+        ItemStack left = stack.copy();
+        left.setCount(stack.getCount() - done);
+
+        List<TransportedItemStack> outputs = new ArrayList<>();
+        for (ItemStack result : results) {
+            if (result.isEmpty()) continue;
+            TransportedItemStack copy = item.copy();
+            copy.stack = result;
+            outputs.add(copy);
+        }
+
+        if (outputs.isEmpty()) {
+            if (left.isEmpty()) return TransportedResult.removeItem();
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertTo(leftStack);
+        }
+
+        if (left.isEmpty()) {
+            return TransportedResult.convertTo(outputs);
+        } else {
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
+        }
+    }
 
     // funnel：玩家手搓 / 第三方 API 两条路径都走这个入口，所以工具使用事件在这里发一次；
     // 预演（simulate）只判定不执行，不发。

@@ -1,9 +1,9 @@
 package com.alben.createhandmade.compat.jei.category;
 
-import com.alben.createhandmade.registry.ModItems;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.simibubi.create.AllBlocks;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.simibubi.create.compat.jei.category.BasinCategory;
 import com.simibubi.create.compat.jei.category.animations.AnimatedBlazeBurner;
 import com.simibubi.create.compat.jei.category.animations.AnimatedKinetics;
@@ -11,7 +11,6 @@ import com.simibubi.create.content.processing.basin.BasinRecipe;
 import com.simibubi.create.content.processing.recipe.HeatCondition;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
-import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
@@ -78,22 +77,20 @@ public class StirringStaffMixingCategory extends BasinCategory {
         // 烈焰燃烧器
         HeatCondition requiredHeat = recipe.getRequiredHeat();
         if (requiredHeat != HeatCondition.NONE) {
+            // ★ 图层修复：AnimatedBlazeBurner#draw 内部固定 z = 200，而工作盆画在 z = 100
+            //   ⇒ 燃烧室会盖住工作盆。先往屏幕内部推 -150（有效 z = 50）即可排到工作盆后面。
+            //   （GUI 里 3D 元素的前后由 z 决定，调换调用顺序无效。）
+            PoseStack hms = graphics.pose();
+            hms.pushPose();
+            hms.translate(0f, 0f, -150f);
             heater.withHeat(requiredHeat.visualizeAsBlazeBurner())
                     .draw(graphics, getBackground().getWidth() / 2 + 3, 55);
+            hms.popPose();
         }
 
-        // 搅拌杖：上下摇晃
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * 0.4f) * 3f;
-
-        ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF.get());
-        GuiGameElement.of(staffStack)
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f + 3,
-                        15 + dy,
-                        200)
-                .scale(2)
-                .render(graphics);
+        // 搅拌杖（真 3D）：先画盆、再画工具 —— 深度测试正常，盆的几何会挡住插进去的部分。
+        // (center 是杖的中心；32 ≈ 32 像素长的杖，item 的 FIXED 变换自带 0.5 缩放)
+        AnimatedHandTool.drawStirringStaff3DInBasin(graphics,
+                getBackground().getWidth() / 2f + 19, 40, 100, 32f);
     }
 }

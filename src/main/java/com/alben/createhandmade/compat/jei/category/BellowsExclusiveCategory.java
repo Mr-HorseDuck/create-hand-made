@@ -3,7 +3,7 @@ package com.alben.createhandmade.compat.jei.category;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
-import com.alben.createhandmade.registry.ModItems;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.foundation.gui.AllGuiTextures;
@@ -12,8 +12,6 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.createmod.catnip.animation.AnimationTickHolder;
-import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -104,17 +102,8 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
                 Component.translatable("jei.create_hand_made.bellows_exclusive.type", shownType),
                 LABEL_X, LABEL_Y, LABEL_COLOR, false);
 
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float shake = (float) Math.sin((ticks + partialTicks) * 0.4f) * 2f;
-
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS.get()))
-                .<GuiGameElement.GuiRenderBuilder>at(
-                        getBackground().getWidth() / 2f - 13,
-                        22 + shake,
-                        0)
-                .scale(2)
-                .render(graphics);
+        // 风箱：压扁 → 鼓起来（曲线见 AnimatedHandTool）
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
     }
 
     private static String fitToWidth(Font font, String text, int maxWidth) {

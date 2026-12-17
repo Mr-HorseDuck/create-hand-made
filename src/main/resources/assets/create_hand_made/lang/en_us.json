@@ -173,6 +173,8 @@
 
   "config.create_hand_made.bellows.charge_ticks": "Bellows Charge",
   "config.create_hand_made.bellows.charge_ticks.tooltip": "How long to hold right-click before release (ticks)",
+  "config.create_hand_made.bellows.process_full_stack": "Process Full Stack",
+  "config.create_hand_made.bellows.process_full_stack.tooltip": "One blow processes the whole dropped stack / belt pile at once (off by default; the Batch Crafting enchantment decides how many per blow)",
   "config.create_hand_made.bellows.push_strength": "Push strength",
   "config.create_hand_made.bellows.push_strength.tooltip": "Base push applied to mobs, decays with distance; 0 = no push",
   "config.create_hand_made.bellows.blast_ignite_seconds": "Blast ignite seconds",
@@ -238,5 +240,5 @@
   "create_hand_made.recipe.assembly.unknown_tool": "a hand tool",
   "create_hand_made.handbook.name": "Hand Made: From Novice to Undertaker",
   "create_hand_made.handbook.subtitle": "Hand Made Guide",
-  "create_hand_made.handbook.landing_text": "A set of hand tools for $(l)Create$() — no machines, just do the work by hand.$(br2)Organized in two parts: $(l)Tools$() and $(l)Recipes$(). Flip through the contents on the left, or start with the tools category.$(br2)$(italic)By $(l:https://github.com/Mr-HorseDuck/)AL_Ben$() (1.21.1) and $(l:https://github.com/Colin1456/)Colin_101$() (1.20.1 / 26.1.2)$(br2)$(gray)Version $(version)$()"
+  "create_hand_made.handbook.landing_text": "A set of hand tools for $(l)Create$() — no machines, just do the work by hand.$(br2)Organized in two parts: $(l)Tools$() and $(l)Recipes$(). Flip through the contents on the left, or start with the tools category.$(br2)$(italic)By $(l:https://github.com/Mr-HorseDuck/)AL_Ben$() (1.21.1) and $(l:https://github.com/Colin1456/)Colin_101$() (1.20.1 / 26.1.2)$(br2)$(7)Version $(version)$()"
 }
