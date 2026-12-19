@@ -137,6 +137,10 @@ public final class ModItems {
                                     EquipmentSlotGroup.MAINHAND)
                             .build()));
 
+    /** 手搓学手册（右键打开 Patchouli 书；Patchouli 可选）。 */
+    public static final HandbookItem HANDBOOK = register("handbook", HandbookItem::new,
+            new Item.Properties().stacksTo(1));
+
     private ModItems() {
     }
 

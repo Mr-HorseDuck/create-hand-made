@@ -1,0 +1,23 @@
+{
+  "name": "手锯",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:hand_saw",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:hand_saw",
+      "text": "相当于手动动力锯。$(br2)$(br)能当作普通斧子使用，去皮。$(br2)$(l)潜行 + 左键$()可以像动力锯那样连锁砍树。$(br2)把手锯放主手，材料放$(l)副手$()，长按右键切削/切石。多个配方匹配时，$(l)潜行 + 右键$()切换，会记忆选择的配方序号。"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "能做什么配方",
+      "text": "$(li)机械动力的$(l)切削$()配方$(li)$(l)切石$()配方$(li)该工具自己的独占配方（若有）"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "砍树",
+      "text": "$(l)潜行 + 左键$()挖掘木头，连锁砍树。$(br2)由配置$(c)enable_tree_felling$()控制开关，默认开启。$(br)破坏是带玩家上下文执行的，所以保护插件、统计、附魔掉落都正常生效。"
+    }
+  ]
+}

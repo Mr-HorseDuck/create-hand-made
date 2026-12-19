@@ -2,12 +2,11 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadePressingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -56,8 +55,6 @@ public class HandPressDepotCategory
     private static final int OUTPUT_STEP = 19;
 
     /** 冲击幅度（像素）与频率 —— 照抄上游常量值（频率 0.15f 比研钵慢，砸得更「重」）。 */
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.15f;
 
     /** 源：{@code AllRecipeTypes.PRESSING} + L3 {@code HandMadePressingRecipe}（置物台那一支）。 */
     public static List<RecipeHolder<CreateSingleStackRollableRecipe>> getRecipes() {
@@ -111,16 +108,7 @@ public class HandPressDepotCategory
         AllGuiTextures.JEI_SHADOW.render(graphics, 61, 41);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 52, 54);
 
-        // 单向冲击：abs(sin) 让锤子只往下掉、再抬起
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float impact = (float) Math.abs(Math.sin((ticks + partialTicks) * SHAKE_SPEED));
-        float dy = impact * SHAKE_AMPLITUDE;
-
-        ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER);
-        GuiGameElement.of(hammerStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 6 + dy, 100)
-                .scale(2)
-                .render(graphics);
+        // 冲压锤：绕握把抡的锤击动画（0.8.0）
+        AnimatedHandTool.drawPressHammer(graphics, getWidth() / 2f + 12, 6, 0, 2, 26f);
     }
 }

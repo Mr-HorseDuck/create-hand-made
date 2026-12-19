@@ -4,9 +4,8 @@ import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -71,9 +70,6 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
     private static final int INPUT_Y = 48;
     private static final int OUTPUT_X = 141;
     private static final int OUTPUT_Y = 48;
-    /** 抖动幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.4f;
     /** 与两个 Create 类别一致（都是 72）。 */
     private static final int HEIGHT = 72;
 
@@ -154,14 +150,7 @@ public class BellowsCookingCategory extends CreateCategory<BellowsCookingDisplay
         AllGuiTextures.JEI_SHADOW.render(graphics, 46, 27);
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54, 51);
 
-        // 风箱上下轻抖（照抄 1.21 上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + shake, 100)
-                .scale(2)
-                .render(graphics);
+        // 风箱：AnimatedHandTool 的轻浮动画（0.8.0）
+        AnimatedHandTool.drawBellows(graphics, getWidth() / 2f - 13, 22, 0, 2);
     }
 }

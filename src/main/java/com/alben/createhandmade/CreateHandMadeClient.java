@@ -6,6 +6,7 @@ import com.alben.createhandmade.client.HandSawHudRenderer;
 import com.alben.createhandmade.client.HandSawItemModel;
 import com.alben.createhandmade.client.InfusionGunFluidModel;
 import com.alben.createhandmade.client.MortarItemModel;
+import com.alben.createhandmade.client.StirringAnimation;
 import com.alben.createhandmade.client.StirringStaffItemModel;
 import com.alben.createhandmade.network.client.ClientPayloadHandler;
 import com.alben.createhandmade.particle.ModParticleTypesClient;
@@ -39,5 +40,8 @@ public class CreateHandMadeClient implements ClientModInitializer {
 
         // 8 件工具挂进 Create 的 tooltip 体系（语言键早就写好了，只差注册）
         CreateHandMadeTooltips.register();
+
+        // 手动搅拌杖让盆内液体动起来（0.8.0 起改为客户端 tick 补写，不再用 Mixin）
+        StirringAnimation.register();
     }
 }

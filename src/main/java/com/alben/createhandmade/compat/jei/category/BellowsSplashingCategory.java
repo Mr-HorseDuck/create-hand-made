@@ -6,8 +6,7 @@ import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -58,10 +57,6 @@ public class BellowsSplashingCategory
     private static final int OUTPUT_STEP = 19;
     private static final int OUTPUT_WRAP_LIMIT = 9;
     private static final int OUTPUT_Y_TALL = 57;
-
-    /** 抖动幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.4f;
 
     /** 源：{@code AllRecipeTypes.SPLASHING} + L3 风箱配方里 {@code fan_type = splashing} 的那部分。 */
     public static List<RecipeHolder<CreateSingleStackRollableRecipe>> getRecipes() {
@@ -130,14 +125,7 @@ public class BellowsSplashingCategory
         int shift = 1 - Math.min(3, holder.value().results().size());
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
 
-        // 风箱上下轻抖（照抄 1.21 上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + shake, 100)
-                .scale(2)
-                .render(graphics);
+        // 风箱：AnimatedHandTool 的轻浮动画（0.8.0）
+        AnimatedHandTool.drawBellows(graphics, getWidth() / 2f - 13, 22, 0, 2);
     }
 }

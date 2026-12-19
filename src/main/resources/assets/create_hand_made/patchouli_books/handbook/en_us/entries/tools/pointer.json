@@ -1,0 +1,13 @@
+{
+  "name": "Pointer",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:pointer",
+  "sortnum": 7,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:pointer",
+      "text": "Performs deploying / item application recipes.$(br2)Right-click a block with an item to apply it. Sneak + right-click highlights blocks."
+    }
+  ]
+}

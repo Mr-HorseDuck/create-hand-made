@@ -1,24 +1,28 @@
 package com.alben.createhandmade.compat.jei.category;
 
+import com.alben.createhandmade.bellows.BellowsFanTypeNames;
+import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.compat.jei.display.BellowsExclusiveDisplay;
 import com.alben.createhandmade.item.ModItems;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.types.IRecipeType;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
 
 import java.util.List;
 import java.util.Locale;
@@ -60,9 +64,9 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
     private static final int OUTPUT_WRAP_LIMIT = 9;
     private static final int OUTPUT_Y_TALL = 57;
 
-    /** 抖动幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.4f;
+    /** 介质触媒槽（0.8.0）：放在放大 2 倍的风箱图标右侧空位。 */
+    private static final int MEDIA_X = 110;
+    private static final int MEDIA_Y = 30;
 
     /** 这个实例服务哪种第三方鼓风类型。 */
     private final Identifier fanType;
@@ -91,7 +95,10 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
 
     @Override
     public Component getTitle() {
-        return Component.literal(prettyName(fanType));
+        // 0.8.0：优先用鼓风类型自己的译名（BellowsFanTypeNames 探测），查不到再退回美化后的 id。
+        return BellowsFanTypeNames.findKey(fanType) != null
+                ? BellowsFanTypeNames.displayName(fanType)
+                : Component.literal(prettyName(fanType));
     }
 
     @Override
@@ -112,6 +119,18 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, BellowsExclusiveDisplay recipe, IFocusGroup focuses) {
+        // 0.8.0：该鼓风类型的介质（物品 + 流体）显示为一个只读触媒槽。
+        // JEI 29 的 RecipeIngredientRole 没有 CATALYST，用 RENDER_ONLY。
+        IRecipeSlotBuilder media = builder.addSlot(RecipeIngredientRole.RENDER_ONLY, MEDIA_X, MEDIA_Y)
+                .setBackground(SLOT, -1, -1);
+        List<ItemStack> mediaStacks = BellowsMediaRegistry.mediaFor(fanType);
+        if (!mediaStacks.isEmpty()) {
+            media.addItemStacks(mediaStacks);
+        }
+        for (Fluid fluid : BellowsMediaRegistry.fluidsFor(fanType)) {
+            media.addFluidStack(fluid, 1000L);
+        }
+
         List<net.minecraft.world.item.ItemStackTemplate> results = recipe.results();
         int size = results.size();
         if (size == 1) {
@@ -148,15 +167,8 @@ public class BellowsExclusiveCategory extends CreateCategory<BellowsExclusiveDis
         int shift = 1 - Math.min(3, recipe.results().size());
         AllGuiTextures.JEI_LONG_ARROW.render(graphics, 54 + 7 * shift, 51);
 
-        // 风箱上下轻抖（照抄 1.21 上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float shake = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + shake, 100)
-                .scale(2)
-                .render(graphics);
+        // 风箱：AnimatedHandTool 的轻浮动画（0.8.0）
+        AnimatedHandTool.drawBellows(graphics, getWidth() / 2f - 13, 22, 0, 2);
     }
 
     /**

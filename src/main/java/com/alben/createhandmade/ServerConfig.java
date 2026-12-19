@@ -73,6 +73,13 @@ public final class ServerConfig {
     // ===================== 风箱 =====================
     public final IntValue bellowsChargeTicks = new IntValue("tools.bellows.charge_ticks", 16, 1, 200);
     /**
+     * 0.8.0 新增：对着<b>掉落物</b>吹时，是否一口气把整摞都加工掉。
+     *
+     * <p>默认 false —— 和 0.7.0 一样一口只吃一个（{@code BatchCrafting} 的份数上限仍然生效）。
+     * 置物台上的物品与传送带上的物品不受此开关影响。</p>
+     */
+    public final BoolValue bellowsProcessFullStack = new BoolValue("tools.bellows.process_full_stack", false);
+    /**
      * 风箱介质类型的覆盖表（v2 新增）。
      *
      * <p>一行一条，格式 {@code "<物品或类型 id>=<类型 id | none | 整数>"}：</p>
@@ -92,6 +99,23 @@ public final class ServerConfig {
             new IntValue("tools.infusion_gun.long_press_threshold", 8, 0, 100);
     public final IntValue infusionGunExtractIntervalTicks =
             new IntValue("tools.infusion_gun.extract_interval_ticks", 8, 1, 100);
+    /**
+     * 0.8.0 新增：手持灌注枪、空手潜行右键且准心未命中方块时，把枪里存的液体倒空。
+     *
+     * <p>默认 true。只有「准心没对着方块」时才触发，所以不会顶掉对着容器灌液的动作。</p>
+     */
+    public final BoolValue infusionGunClearOnSneak =
+            new BoolValue("tools.infusion_gun.clear_on_sneak", true);
+
+    // ===================== 手册 =====================
+    /**
+     * 0.8.0 新增：首次登录（每个存档每人一次）是否赠送一本 Patchouli 手册《手搓学手册》。
+     *
+     * <p>默认 false —— 由整合包作者决定是否开启；不开启时玩家靠「冲压锤砸书」的配方拿手册。
+     * 需要装 Patchouli，没装时无感（连赠送逻辑都跳过）。</p>
+     */
+    public final BoolValue giveGuideBookOnFirstJoin =
+            new BoolValue("guidebook.give_on_first_join", false);
 
     private ServerConfig() {
         // 字段初始化时已把各值登记进 ALL_VALUES

@@ -1,0 +1,58 @@
+{
+  "type": "create_hand_made:hand_sequenced_assembly",
+  "ingredient": {
+    "fabric:type": "fabric:components",
+    "base": {
+      "item": "minecraft:enchanted_book"
+    },
+    "components": {
+      "minecraft:stored_enchantments": {
+        "levels": {
+          "create_hand_made:batch_crafting": 2
+        }
+      }
+    }
+  },
+  "transitional_item": {
+    "id": "minecraft:enchanted_book",
+    "components": {
+      "minecraft:stored_enchantments": {
+        "levels": {
+          "create_hand_made:batch_crafting": 2
+        }
+      }
+    }
+  },
+  "loops": 3,
+  "sequence": [
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "pointer",
+      "target": "$ingredient",
+      "ingredient": {
+        "item": "minecraft:lapis_lazuli"
+      },
+      "results": [
+        "$result"
+      ]
+    },
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "press_hammer_depot",
+      "ingredient": "$ingredient",
+      "results": [
+        "$result"
+      ]
+    }
+  ],
+  "result": {
+    "id": "minecraft:enchanted_book",
+    "components": {
+      "minecraft:stored_enchantments": {
+        "levels": {
+          "create_hand_made:batch_crafting": 3
+        }
+      }
+    }
+  }
+}
