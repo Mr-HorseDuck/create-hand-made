@@ -25,7 +25,16 @@ public enum HandMadeRecipeTypes {
     STONECUTTING_RECIPE,
 
     /** 风箱独占配方。 */
-    BELLOWS_RECIPE;
+    BELLOWS_RECIPE,
+
+    /**
+     * 手工序列组装（{@code create_hand_made:hand_sequenced_assembly}）。
+     *
+     * <p>与 {@code create:sequenced_assembly} 是两个独立类型：Create 的机器看不到它，
+     * 只有本模组的 6 个手工具会推进它。JSON 形状与 {@code create:sequenced_assembly} 一致
+     * （步骤在解码期被 Create 的编解码器展开成普通配方，见 {@link HandMadeSequencedAssemblyRecipe}）。</p>
+     */
+    HAND_SEQUENCED_ASSEMBLY;
 
     private final Identifier id;
     private RecipeSerializer<?> serializer;
@@ -70,6 +79,7 @@ public enum HandMadeRecipeTypes {
         TOOL_RECIPE.serializer = HandMadeRecipeSerializers.toolRecipe();
         STONECUTTING_RECIPE.serializer = HandMadeRecipeSerializers.stonecutting();
         BELLOWS_RECIPE.serializer = HandMadeRecipeSerializers.bellows();
+        HAND_SEQUENCED_ASSEMBLY.serializer = HandMadeRecipeSerializers.handSequencedAssembly();
 
         for (HandMadeRecipeTypes entry : values()) {
             Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, entry.id, entry.serializer);

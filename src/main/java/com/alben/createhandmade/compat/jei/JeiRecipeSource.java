@@ -8,6 +8,7 @@ import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
 import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
+import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.content.fluids.transfer.FillingInput;
@@ -660,5 +661,35 @@ public final class JeiRecipeSource {
             }
             target.add((RecipeHolder) holder);
         }
+    }
+
+    // ==================== 手工序列组装（v0.7.0） ====================
+
+    /**
+     * 手工序列组装的取数：只收本模组 {@code create_hand_made:hand_sequenced_assembly}
+     * 类型下的配方，全部实现 {@link HandMadeSequencedAssemblyRecipe}。
+     *
+     * <p>这个类型没有 Create 原版的对应物（外部机器看不到它），所以没有 L2 过滤表入口，
+     * 也不需要按工具分流 —— 一条配方里可以有多种工具的步骤，全部按原顺序交给
+     * {@code HandSequencedAssemblyCategory} 展示。</p>
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static List<RecipeHolder<HandMadeSequencedAssemblyRecipe>> handSequencedAssembly() {
+        RecipeMap map = recipeMap();
+        if (map == RecipeMap.EMPTY) {
+            return List.of();
+        }
+        RecipeType<?> type = HandMadeSequencedAssemblyRecipe.recipeType();
+        List<RecipeHolder<HandMadeSequencedAssemblyRecipe>> list = new ArrayList<>();
+        for (RecipeHolder<?> holder : map.values()) {
+            if (holder.value().getType() != type) {
+                continue;
+            }
+            if (!(holder.value() instanceof HandMadeSequencedAssemblyRecipe)) {
+                continue;
+            }
+            list.add((RecipeHolder) holder);
+        }
+        return list;
     }
 }

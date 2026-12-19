@@ -137,5 +137,11 @@
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "Infusion Gun extraction interval (ticks)",
 
   "modmenu.summaryTranslation.create_hand_made": "Eight hand-crafted tools built on Create, no machines required",
-  "modmenu.descriptionTranslation.create_hand_made": "Adds manual versions of Create's machines: hand press, mortar, crusher mortar, stirring staff, infusion gun, bellows, pointer and hand saw — all usable without power."
+  "modmenu.descriptionTranslation.create_hand_made": "Adds manual versions of Create's machines: hand press, mortar, crusher mortar, stirring staff, infusion gun, bellows, pointer and hand saw — all usable without power.",
+
+  "jei.create_hand_made.hand_sequenced_assembly": "Handcrafted Assembly",
+  "create_hand_made.recipe.assembly.chance": "Chance: %s%%",
+  "create_hand_made.recipe.assembly.more_steps": "+%s more step(s) not shown",
+  "create_hand_made.recipe.assembly.some_fluid": "Fluid",
+  "create_hand_made.recipe.assembly.unknown_tool": "a hand tool"
 }

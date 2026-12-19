@@ -3,6 +3,7 @@ package com.alben.createhandmade.compat.jei;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
 import com.alben.createhandmade.compat.jei.display.BellowsExclusiveDisplay;
+import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.zurrtum.create.client.compat.jei.display.BlockCuttingDisplay;
 import com.zurrtum.create.content.fluids.transfer.FillingInput;
 import com.zurrtum.create.content.kinetics.deployer.ItemApplicationRecipe;
@@ -18,7 +19,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 本模组在 JEI 里注册的 16 个配方类别类型。
+ * 本模组在 JEI 里注册的 17 个配方类别类型。
  *
  * <p><b>UID 必须与上游（NeoForge 1.21.1 版）逐字一致</b>：JEI 的收藏/书签/历史按
  * {@code 命名空间:路径} 记录，改一个字符就会让老玩家的收藏失效。常量名同样照抄上游，
@@ -162,6 +163,14 @@ public final class ModJeiTypes {
     /** 风箱 · 洗涤（SPLASHING）+ 本模组 L3 {@code HandMadeBellowsRecipe}（{@code fan_type=splashing}）。 */
     public static final IRecipeType<RecipeHolder<CreateSingleStackRollableRecipe>> BELLOWS_SPLASHING =
             holderType("bellows_splashing");
+
+    /**
+     * 手工序列组装（v0.7.0 新增，#17）：本模组自己的 {@code create_hand_made:hand_sequenced_assembly}
+     * 类型，独立于 Create 的 {@code create:sequenced_assembly}。配方由工具手动推进，
+     * 由新增的 JEI 类别展示。
+     */
+    public static final IRecipeType<RecipeHolder<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY =
+            holderType("hand_sequenced_assembly");
 
     /**
      * 风箱 · 第三方类型独占（v2 新增）：{@code bellows_recipe} 里 {@code fan_type} 既不是
