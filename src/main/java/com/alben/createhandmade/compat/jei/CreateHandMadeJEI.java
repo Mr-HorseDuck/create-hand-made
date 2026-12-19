@@ -11,6 +11,7 @@ import com.alben.createhandmade.compat.jei.category.HandInfusionGunCategory;
 import com.alben.createhandmade.compat.jei.category.HandPressBasinCategory;
 import com.alben.createhandmade.compat.jei.category.HandPressDepotCategory;
 import com.alben.createhandmade.compat.jei.category.HandSawCategory;
+import com.alben.createhandmade.compat.jei.category.HandSequencedAssemblyCategory;
 import com.alben.createhandmade.compat.jei.category.HandSawStonecuttingCategory;
 import com.alben.createhandmade.compat.jei.category.MortarMillingCategory;
 import com.alben.createhandmade.compat.jei.category.PointerApplicationCategory;
@@ -37,10 +38,11 @@ import java.util.List;
  * 反向也要求 {@link CreateHandMade} / {@code CreateHandMadeClient} <b>不得</b>引用
  * {@code compat.jei.*}，否则未装 JEI 的客户端会 NoClassDefFoundError。</p>
  *
- * <p><b>当前进度（最终）</b>：16 个 {@code IRecipeType} 里已注册 <b>14 个类别</b> ——
+ * <p><b>当前进度（最终）</b>：17 个 {@code IRecipeType} 里已注册 <b>15 个类别</b> ——
  * 切片 2（单输入多产物家族 7 类：手锯切削、手锯切石、研钵研磨、碾钵粉碎、冲压锤置物台、
  * 风箱缠魂、风箱洗涤）+ 切片 3（工作盆家族 3 类 + 指杆 1 类：冲压锤工作盆、搅拌杖混合、
- * 搅拌杖自动酿造、指杆应用）+ 切片 4（归一化家族 3 类：风箱熔炼、风箱烟熏、灌注枪）。
+ * 搅拌杖自动酿造、指杆应用）+ 切片 4（归一化家族 3 类：风箱熔炼、风箱烟熏、灌注枪）+
+ * v0.7.0 的手工组装 1 类（{@code HAND_SEQUENCED_ASSEMBLY}）。
  * 剩下 2 个（{@code HAND_PRESS_BASIN_AUTO_SQUARE} / {@code STIRRING_STAFF_AUTO_SHAPELESS}）
  * 因 R5 未注册 —— 判定依据见 {@link #registerCategories} 里的注释。</p>
  *
@@ -84,6 +86,9 @@ public class CreateHandMadeJEI implements IModPlugin {
     private static final BellowsCookingCategory BELLOWS_SMOKING =
             new BellowsCookingCategory(BellowsFanTypes.SMOKING, Items.CAMPFIRE);
     private static final HandInfusionGunCategory HAND_INFUSION_GUN = new HandInfusionGunCategory();
+    /** 手工组装（v0.7.0）：本模组工具之间的序列组装，一个类别覆盖全部 6 个工具。 */
+    private static final HandSequencedAssemblyCategory HAND_SEQUENCED_ASSEMBLY =
+            new HandSequencedAssemblyCategory();
 
     /**
      * 「风箱 · 第三方类型独占」类别实例（v2 新增）。
@@ -153,7 +158,8 @@ public class CreateHandMadeJEI implements IModPlugin {
                 POINTER_APPLICATION,
                 BELLOWS_BLASTING,
                 BELLOWS_SMOKING,
-                HAND_INFUSION_GUN);
+                HAND_INFUSION_GUN,
+                HAND_SEQUENCED_ASSEMBLY);
         // v2：每个「非内置鼓风类型」的风箱独占类别（数量运行时才知道，见 exclusiveCategories()）。
         List<BellowsExclusiveCategory> exclusive = exclusiveCategories();
         if (!exclusive.isEmpty()) {
@@ -191,6 +197,8 @@ public class CreateHandMadeJEI implements IModPlugin {
         registration.addRecipes(ModJeiTypes.BELLOWS_SMOKING,
                 BellowsCookingCategory.getRecipes(BellowsFanTypes.SMOKING));
         registration.addRecipes(ModJeiTypes.HAND_INFUSION_GUN, HandInfusionGunCategory.getRecipes());
+        registration.addRecipes(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY,
+                HandSequencedAssemblyCategory.getRecipes());
         // v2：第三方鼓风类型的独占配方（每个类型一个类别）。
         for (BellowsExclusiveCategory category : exclusiveCategories()) {
             registration.addRecipes(category.getRecipeType(),
@@ -222,6 +230,13 @@ public class CreateHandMadeJEI implements IModPlugin {
         registration.addCraftingStation(ModJeiTypes.BELLOWS_BLASTING, ModItems.BELLOWS);
         registration.addCraftingStation(ModJeiTypes.BELLOWS_SMOKING, ModItems.BELLOWS);
         registration.addCraftingStation(ModJeiTypes.HAND_INFUSION_GUN, ModItems.INFUSION_GUN);
+        // 手工组装：6 个可做步骤的工具都能反查这个类别（工作盆类工具不能当步骤执行器，不挂）。
+        registration.addCraftingStation(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY, ModItems.PRESS_HAMMER);
+        registration.addCraftingStation(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY, ModItems.HAND_SAW);
+        registration.addCraftingStation(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY, ModItems.MORTAR);
+        registration.addCraftingStation(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY, ModItems.CRUSHER_MORTAR);
+        registration.addCraftingStation(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY, ModItems.POINTER);
+        registration.addCraftingStation(ModJeiTypes.HAND_SEQUENCED_ASSEMBLY, ModItems.INFUSION_GUN);
         // v2：第三方类型的独占类别同样由风箱触发。
         for (BellowsExclusiveCategory category : exclusiveCategories()) {
             registration.addCraftingStation(category.getRecipeType(), ModItems.BELLOWS);

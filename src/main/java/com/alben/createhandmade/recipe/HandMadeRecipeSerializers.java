@@ -42,6 +42,13 @@ public final class HandMadeRecipeSerializers {
         return new RecipeSerializer<>(HandMadeBellowsRecipe.MAP_CODEC, HandMadeBellowsRecipe.STREAM_CODEC);
     }
 
+    /** 手工序列组装：编解码完全复用 Create 的 {@code create:sequenced_assembly}。 */
+    public static RecipeSerializer<HandMadeSequencedAssemblyRecipe> handSequencedAssembly() {
+        return new RecipeSerializer<>(
+                HandMadeSequencedAssemblyRecipe.MAP_CODEC,
+                HandMadeSequencedAssemblyRecipe.STREAM_CODEC);
+    }
+
     private static HandMadeTool toolOf(Recipe<?> recipe) {
         if (recipe instanceof HandMadeToolRecipeLike like && like.getTool() != null) {
             return like.getTool();

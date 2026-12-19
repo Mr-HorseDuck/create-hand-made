@@ -11,6 +11,7 @@ import com.zurrtum.create.content.kinetics.press.PressingRecipe;
 import com.zurrtum.create.content.kinetics.saw.CuttingRecipe;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.infrastructure.config.AllConfigs;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -60,8 +61,48 @@ public final class HandMadeRecipePool {
         }
 
         base = HandMadeRecipeRegistry.appendExclusive(tool, base);
-        base.removeIf(holder -> HandMadeRecipeFilters.isDisabled(tool, holder.id().identifier()));
-        return base;
+        base.removeIf(holder -> !isSequencedStep(holder)
+                && HandMadeRecipeFilters.isDisabled(tool, holder.id().identifier()));
+        return prioritizeSequencedSteps(base);
+    }
+
+    /**
+     * 手工序列组装展开出来的步骤配方（见 {@link HandMadeSequencedAssemblyRecipe}）。
+     * 26.1/26.2 的 Create 把展开结果登记在 {@code SequencedAssemblyRecipe.GENERATE_RECIPES}；
+     * 26.3 删掉了那张表，改为 {@code RecipeLoader.addRecipe} 逐个入队注册，生成 id 形如
+     * {@code create:sequenced_assembly_<n>_<物品路径>_<序号>}（见
+     * {@code SequencedAssemblyRecipe$SequencedAssemblyRecipeMapCodec}）。这里按生成 id 判断，
+     * 与展开后的配方 {@code RecipeManager} 里存的是同一批。
+     */
+    private static boolean isSequencedStep(RecipeHolder<?> holder) {
+        Identifier id = holder.id().identifier();
+        return "create".equals(id.getNamespace()) && id.getPath().startsWith("sequenced_assembly_");
+    }
+
+    /** 步骤配方排到最前：同一输入既能普通加工、又能推进序列组装时，先走序列组装。 */
+    private static List<RecipeHolder<?>> prioritizeSequencedSteps(List<RecipeHolder<?>> base) {
+        boolean hasStep = false;
+        for (RecipeHolder<?> holder : base) {
+            if (isSequencedStep(holder)) {
+                hasStep = true;
+                break;
+            }
+        }
+        if (!hasStep) {
+            return base;
+        }
+        List<RecipeHolder<?>> ordered = new ArrayList<>(base.size());
+        for (RecipeHolder<?> holder : base) {
+            if (isSequencedStep(holder)) {
+                ordered.add(holder);
+            }
+        }
+        for (RecipeHolder<?> holder : base) {
+            if (!isSequencedStep(holder)) {
+                ordered.add(holder);
+            }
+        }
+        return ordered;
     }
 
     @SafeVarargs
