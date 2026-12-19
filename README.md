@@ -130,6 +130,9 @@ v2 起写操作带 `HandMadeResult` 结果枚举与 `simulate` 预演，v3 起�
 女仆联动由独立附属模组 [女仆：手搓学（Maid: Hand Made）](https://www.curseforge.com/minecraft/mc-mods/maid-hand-made) 提供，
 本模组不再内置女仆支持。
 
+## 鸣谢
+
+模组与社区贡献者的完整名单见 [CREDITS.md](CREDITS.md)。
 
 ## 构建（开发者）
 

@@ -134,6 +134,10 @@ Maid support is provided by a separate addon,
 [Maid: Hand Made](https://www.curseforge.com/minecraft/mc-mods/maid-hand-made); this mod no longer ships built-in
 maid support.
 
+## Credits
+
+See [CREDITS.md](CREDITS.md) for the full list of mods and community contributors.
+
 ## Building (Developers)
 
 ```bash
