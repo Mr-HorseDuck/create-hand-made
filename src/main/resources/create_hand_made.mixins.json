@@ -3,9 +3,7 @@
   "minVersion": "0.8",
   "package": "com.alben.createhandmade.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": [
-    "BasinBlockEntityMixin"
-  ],
+  "mixins": [],
   "client": [
     "client.ItemInHandRendererMixin"
   ],

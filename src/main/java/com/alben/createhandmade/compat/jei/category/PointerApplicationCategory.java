@@ -2,12 +2,11 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeApplicationRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -83,8 +82,6 @@ public class PointerApplicationCategory
     private static final int OUTPUT_ROW_STEP = 19;
 
     /** 摇晃幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 3f;
-    private static final float SHAKE_SPEED = 0.4f;
 
     /**
      * 源：{@code DEPLOYING} → {@code ITEM_APPLICATION} → L3 {@code HandMadeApplicationRecipe}
@@ -161,15 +158,7 @@ public class PointerApplicationCategory
                 holder.value().results().size() > 2 ? 10 : 29);
         // Create 在这里画机械手 3D 模型；手工工具画自己的图标。
 
-        // 指杆轻轻上下摇晃（照抄 1.21 上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        ItemStack pointerStack = new ItemStack(ModItems.POINTER);
-        GuiGameElement.of(pointerStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 4 + dy, 100)
-                .scale(2)
-                .render(graphics);
+        // 指杆：上下轻浮动画（0.8.0）
+        AnimatedHandTool.drawPointer(graphics, getWidth() / 2f - 16, 22, 100, 2);
     }
 }

@@ -2,13 +2,12 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
@@ -72,10 +71,6 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
     /** 产物槽的基准 y（与挤压类一致：与输入网格同高）。 */
     private static final int RESULT_Y = 51;
 
-    /** 砸击幅度（像素）与频率 —— 照抄上游常量值（幅度 6f 比置物台大 3 倍）。 */
-    private static final float SHAKE_AMPLITUDE = 6f;
-    private static final float SHAKE_SPEED = 0.15f;
-
     /**
      * 源：{@code AllRecipeTypes.COMPACTING} + L3 {@code HandMadeToolRecipe}
      * （{@code tool = press_hammer_basin} 那一支）。
@@ -134,19 +129,11 @@ public class HandPressBasinCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
 
+        // 冲压锤（0.8.0）：画在盆【之前】—— 26.1 的物品 PiP 没有深度测试，后画（后加入）的盆
+        // 才会盖住砸进盆里的那一段；z 在 26.1 被忽略，层次由绘制顺序决定。
+        AnimatedHandTool.drawPressHammerInBasin(graphics, getWidth() / 2f + 28, 28, 90, 1.8f, 44f);
+
         // 只画工作盆本体（不带机械压机）。
         BasinSlots.drawBasin(graphics);
-
-        // 冲压锤砸击动画（照抄 1.21 上游）：abs(sin) 单向砸下、再抬起
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float impact = (float) Math.abs(Math.sin((ticks + partialTicks) * SHAKE_SPEED));
-        float dy = impact * SHAKE_AMPLITUDE;
-
-        ItemStack hammerStack = new ItemStack(ModItems.PRESS_HAMMER);
-        GuiGameElement.of(hammerStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(91, 15 + dy, 200)
-                .scale(2)
-                .render(graphics);
     }
 }

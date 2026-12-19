@@ -2,6 +2,7 @@ package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ModDataComponents;
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeTool;
@@ -166,13 +167,30 @@ public class MortarItem extends Item {
                 StickyUseSession.DEFAULT_STICKY_TICKS, windup);
         int duration = getUseDuration(stack, entity);
 
-        SingleRecipeInput recipeInput = new SingleRecipeInput(contents.stack());
-        RecipeHolder<?> recipe = findMillingRecipe(level, recipeInput);
+        RecipeHolder<?> recipe = findMillingRecipe(level, new SingleRecipeInput(contents.stack()));
         if (recipe != null && recipe.value() instanceof CreateSingleStackRollableRecipe rollable) {
-            List<ItemStack> results = rollable.assemble(recipeInput, level.getRandom());
-            for (ItemStack result : results) {
-                if (!result.isEmpty()) {
-                    player.getInventory().placeItemBackInInventory(result);
+            // ★ 批量加工附魔：一次完整研磨连续做 N 次（N = 2/4/8），耐久仍只扣 1 点。
+            //   第一次用研钵里已装的那一件，之后从另一只手按「同一摞」继续取：
+            //   物品不同或那摞取空就提前停 —— 不跨堆叠、不跨物品。
+            int batch = BatchCrafting.batchSize(level, stack);
+            ItemStack current = contents.stack();
+            InteractionHand otherHand = (entity.getUsedItemHand() == InteractionHand.MAIN_HAND)
+                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            for (int i = 0; i < batch; i++) {
+                if (i > 0) {
+                    ItemStack next = player.getItemInHand(otherHand);
+                    if (next.isEmpty() || !ItemStack.isSameItemSameComponents(next, current)) {
+                        break;
+                    }
+                    next.shrink(1);
+                    player.setItemInHand(otherHand, next);
+                    current = next.copyWithCount(1);
+                }
+                List<ItemStack> results = rollable.assemble(new SingleRecipeInput(current), level.getRandom());
+                for (ItemStack result : results) {
+                    if (!result.isEmpty()) {
+                        player.getInventory().placeItemBackInInventory(result);
+                    }
                 }
             }
         }

@@ -1,0 +1,18 @@
+{
+  "name": "指杆",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:pointer",
+  "sortnum": 7,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:pointer",
+      "text": "相当于手动机械手。$(br2)$(br)执行部署 / 物品施加配方。$(br2)拿着物品右键方块即可施加。潜行 + 右键会高亮方块，拿着可以加长玩家交互距离。"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "能做什么配方",
+      "text": "$(li)对于置物台/传送带上的物品执行$(br)$(li)部署配方（不含砂纸配方）$(li)该工具自己的独占配方（若有）"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "搅拌杖",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:stirring_staff",
+  "sortnum": 4,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:stirring_staff",
+      "text": "相当于手动搅拌器。$(br2)$(br2)拿在主手对着工作盆长按右键搅拌。搅拌时液面会动起来。"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "能做什么配方",
+      "text": "$(li)机械动力的$(l)混合$()配方$(br)$(li)机械动力允许在搅拌机里做的无序合成$(br)$(li)机械动力的自动酿造配方$(br)$(li)该工具自己的独占配方（若有）$(br2)$(italic)$(br)无序合成是否可用取决于 Create 的 $(c)allowShapelessInMixer$() 设置。$()"
+    }
+  ]
+}

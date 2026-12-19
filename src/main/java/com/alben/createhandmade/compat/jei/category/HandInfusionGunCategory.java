@@ -2,12 +2,11 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -86,8 +85,6 @@ public class HandInfusionGunCategory
     private static final String FLUID_SLOT_NAME = "fluid";
 
     /** 摇晃幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 3f;
-    private static final float SHAKE_SPEED = 0.4f;
 
     private static final int HEIGHT = 70;
 
@@ -158,16 +155,8 @@ public class HandInfusionGunCategory
         AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
-        // 灌注枪轻轻上下摇晃（照抄 1.21 上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        ItemStack gunStack = new ItemStack(ModItems.INFUSION_GUN);
-        GuiGameElement.of(gunStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 2 + dy, 100)
-                .scale(2)
-                .render(graphics);
+        // 灌注枪：上下轻浮动画（0.8.0）
+        AnimatedHandTool.drawInfusionGun(graphics, getWidth() / 2f - 13, 22, 0, 2);
     }
 
     /**

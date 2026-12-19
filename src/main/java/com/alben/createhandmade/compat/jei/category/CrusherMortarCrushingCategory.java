@@ -2,12 +2,11 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -44,8 +43,8 @@ import java.util.List;
  * {@link CreateSingleStackRollableRecipe}（B 阶段已核实）。</p>
  *
  * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
- * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code CrushingCategory.draw} 的
- * 唯一一条 {@code JEI_DOWN_ARROW}(72,7)，碾钵放在 {@code (72, 30, 100)}（Y 轴上下抖动），
+ * {@code AnimatedHandTool.drawMortar(..., crusher=true)} 画碾钵 + 杵的捣击动画</b> —— 即
+ * {@code CrushingCategory.draw} 的唯一一条 {@code JEI_DOWN_ARROW}(72,7)，
  * 不是 Create 的 3D {@code CrushWheelRenderState}，也不是 16×16 小图标。</p>
  */
 public class CrusherMortarCrushingCategory
@@ -61,10 +60,6 @@ public class CrusherMortarCrushingCategory
     private static final int OUTPUT_SPACING = 19;
     private static final int OUTPUT_TOTAL_WIDTH = 179;
     private static final int OUTPUT_START_OFFSET = 3;
-
-    /** Y 轴上下抖动幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.4f;
 
     /**
      * 源：CRUSHING 在前、去重后的 MILLING 在后、最后并入手工 L3 粉碎配方。
@@ -158,15 +153,7 @@ public class CrusherMortarCrushingCategory
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 72, 7);
 
-        // 纯 Y 轴上下抖动（照抄上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        ItemStack crusherStack = new ItemStack(ModItems.CRUSHER_MORTAR);
-        GuiGameElement.of(crusherStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(72, 30 + dy, 100)
-                .scale(2)
-                .render(graphics);
+        // 碾钵 + 杵：捣击动画（0.8.0），crusher=true 换用碾钵那套纹理。
+        AnimatedHandTool.drawMortar(graphics, getWidth() / 2f - 16, 8, 0, 2, true);
     }
 }

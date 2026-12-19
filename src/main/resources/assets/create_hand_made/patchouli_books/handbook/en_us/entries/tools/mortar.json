@@ -1,0 +1,18 @@
+{
+  "name": "Mortar",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:mortar",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:mortar",
+      "text": "Grind items by hand — the manual version of a Millstone.$(br2)Hold right-click with the ingredient in your offhand (or in a container you're pointing at)."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Recipes it can do",
+      "text": "$(li)Create's $(l)milling$() recipes$(li)Plus exclusive mortar recipes from datapacks$(br2)$(italic)Every grind consumes 1 durability.$()"
+    }
+  ]
+}
