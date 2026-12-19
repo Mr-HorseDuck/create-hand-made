@@ -5,7 +5,7 @@
 面向**其他模组 / 附属模组作者**：本文讲 Java 侧能调用什么、哪些能碰、哪些碰了会出事。
 只想改配方（数据包 / KubeJS）的话不需要看这篇，去看[配方 API 参考](RECIPE_API.md)。
 
-适用：`1.21.1` · NeoForge `21.1.250+` · Create `6.0.10+` · 本模组 `0.8.0-beta+`（`API_VERSION = 3`）。
+适用：`1.21.1` · NeoForge `21.1.250+` · Create `6.0.10+` · 本模组 `0.8.1-beta+`（`API_VERSION = 3`）。
 
 > **一句话**：先判 `ModList.get().isLoaded("create_hand_made")`，然后只绑定
 > `com.alben.createhandmade.api.CreateHandMadeApi`。这个类以外的东西都是"能用但不保证"。
@@ -52,18 +52,21 @@ public static boolean hasHandMade() {
 `API_VERSION` 的变更纪律：
 
 - **破坏性变更**（删方法、改签名、改语义）→ `API_VERSION` 递增；
-- **新增方法 / 新增重载** → 不递增；
+- **新能力批次**（写操作 / 事件 / 结果枚举这类**扩大了承诺面**的新增）→ 也递增，因为它让
+  「这个 API 会做什么」这件事本身变了（v1 只有查询，v2 起有了会改世界的写操作）；
+- 同类化的零星新增方法 / 重载（如 `recipeIdOf`）→ 不递增；
 - `API_VERSION` 是编译期常量（`static final int`），会被内联进你的 class 文件 ——
   想运行时判断版本，读注解或配置文件，别指望 `CreateHandMadeApi.API_VERSION` 在旧 jar 上"自适应"。
 
-### v3 新增（0.8.0-beta，2026-11）
+### v2 / v3 新增（0.8.1-beta 交付）
 
-- `API_VERSION` 1 → 3（v2 为结果枚举与预演，v3 为事件与工具类型查询）。
-- 写操作统一返回 `HandMadeResult`（`SUCCESS` / `CLIENT_SIDE` / `INVALID_TARGET` / `NO_INPUT` /
-  `NO_RECIPE` / `FILTERED_OUT` / `NO_SPACE` / `NO_FLUID` / `NO_HANDLER` / `FAILED`），
-  每个写操作都带 `simulate = true` 预演重载：只判定、不消耗、不改物品、不播特效、不发事件。
-- `HandMadeToolUsedEvent`：服务端加工成功后发一次，可用配置 `[api] fire_tool_used_events` 整体关闭。
-- 新增 `toolTypeOf` / `toolTypesOf` / `isHandMadeTool`、`recipeIdOf` 等查询方法（见下）。
+- `API_VERSION` 1 → 3。**v2**：写操作收进稳定入口并统一返回 `HandMadeResult`，每个都带
+  `simulate = true` 预演重载。
+- **v3**：`HandMadeToolUsedEvent`（服务端加工成功后发一次，可用配置
+  `[api] fire_tool_used_events` 整体关闭）与 `toolTypeOf` / `toolTypesOf` / `isHandMadeTool`、
+  `recipeIdOf` 等工具类型查询（见下）。
+- 这两批都只是新增（v1 的 14 个方法一个没删、签名没改）；版本号递增是因为它们
+  **扩大了承诺面**（v1 只有查询，v2 起有了会改世界的写操作）——按上面的纪律第 2 条。
 
 ---
 
@@ -141,6 +144,8 @@ public static boolean hasHandMade() {
 
 所有写操作服务端才生效、客户端调用返回 `HandMadeResult.CLIENT_SIDE`；`simulate = true`
 只判定、不消耗、不改物品、不播特效、不发事件。返回 `SUCCESS` 才算真的动了手。
+枚举值：`SUCCESS` / `CLIENT_SIDE` / `INVALID_TARGET` / `NO_INPUT` / `NO_RECIPE` / `FILTERED_OUT` /
+`NO_SPACE` / `NO_FLUID` / `NO_HANDLER` / `FAILED`。
 
 | 方法 | 作用 |
 | --- | --- |
@@ -406,4 +411,4 @@ public final class HandMadeCompat {
   依赖 Mixin 的第三方会被动失效。
 
 > 需要新能力时的正确做法：提 issue 说清楚场景，让作者在 `CreateHandMadeApi` 里**新增**一个方法。
-> 新增不递增 `API_VERSION`，也不会破坏已有调用方。
+> 零星新增不递增 `API_VERSION`，也不会破坏已有调用方；成批的新能力（写操作 / 事件）才会递增。

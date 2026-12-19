@@ -11,7 +11,14 @@
 
 An addon for [Create](https://www.curseforge.com/minecraft/mc-mods/create) that adds a set of manual crafting tools, letting players complete part of the processing chain without building machines.
 
-**This page describes the NeoForge 1.21.1 version.** [Click here for the Forge 1.20.1 branch](https://github.com/Mr-HorseDuck/create-hand-made/tree/1.20.1).
+**This page: NeoForge 1.21.1 (branch `main`)**
+
+Other version branches:
+[Forge 1.20.1](https://github.com/Mr-HorseDuck/create-hand-made/tree/1.20.1) ·
+[Fabric 1.20.1](https://github.com/Mr-HorseDuck/create-hand-made/tree/1.20.1-fabric) ·
+[Fabric 26.1.2](https://github.com/Mr-HorseDuck/create-hand-made/tree/26.1.2-Fly) ·
+[Fabric 26.2](https://github.com/Mr-HorseDuck/create-hand-made/tree/26.2-Fly) ·
+[Fabric 26.3](https://github.com/Mr-HorseDuck/create-hand-made/tree/26.3-Fly)
 
 ## Tools
 
@@ -29,7 +36,7 @@ An addon for [Create](https://www.curseforge.com/minecraft/mc-mods/create) that 
 
 ## Handcrafted Assembly (hand-only production line)
 
-The nine tools can also be chained into a multi-step line **only hand tools can advance**:
+Eight tools (Press Hammer / Mortar / Crusher Mortar / Pointer / Stirring Staff / Infusion Gun / Bellows / Hand Saw) can also be chained into a multi-step line **only hand tools can advance**:
 
 - Recipe type `create_hand_made:hand_sequenced_assembly` — **Create's machines cannot see it at all**
   (they only query `create:sequenced_assembly`); only the matching hand tool advances the
@@ -37,9 +44,29 @@ The nine tools can also be chained into a multi-step line **only hand tools can 
 - Field-for-field identical to `create:sequenced_assembly` (`ingredient` / `transitional_item` /
   `sequence` / `results` / `loops`); steps are `create_hand_made:tool_recipe` entries, so migrating
   from the vanilla format is just a `type` change;
-- Its own JEI category **"Handcrafted Assembly"**: centered step row, `+N` when a line has more than
-  6 steps (hover to list the folded ones), and normalized chance percentages for probabilistic results;
+- Its own JEI category **"Handcrafted Assembly"**: the same layout as Create's sequenced assembly (input ->
+  long arrow -> output, one tool/bellows icon per column plus its slots, roman numerals), `+N` when a line has
+  more than **5** steps (hover to list the folded ones), normalized chance percentages for probabilistic results,
+  and a chance-byproduct slot under each column's tool icon (hover the column for the full list);
 - Want machines **and** hands mixed? Drop L3 steps straight into vanilla `create:sequenced_assembly`.
+
+## Batch Crafting
+
+`create_hand_made:batch_crafting` (levels 1-3, data-driven): on a hand tool, one action processes **2 / 4 / 8**
+items; every hand tool supports it. Sources: enchanting table, librarian villager, chest loot (the first two
+can be turned off individually). Three invariants: only 1 durability, offhand stack only, each item rolls on
+its own.
+
+## Bellows Media (third party)
+
+Media items are discovered and registered automatically, with a JSON fallback — so most mods that add fan media
+just work. Known to work:
+
+- [Create: Dragons Plus](https://www.curseforge.com/minecraft/mc-mods/create-dragons-plus)
+- [Create: More Catalysts](https://www.curseforge.com/minecraft/mc-mods/create-more-catalysts)
+- [Create: Connected](https://www.curseforge.com/minecraft/mc-mods/create-connected)
+- [Create: Dreams n' Desires](https://www.curseforge.com/minecraft/mc-mods/create-dreams-desires) (1.21 only)
+- Might work with Mekanism and similar
 
 ## Dependencies
 
@@ -51,6 +78,7 @@ The nine tools can also be chained into a multi-step line **only hand tools can 
 | JEI | 19.0.0+ | Optional |
 | KubeJS | 2101.7.0+ | Optional (recipe scripting) |
 | KubeJS Create | 2101.3.1+ | Optional (`CreateItem.of` chance outputs / per-tool sugar) |
+| Patchouli | 1.21.1-93+ | Optional (the in-game handbook) |
 | Sable | 2.0.5+ | Optional (rendering) |
 
 ## Installation
@@ -82,7 +110,10 @@ shorthands); for **probabilistic outputs**, install KubeJS Create and use `Creat
 
 Since 0.6.2 the mod exposes a Java interop layer: the stable entry point is
 `com.alben.createhandmade.api.CreateHandMadeApi` (`API_VERSION = 3`), plus the
-`public static` methods exposed directly on the tool classes. There is no public Maven — depend on a local jar with `compileOnly`
+`public static` methods exposed directly on the tool classes. Since v2 the write operations return a
+`HandMadeResult` enum and take a `simulate` overload; since v3 there is `HandMadeToolUsedEvent`
+(server-side, toggle `[api] fire_tool_used_events`) and the tool type queries
+`toolTypeOf` / `toolTypesOf` / `isHandMadeTool`. There is no public Maven — depend on a local jar with `compileOnly`
 and guard with `ModList.get().isLoaded("create_hand_made")`; **do not make it a hard dependency**.
 
 Three non-negotiable rules: **never call client-side**, **never call twice for one interaction**
@@ -94,8 +125,14 @@ Three non-negotiable rules: **never call client-side**, **never call twice for o
 
 ## Roadmap
 
-- **JEI markers for steps without an executor** (basin / machine steps currently only warn in the log)
-- **Touhou Little Maid compatibility** (see the 1.20.1 branch implementation)
+The feature set is more or less complete; future work is **bug fixes, patches, and integrations/compatibility**:
+
+- Small gaps in JEI / the handbook / config (e.g. steps without an executor currently only warn in the log)
+- Keeping up with Create and other mods as they change
+
+Maid support is provided by a separate addon,
+[Maid: Hand Made](https://www.curseforge.com/minecraft/mc-mods/maid-hand-made); this mod no longer ships built-in
+maid support.
 
 ## Building (Developers)
 

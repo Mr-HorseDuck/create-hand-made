@@ -12,7 +12,14 @@
 为 [Create](https://www.curseforge.com/minecraft/mc-mods/create) 添加一系列手工工具，
 让玩家可以在没有机械的情况下完成部分加工流程。
 
-以下为Neoforge1.21.1版本介绍，[点击跳转到Forge1.20.1分支](https://github.com/Mr-HorseDuck/create-hand-made/tree/1.20.1)。
+**当前页面：NeoForge 1.21.1（主分支 `main`）**
+
+其他版本分支：
+[Forge 1.20.1](https://github.com/Mr-HorseDuck/create-hand-made/tree/1.20.1) ·
+[Fabric 1.20.1](https://github.com/Mr-HorseDuck/create-hand-made/tree/1.20.1-fabric) ·
+[Fabric 26.1.2](https://github.com/Mr-HorseDuck/create-hand-made/tree/26.1.2-Fly) ·
+[Fabric 26.2](https://github.com/Mr-HorseDuck/create-hand-made/tree/26.2-Fly) ·
+[Fabric 26.3](https://github.com/Mr-HorseDuck/create-hand-made/tree/26.3-Fly)
 
 
 
@@ -32,7 +39,7 @@
 
 ## 手工组装（手搓流水线）
 
-9 个工具还能被串成一条**只有手搓能推进**的多步流水线：
+8 个工具（冲压锤 / 研钵 / 碾钵 / 指杆 / 搅拌杖 / 灌注枪 / 风箱 / 手锯）还能被串成一条**只有手搓能推进**的多步流水线：
 
 - 配方类型 `create_hand_made:hand_sequenced_assembly` —— **原版机器完全读不到**（Create 的机器只查
   `create:sequenced_assembly`），只有对应的手搓工具能一步步推进过渡物品；
@@ -40,13 +47,24 @@
   `results` / `loops`），步骤写本模组的 `create_hand_made:tool_recipe`，改个 `type` 就能从原版格式迁移；
 - JEI 有独立类别 **「手工组装」**：与 Create 原版序列组装同一套布局（起始原料 → 长箭头 → 产物，
   每列一个工具/风箱图标 + 附加物槽，罗马数字编号），超过 5 步显示 `+N`（悬停列出被折叠的步骤）、
-  带概率的产物显示归一化百分比；
+  带概率的产物显示归一化百分比，每列工具图标下方还有一格概率副产物（悬停可列全）；
 - 想「机器 + 手搓」混合？把 L3 步骤直接写进原版 `create:sequenced_assembly` 就行。
 
+## 批量加工附魔
+
+`create_hand_made:batch_crafting`（1~3 级，数据驱动）：附在手搓工具上，一次操作连做 **2 / 4 / 8** 份，
+所有手搓工具都支持。附魔台、图书管理员、宝箱战利品三种来源（前两种可单独开关）。
+耐久只扣 1 点、只作用于副手同一摞、每份单独掷概率。
+
 ## 风箱媒介（第三方）
-- 会主动搜索媒介并注册，并通过json兜底 所以几乎兼容都有模组的媒介
-- 目前已知支持 龙+ 更多触媒 创意传动 梦想与欲望（仅1.21）
-- 可能支持mek等模组
+
+会主动搜索媒介并注册，再用 json 兜底，所以大多数加了媒介的模组都能用。已知支持：
+
+- [机械动力：龙+](https://www.curseforge.com/minecraft/mc-mods/create-dragons-plus)（Create: Dragons Plus）
+- [机械动力：更多触媒](https://www.curseforge.com/minecraft/mc-mods/create-more-catalysts)（Create: More Catalysts）
+- [机械动力：创意传动](https://www.curseforge.com/minecraft/mc-mods/create-connected)（Create: Connected）
+- [机械动力：梦想与欲望](https://www.curseforge.com/minecraft/mc-mods/create-dreams-desires)（Create: Dreams n' Desires，仅 1.21）
+- 可能支持 Mekanism 等模组
 
 ## 依赖
 
@@ -58,6 +76,7 @@
 | JEI | 19.0.0+ | 可选              |
 | KubeJS | 2101.7.0+ | 可选（配方脚本）  |
 | KubeJS Create | 2101.3.1+ | 可选（`CreateItem.of` 概率产物 / 工具专属语法糖） |
+| Patchouli | 1.21.1-93+ | 可选（游戏内手册） |
 | Sable | 2.0.5+ | 可选 （渲染适配） |
 
 ## 安装
@@ -89,7 +108,7 @@
 
 0.6.2 起对外开放 Java 互操作层：稳定入口 `com.alben.createhandmade.api.CreateHandMadeApi`
 （`API_VERSION = 3`），另有工具类上直接开放的 `public static` 方法。
-v2 引入 `HandMadeResult` 结果枚举与 `simulate` 预演重载，v3 引入 `HandMadeToolUsedEvent`
+v2 起写操作带 `HandMadeResult` 结果枚举与 `simulate` 预演，v3 起有 `HandMadeToolUsedEvent`
 （加工成功事件，可用 `[api] fire_tool_used_events` 关闭）与 `toolTypeOf` / `toolTypesOf` /
 `isHandMadeTool` 工具类型查询。
 没有公共 Maven —— 按「`compileOnly` 本地 jar + `ModList.get().isLoaded("create_hand_made")` 守卫」接，
@@ -103,8 +122,13 @@ v2 引入 `HandMadeResult` 结果枚举与 `simulate` 预演重载，v3 引入 `
 
 ## 未来展望
 
-- **JEI 标注无执行器的步骤**（工作盆 / 机器步骤目前只有服务器日志告警）
-- **车万女仆兼容**（见 1.20.1 分支的实现）
+内容已经大致到齐，后续以**修 bug、打补丁、联动与兼容**为主：
+
+- 补 JEI / 手册 / 配置一类的小缺口（如无执行器的步骤目前只在服务器日志告警）
+- 跟进 Create 与其他模组的版本变化
+
+女仆联动由独立附属模组 [女仆：手搓学（Maid: Hand Made）](https://www.curseforge.com/minecraft/mc-mods/maid-hand-made) 提供，
+本模组不再内置女仆支持。
 
 
 ## 构建（开发者）
