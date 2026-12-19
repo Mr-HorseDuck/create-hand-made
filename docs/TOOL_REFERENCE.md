@@ -2,11 +2,11 @@
 
 > **配套文档**：[配方 API 参考](RECIPE_API.md) · [Java API 参考](JAVA_API.md)
 
-面向整合包作者的速查表：8 个手搓工具的属性、配方来源、以及"能不能被 L2 过滤 / 能不能被 L3 独占"。
+面向整合包作者的速查表：9 个手搓工具的属性、配方来源、以及"能不能被 L2 过滤 / 能不能被 L3 独占"。
 
 > **数据来源**：所有字段都是读代码得到的（在括号里给了 `文件:行`），不是凭记忆。
 > **`可副手持加工` / `机械手持加工` 两列由作者在游戏内实测填写**，本表不做推断（含义见 表 1 下方）。
-> **术语**：L1 = Create 自己的配方；L2 = 本模组的数据包/KubeJS 过滤层（`HandMadeRecipeFilters`）；L3 = 手搓独占配方层 —— 分三种：`create_hand_made:tool_recipe`（8 个 id / 7 个工具）、`create_hand_made:bellows_recipe`（风箱，独立 RecipeType）与 `create_hand_made:stonecutting_recipe`（手锯切石，独立 RecipeType）。
+> **术语**：L1 = Create 自己的配方；L2 = 本模组的数据包/KubeJS 过滤层（`HandMadeRecipeFilters`）；L3 = 手搓独占配方层 —— 分四种：`create_hand_made:tool_recipe`（8 个 id / 7 个工具）、`create_hand_made:bellows_recipe`（风箱，独立 RecipeType）、`create_hand_made:stonecutting_recipe`（手锯切石，独立 RecipeType）与 `create_hand_made:crafting_glove_recipe`（合成手套，独立 RecipeType）。
 
 ---
 
@@ -22,6 +22,7 @@
 | 灌注枪<br>Infusion Gun   | `create_hand_made:infusion_gun`   | 256      | 否           | 否           | 注液器<br>`create:spout`                                              | **部分**（注 6） |
 | 风箱<br>Bellows          | `create_hand_made:bellows`        | 256      | 否           | 否           | 鼓风机<br>`create:encased_fan`                                        | **部分**（注 7） |
 | 手锯<br>Hand Saw         | `create_hand_made:hand_saw`       | 512      | 否           | 否           | 动力锯<br>`create:mechanical_saw`                                     | **部分**（注 8） |
+| 合成手套<br>Crafting Glove | `create_hand_made:crafting_glove` | 256      | 否           | 否           | 动力合成器<br>`create:mechanical_crafter`                              | **部分**（注 9） |
 
 > **`可副手持加工` 的含义**：该工具放在**副手**时，仍能右键触发加工（与主手持有时行为一致）。由作者在游戏内实测填写。
 > **`机械手持加工` 的含义**：Create 的机械手 / 机械臂能使用该工具执行加工。由作者在游戏内实测填写。
@@ -37,8 +38,9 @@
   ⚠ **有意不支持砂纸抛光**（`create:sandpaper_polishing`）：与机械手不同，该配方只有**一个**输入（被抛光物），"砂纸"是 `SandPaperItem` 的硬编码判据、不在配方里；而指杆的候选集建立在"两槽（目标 + 手持）"的应用配方模型上，结构对不上。砂纸本身仍可直接右键打磨，机械手那份照旧。
 - **注 5 · 搅拌杖**：对**工作盆**整体执行 Create 的 `BasinRecipe.apply`（`StirringStaffItem.java:112`），因此热量校验、容器残留等语义与搅拌器一致。差异：**手动单次**（蓄力 60 tick）、成功扣 1 耐久；额外支持"自动无序合成"与"自动酿造"两个场景（受 Create 配置门控）。
 - **注 6 · 灌注枪**：同为 `create:filling`、同样支持 Create 的通用物品注液 `GenericItemFilling`（`InfusionGunItem.java:653`）。差异：手持 + 枪内流体（数据组件）而非方块 + 流体输入；**不做** `CAN_BE_AUTOMATED` 过滤（`:818` 明确注明"改造前就没有，不新增"）；另有 3 项与配方无关的能力：从容器 / 流体源抽流体（`:714`）、把 1000mB 放成流体源（`:526`）、把枪内流体存进容器。
-- **注 7 · 风箱**：4 种鼓风类型与鼓风机共用同一批配方与粒子 / 生物效果（`BellowsItem.java:307-345`、`BellowsAirParticle.java:148` 调 `type.morphAirFlow`）。差异：只处理**置物台 / 传送带**上的物品、**瞬发**（蓄力 10 tick、扣 1 耐久），鼓风机按 config `fanProcessingTime` 计时且能处理世界掉落物（`FanProcessing.java:60-63`）；风箱还需要**副手介质**来决定鼓风类型；额外会推动射线上的实体。**L2 对风箱无效**（见 表 4）。
+- **注 7 · 风箱**：4 种鼓风类型与鼓风机共用同一批配方与粒子 / 生物效果（`BellowsItem.java:307-345`、`BellowsAirParticle.java:148` 调 `type.morphAirFlow`）。差异：只处理**置物台 / 传送带**上的物品、**瞬发**（蓄力 10 tick、扣 1 耐久），鼓风机按 config `fanProcessingTime` 计时且能处理世界掉落物（`FanProcessing.java:60-63`）；风箱还需要**副手介质**来决定鼓风类型；额外会推动射线上的实体。**L2 对风箱无效**（见 表 4）。**第三方鼓风兼容**靠 `BellowsMediaRegistry` 的自动发现（扫所有 `fan_processing_catalysts/*` / `fan_catalysts/*` 标签 + 数据包 `bellows_media/*.json`）；`tools.bellows.vanilla_fan_only = true` 时**只留 Create 原版 4 种**（blasting / smoking / haunting / splashing），第三方一律不认（`resolveAll` / `getMediaFor` / `resolveEffective` 三处过滤 + JEI 不再给第三方类别挂风箱）。
 - **注 8 · 手锯**：配方同为 `create:cutting`、**概率 / 多产物保留**（`HandSawItem.java:387-397`）、`shouldIgnoreInAutomation` 过滤一致（`:449`）、序列组装优先（`:429-433`）。差异：手持 + 副手放原料、右键蓄力触发、消耗副手 1 个并扣 1 耐久；额外有**斧头能力**（去皮 / 刮蜡 / 除锈，`:554-599`）与**整树砍伐**（配置开关 `enableTreeFelling`，`:154,491`），这两项动力锯都没有。此外手锯还支持**切石**：`minecraft:stonecutting`（外加本模组的 L3 `create_hand_made:stonecutting_recipe`）——**锯木优先**，只有锯木段（序列组装 + `create:cutting`）全部不命中时才查切石；整个切石段跟随 Create 的 server config `allowStonecuttingOnSaw`（关掉即不切石）。
+- **注 9 · 合成手套**：候选集 = 原版 `crafting` + Create `mechanical_crafting` + L3 `crafting_glove_recipe`（`CraftingGloveItem.java:190-230` 的 `tryCraft` 与 `HandMadeRecipePool#collectCraftingGlove`），**不做** `shouldIgnoreInAutomation` 过滤、**不做**烟花原料限制。摆法：**水平相连的置物台**（同 Y、四向 BFS，**空置物台也算连通**；**斜角不连通**）；`facing = player.getDirection()` 决定网格的 +x / -y，所以**同一个摆法站在不同方向看会得到不同网格**（有朝向检测）。**每个置物台只算一件**（那一摞归成 1 个配方格，混堆时杂物直接让配方失效）；**最大配方优先**（候选按宽×高降序试，不做小配方退化）；连通置物台数量上限 `tools.crafting_glove.max_depots`（**默认 256**，**Create 的动力合成器没有同类配置**），**超上限时只取已连到的那一片继续查配方**（BFS 层序前 N 个；超出的不参与匹配、也不扣料）。差异：**蓄力释放**（`tools.crafting_glove.charge_ticks`，默认 16 tick）、**只有成功才扣 1 耐久**（失败不扣）；成功一次扣**每个非空格 1 个**；批量走「批量加工」附魔（1/2/3 级 = 2/4/8 轮）；产物**直接进背包**（背包满了掉脚下）+ 拾取音效（`ITEM_PICKUP`）；JEI 两个页「手动合成」/「无动力合成」（小图是**置物台**、数字是所需置物台数）；**「手动合成」页照抄 Create「自动合成」页的过滤**（只列 shaped + 单原料 shapeless），页上看不到的多槽无序配方**游戏里仍能做**。**不改 Create 的置物台**（只读 `getHeldItem()` / 写 `setHeldItem()`，**写完必须 `notifyUpdate()`**）；音效：成功 = `ARMOR_EQUIP_LEATHER`（pitch 1.3）+ `CRAFTER_CRAFT`（pitch 1.15）叠放，失败 = 只一声 `ARMOR_EQUIP_LEATHER`（pitch 0.7、音量 0.7）。
 
 > 耐久数值出处：`ModItems.java`（冲压锤 `:22`、研钵 `:49`、碾钵 `:55`、指杆 `:61`、搅拌杖 `:101`、风箱 `:133`、灌注枪 `:139`、手锯 `:144`）。
 > 工具中英文名出处：`assets/create_hand_made/lang/zh_cn.json` 与 `en_us.json`（键名 `item.create_hand_made.<id>`）。
@@ -78,6 +80,8 @@
 | 手锯 | 手持（副手放原料） | `create:cutting` | ✅ | ✅ cutting 家族（`HandMadeCuttingRecipe`） | 叠加 `shouldIgnoreInAutomation` 过滤（`:449`）；序列组装优先且不在池里 |
 | 手锯 | 副手放原料 · 切石 | `minecraft:stonecutting` | ✅ | ✅ `stonecutting_recipe` | 门控：跟随 Create 的 `allowStonecuttingOnSaw`；**只在锯木无匹配时才查**（锯木优先） |
 | 手锯 | 副手放原料 · 切石 | `create_hand_made:stonecutting_recipe`（L3） | ✅ | ✅ | L1 之后追加；L1 优先 |
+| 合成手套 | 水平相连的置物台网格 | `minecraft:crafting`（原版有序 / 无序） | ✅ | ✅ `crafting_glove_recipe`（L3） | 排除 `MechanicalCraftingRecipe`，交给下一行；**不做** automation 过滤 |
+| 合成手套 | 水平相连的置物台网格 | `create:mechanical_crafting` | ✅ | ✅ 同上 | 滑窗匹配，`accept_mirrored` 默认 false |
 
 **风箱的两条注**
 
@@ -118,6 +122,7 @@
 为什么不同：`tool_recipe` 复用配方池的"收集 + 追加"流程（顺序由池决定，且 L2 要能过滤整份列表）；`bellows_recipe` 不在池里，是 `BellowsItem` 自己写的两段式查询（L3 → L1 回落，`BellowsItem.java:474-500`）。
 
 > `create_hand_made:stonecutting_recipe`（手锯切石）走的是**和 `tool_recipe` 相同的那一列**：候选集同样由配方池给出（L1 原版切石在前、L3 在后），L1 优先 —— 想让它的 L3 生效也要先用 L2 让开 L1。详见 RECIPE_API.md 的「手锯切石独占配方」。
+> `create_hand_made:crafting_glove_recipe`（合成手套）同理：**独立 RecipeType**，但收进配方池（`HandMadeRecipePool#collectCraftingGlove` 的 ③），所以也是 **L1 优先、L3 在后**，同样受 L2 过滤。它**不进 `tool_recipe` 的 `tool` 家族**（不在 `supportsExclusiveRecipes` / `familyOf` 里）。
 
 ## 表 5 · 三个容易踩的点
 
@@ -130,8 +135,8 @@
 
 ## 附：本表的统计口径
 
-- 工具物品：**8 个**（`HandMadeTool` 枚举有 **12** 个常量：冲压锤 3 + 研钵/碾钵 2 + 手锯 2 + 搅拌杖 3 + 指杆 1 + 灌注枪 1，因为部分工具有多个"配方场景"）。
-- L3 支持面：`tool_recipe` 覆盖 **8 个 id / 7 个工具**（`press_hammer_basin` 与 `press_hammer_depot` 是**同一个物品**冲压锤的两个使用场景；家族分派见 `HandMadeToolRecipeSerializer.java:108-118`）；此外**风箱**走独立的 `create_hand_made:bellows_recipe`（第 8 个工具，运行时已接通），**手锯切石**走独立的 `create_hand_made:stonecutting_recipe`。
+- 工具物品：**9 个**（`HandMadeTool` 枚举有 **13** 个常量：冲压锤 3 + 研钵/碾钵 2 + 手锯 2 + 搅拌杖 3 + 指杆 1 + 灌注枪 1 + 合成手套 1，因为部分工具有多个"配方场景"）。
+- L3 支持面：`tool_recipe` 覆盖 **8 个 id / 7 个工具**（`press_hammer_basin` 与 `press_hammer_depot` 是**同一个物品**冲压锤的两个使用场景；家族分派见 `HandMadeToolRecipeSerializer.java:108-118`）；此外**风箱**走独立的 `create_hand_made:bellows_recipe`（第 8 个工具，运行时已接通），**手锯切石**走独立的 `create_hand_made:stonecutting_recipe`，**合成手套**走独立的 `create_hand_made:crafting_glove_recipe`。
 - 本表只描述"配方读取"；工具的战斗 / 工具属性（攻击力、挖掘速度、交互距离）见 `ModItems.java`，不在本表范围。
 ---
 

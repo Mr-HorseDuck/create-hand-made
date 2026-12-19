@@ -5,7 +5,7 @@
 面向**其他模组 / 附属模组作者**：本文讲 Java 侧能调用什么、哪些能碰、哪些碰了会出事。
 只想改配方（数据包 / KubeJS）的话不需要看这篇，去看[配方 API 参考](RECIPE_API.md)。
 
-适用：`1.21.1` · NeoForge `21.1.250+` · Create `6.0.10+` · 本模组 `0.6.2+`（`API_VERSION = 1`）。
+适用：`1.21.1` · NeoForge `21.1.250+` · Create `6.0.10+` · 本模组 `0.8.0-beta+`（`API_VERSION = 3`）。
 
 > **一句话**：先判 `ModList.get().isLoaded("create_hand_made")`，然后只绑定
 > `com.alben.createhandmade.api.CreateHandMadeApi`。这个类以外的东西都是"能用但不保证"。
@@ -46,8 +46,8 @@ public static boolean hasHandMade() {
 | --- | --- | --- |
 | **稳定** | `com.alben.createhandmade.api.CreateHandMadeApi` 的类名、方法名、参数与返回类型 | 内部实现可以重构，签名不动 |
 | **稳定（只追加）** | `HandMadeTool` 的常量名 | 允许在**末尾**追加新常量，不重排、不删（`tool_recipe` 的同步按 ordinal 走，插中间会错位） |
-| **半稳定** | `MortarContents` / `InfusionGunContents` 的访问器、`ServerConfig` 的键 | 名字稳定；记录里加字段、配置加键属于常规演进 |
-| **不承诺** | `recipe` / `item` / `compat.jei` / `network` 包里的其他一切 | 包括这 41 个 public static 方法以外的内部类；随时可能改 |
+| **半稳定** | `MortarContents` / `InfusionGunContents` 的访问器、`ServerConfig` / `ClientConfig` 的键 | 名字稳定；记录里加字段、配置加键属于常规演进 |
+| **不承诺** | `recipe` / `item` / `compat.jei` / `network` 包里的其他一切 | 包括工具类那批 public static 方法以外的内部类；随时可能改 |
 
 `API_VERSION` 的变更纪律：
 
@@ -56,18 +56,37 @@ public static boolean hasHandMade() {
 - `API_VERSION` 是编译期常量（`static final int`），会被内联进你的 class 文件 ——
   想运行时判断版本，读注解或配置文件，别指望 `CreateHandMadeApi.API_VERSION` 在旧 jar 上"自适应"。
 
+### v3 新增（0.8.0-beta，2026-11）
+
+- `API_VERSION` 1 → 3（v2 为结果枚举与预演，v3 为事件与工具类型查询）。
+- 写操作统一返回 `HandMadeResult`（`SUCCESS` / `CLIENT_SIDE` / `INVALID_TARGET` / `NO_INPUT` /
+  `NO_RECIPE` / `FILTERED_OUT` / `NO_SPACE` / `NO_FLUID` / `NO_HANDLER` / `FAILED`），
+  每个写操作都带 `simulate = true` 预演重载：只判定、不消耗、不改物品、不播特效、不发事件。
+- `HandMadeToolUsedEvent`：服务端加工成功后发一次，可用配置 `[api] fire_tool_used_events` 整体关闭。
+- 新增 `toolTypeOf` / `toolTypesOf` / `isHandMadeTool`、`recipeIdOf` 等查询方法（见下）。
+
 ---
 
 ## 三、稳定入口 `CreateHandMadeApi`
 
-13 个方法，全部 `public static`，无实例、无事件、无注册步骤 —— 装上就能调。
+全部 `public static`、无实例、无注册步骤 —— 装上就能调。按功能分组如下：
+配方查询、工具类型、风箱介质、灌注枪、研钵 / 碾钵、写操作（带预演）、风箱。
 
 ### 3.1 配方查询
 
 | 方法 | 返回 | 说明 |
 | --- | --- | --- |
-| `recipesFor(HandMadeTool tool, Level level)` | `List<RecipeHolder<?>>` | 该工具此刻的**全部候选配方**。已经合并 L3 独占配方、已经剔除 L2 禁用项；**列表顺序就是游戏内的查询优先顺序**（取第一个能匹配的就是工具会用的那条）。 |
+| `recipesFor(HandMadeTool tool, Level level)` | `List<RecipeHolder<?>>` | 该工具此刻的**全部候选配方**。已经合并 L3 独占配方、已经剔除 L2 禁用项；**列表顺序就是游戏内的查询优先顺序**（取第一个能匹配的就是工具会用的那条）。返回不可变列表。 |
+| `recipesForFiltered(HandMadeTool tool, Level level)` | `List<RecipeHolder<?>>` | 同 `recipesFor`（主分支的配方池已经内置 L2 过滤，两者等价）。 |
+| `findRecipeFor(HandMadeTool tool, Level level, ItemStack input)` | `@Nullable RecipeHolder<?>` | 按输入物品查配方（只看一件物品的工具：手锯切削 / 切石、冲压锤 Depot、研钵、碾钵）；其余工具返回 `null`。 |
+| `findRecipeMatchFor(HandMadeTool tool, Level level, ItemStack input)` | `@Nullable RecipeMatch` | 同 `findRecipeFor`，但连配方 ID 一起返回（`RecipeMatch#recipe()` / `#id()` / `#hasId()`）。 |
+| `handSawRecipes(Level level, ItemStack input)` | `List<RecipeHolder<?>>` | 手锯在某输入上可用的切削配方（不可变）。 |
+| `findPressingRecipe(Level level, ItemStack input)` | `@Nullable RecipeHolder<?>` | 冲压锤 / 置物台 / 传送带的压制配方。 |
 | `isRecipeDisabled(HandMadeTool tool, ResourceLocation recipeId)` | `boolean` | 这条配方是否被 L2 过滤（数据包 `tool_filter/*.json` ∪ KubeJS 四个表）。 |
+| `toolTypeOf(ItemStack stack)` | `@Nullable HandMadeTool` | 该物品的主工具类型；非手搓工具返回 `null`。冲压锤返回 `PRESS_HAMMER_DEPOT`，手锯返回 `HAND_SAW`，合成手套返回 `CRAFTING_GLOVE`。 |
+| `toolTypesOf(ItemStack stack)` | `List<HandMadeTool>` | 该物品可走的全部类型（冲压锤 3 个、手锯 2 个、其余 1 个）；非手搓工具返回空列表。 |
+| `isHandMadeTool(ItemStack stack)` | `boolean` | `toolTypeOf(...) != null`。 |
+| `recipeIdOf(Level level, RecipeHolder<?> recipe)` | `@Nullable ResourceLocation` | 该配方在游戏里的 ID（`holder.id()`）；无管理器时返回 `null`。 |
 
 `recipesFor` 的两个边界：
 
@@ -98,6 +117,7 @@ public static boolean hasHandMade() {
 | `infusionGunContents(ItemStack gun)` | `InfusionGunContents` | 读枪内流体。**永不返回 `null`**；空枪返回 `fluid = FluidStack.EMPTY` 的记录。 |
 | `setInfusionGunContents(ItemStack gun, InfusionGunContents contents)` | `void` | 写枪内流体。**传空内容会移除组件**（而不是存一个空记录），这样"倒空的枪"与"新枪"组件集相同，可以正常堆叠。 |
 | `fluidSourceAt(Level level, BlockPos pos)` | `FluidStack` | 读该位置的流体源，固定 **1000 mB**；不是源方块、或该流体没有方块形式时返回 `FluidStack.EMPTY`。**只读**，不消耗、不改世界。 |
+| `fluidHandlerAt(Level level, BlockPos pos)` | `@Nullable IFluidHandler` | 该位置的方块流体处理器；没有返回 `null`。**只读**查询。 |
 
 `fluidSourceAt` 的判定细节（容易踩）：它用**"有没有方块形式"**来判断一种流体能不能被吸取，
 而不是 `fluid.getBucket()` —— 因为 Create 的蜂蜜 / 巧克力有自己的桶物品，`getBucket()` 却返回空气。
@@ -106,7 +126,7 @@ public static boolean hasHandMade() {
 
 | 方法 | 返回 | 说明 |
 | --- | --- | --- |
-| `mortarContents(ItemStack stack)` | `@Nullable MortarContents` | 读碗里的东西；**空碗返回 `null`**。 |
+| `mortarContents(ItemStack stack)` | `MortarContents` | 读碗里的东西；**永不返回 `null`**，空碗返回空内容（`stack()` 为 `ItemStack.EMPTY`）。 |
 | `setMortarContents(ItemStack stack, @Nullable MortarContents contents)` | `void` | 写碗里的东西；传 `null` 表示清空（移除组件）。 |
 | `mortarProcessingTicks(MortarContents contents, boolean crusherMortar)` | `int` | 这次加工还需要多少 tick，**不含起手**。 |
 
@@ -117,19 +137,60 @@ public static boolean hasHandMade() {
    只有旧存档（组件里是 0）才会回落到 `default_duration × 系数`；
 3. **上限 1200**：任何路径的结果都被夹在 `[1, 1200]`（`MortarItem.MAX_PROCESSING_TICKS`）内。
 
+### 3.5 写操作（v2 起返回结果枚举，全部带 `simulate` 重载）
+
+所有写操作服务端才生效、客户端调用返回 `HandMadeResult.CLIENT_SIDE`；`simulate = true`
+只判定、不消耗、不改物品、不播特效、不发事件。返回 `SUCCESS` 才算真的动了手。
+
+| 方法 | 作用 |
+| --- | --- |
+| `pressBasin(Level, BlockPos, @Nullable ItemStack tool[, boolean simulate])` | 冲压锤压工作盆（批量附魔按等级连压 N 次）。 |
+| `pressTransported(Level, BlockPos, @Nullable ItemStack tool[, boolean simulate])` | 冲压锤压置物台 / 传送带上的物品。 |
+| `grindMortarOnce(Level, LivingEntity, ItemStack mortar, boolean crusherMortar[, boolean simulate])` | 研钵 / 碾钵磨一次（取副手物品）。 |
+| `injectItems(Level, BlockPos, LivingEntity, ItemStack gun[, boolean simulate])` | 灌注枪把流体注入传送带物品。 |
+| `storeFluid(Level, BlockPos, LivingEntity, ItemStack gun[, boolean simulate])` | 灌注枪把流体放入容器。 |
+| `extractFluidTick(Level, BlockPos, LivingEntity, ItemStack gun, int rate)` | 灌注枪从方块容器抽取一 tick 流体（写操作、仅服务端，无 simulate 版本）。 |
+| `applyBellows(Level, BlockPos, List<ResourceLocation> candidateIds, @Nullable ResourceLocation preferred[, boolean simulate])` | 风箱对传送带上的物品应用鼓风。预演走 `BellowsItem.canApply` 只读判定（不加工、不播粒子、不发事件）。 |
+| `cutWithSaw(Level, Player, ItemStack saw[, boolean simulate])` | 手锯切一次（副手物品是原料）。 |
+| `usePointerOnDepot(Player, Level, BlockPos, ItemStack tool, ItemStack held, RecipeHolder<?> recipe, DepotBlockEntity depot)` | 指杆处理置物台（`executeDepotProcess`）。只在服务端生效，返回是否执行（客户端 / 参数为 null 返回 `false`）。 |
+| `damageTool(ItemStack stack, LivingEntity entity)` | 扣 1 点耐久（耐久耗尽按原版损坏）；只在服务端生效。 |
+
+查询类（不写世界）：
+
+| 方法 | 返回 | 说明 |
+| --- | --- | --- |
+| `findPointerRecipe(Level level, ItemStack target, ItemStack tool)` | `@Nullable RecipeHolder<?>` | 指杆在某目标上、用某工具的应用配方。 |
+| `isPointerApplicationRecipe(@Nullable RecipeHolder<?> recipe)` | `boolean` | 该配方是否是指杆可执行的应用配方（Create 的 `ItemApplicationRecipe` 或本模组 L3 应用家族）。 |
+| `findStirringRecipe(Level level, BasinBlockEntity basin)` | `@Nullable RecipeHolder<?>` | 搅拌杖在工作盆上的混合配方。 |
+| `findStirringRecipe(Level level, BlockPos pos)` | `@Nullable RecipeHolder<?>` | 同上，按坐标取；该位置不是工作盆时返回 `null`。 |
+| `bellowsCanProcess(Level level, ItemStack item, FanProcessingType type)` | `boolean` | 风箱能否用该鼓风类型加工这件物品（L3 优先、L1 兜底）。 |
+
+### 3.6 `HandMadeToolUsedEvent`
+
+服务端加工成功后发一次，不可取消；预演不发。字段：`tool()`（`HandMadeTool`）、`level()`、
+`pos()`、`toolStack()`、`target()`（无单一目标时为 `ItemStack.EMPTY`）。机器/手搓共用同一次发射点；
+风箱没有对应的 `HandMadeTool` 枚举，不发布此事件；
+可用配置 `[api] fire_tool_used_events`（默认 `true`）整体关闭。监听写法：
+
+```java
+NeoForge.EVENT_BUS.addListener((HandMadeToolUsedEvent e) -> {
+    if (e.tool() == HandMadeTool.HAND_SAW) { /* 记录一次切削 */ }
+});
+```
+
 ---
 
-## 四、直接开放的 41 个 `public static` 方法
+## 四、工具类上公开的 `public static` 方法
 
-这 41 个方法里，前 40 个是把各工具类里原本 `private` 的实现开放出来的（**只改了访问修饰符，方法体一字未动**）；
-`BellowsItem#applyToItemEntity` 是后加的（掉落物加工，见 4.1）。
+这些方法属于 `create_hand_made` 的工具类；0.8.0-beta（API v3）起，稳定入口新增了写操作包装
+（返回 `HandMadeResult`、带 `simulate` 预演）与加工事件，见 3.5 / 3.6。
 它们**没有** `CreateHandMadeApi` 那层保护：签名会随内部重构变，返回的也是 Create 的内部类型
 （`RecipeHolder<?>` / `TransportedResult` / `StandardProcessingRecipe<?>`）。
-能用，但跨版本升级要重新核对。
+能用，但跨版本升级要重新核对。下表只列主要入口，完整清单以源码为准。
 
 图例：**⚠破坏** = 会改世界或消耗输入；**🖥仅服务端** = 内部没有 `isClientSide` 早退。
 
-### 4.1 `BellowsItem`（10 个）
+### 4.1 `BellowsItem`
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |
@@ -144,7 +205,7 @@ public static boolean hasHandMade() {
 | `dropContainerRemainder(ItemStack input, List<ItemStack> results)` | 产物 ≥2 项时去掉"被倒空的容器"（例如水桶 → 细雪桶 + 空桶里的空桶） | 纯函数 |
 | `broadcastBellows(Level, @Nullable BlockPos blastPos, List<ItemStack> stacks, Vec3 origin, Vec3 target, String typeId, boolean spawnBlast)` | 给 64 格内玩家发风箱视觉包 | 客户端调用直接返回（内部判 `ServerLevel`） |
 
-### 4.2 `InfusionGunItem`（12 个）
+### 4.2 `InfusionGunItem`
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |
@@ -170,14 +231,14 @@ public static boolean hasHandMade() {
 
 **没有** `CAN_BE_AUTOMATED` 过滤 —— 灌注枪从一开始就不看这个，别自己加。
 
-### 4.3 研钵 / 碾钵（各 1 个）
+### 4.3 研钵 / 碾钵
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |
 | `MortarItem.findMillingRecipe(Level, SingleRecipeInput)` | 研磨配方查找：先手搓流水线步骤，再 `create_hand_made:tool_recipe` 步骤，最后配方池 `MORTAR` | 返回 `@Nullable`；取第一条匹配 |
 | `CrusherMortarItem.findRecipe(Level, ItemStack)` | 碾钵查找：**CRUSHING 优先、MILLING 兜底** | 优先级由配方池保证（列表里 CRUSHING 全在前）；不要再分两段查 |
 
-### 4.4 `PointerItem`（5 个）
+### 4.4 `PointerItem`
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |
@@ -187,7 +248,7 @@ public static boolean hasHandMade() {
 | `consumeTool(Player, ItemStack tool, RecipeHolder<?> recipe)` | 按配方的 `shouldKeepHeldItem()` 决定是否消耗副手"工具"；有耐久扣 1，否则减 1 个 | **⚠消耗** |
 | `playProcessEffects(Level, BlockPos, ItemStack particleItem)` | 音效 + 部署粒子广播 | 客户端调用无粒子（内部判 `ServerLevel`） |
 
-### 4.5 `PressHammerItem`（6 个）
+### 4.5 `PressHammerItem`
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |
@@ -198,7 +259,7 @@ public static boolean hasHandMade() {
 | `findPressingRecipe(Level, ItemStack)` | 置物台 / 传送带用的按压配方查找 | 顺序：手搓步骤 → 原版 sequenced → L3 独占步骤 → 配方池；返回 `@Nullable` |
 | `findEntityHit(Player, Vec3 eye, Vec3 look, double reach)` | 射线找可击中的 `LivingEntity` | 只判定 |
 
-### 4.6 `HandSawItem`（5 个）
+### 4.6 `HandSawItem`
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |
@@ -211,7 +272,7 @@ public static boolean hasHandMade() {
 > 另有 `getCuttingRecipes(Level, ItemStack)` 也是 `public static`（三段式：手搓步骤 / 原版 sequenced → CUTTING → 空才退切石），
 > 但它不在当初那 40 个的清单里，按"半稳定"对待。
 
-### 4.7 `StirringStaffItem`（1 个）
+### 4.7 `StirringStaffItem`
 
 | 方法 | 作用 | 注意 |
 | --- | --- | --- |

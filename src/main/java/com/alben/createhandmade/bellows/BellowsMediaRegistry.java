@@ -23,6 +23,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -192,7 +193,10 @@ public class BellowsMediaRegistry {
         m.put(SPLASHING,
                 Pair.of(AllTags.AllBlockTags.FAN_PROCESSING_CATALYSTS_SPLASHING.tag,
                         AllTags.AllFluidTags.FAN_PROCESSING_CATALYSTS_SPLASHING.tag));
-        TYPE_TAGS = Map.copyOf(m);
+        // ★ 必须保序：Map.copyOf 不保证迭代顺序（JDK 文档明说），会把这里的
+        //   LinkedHashMap 顺序丢掉，autoDiscover 按 entrySet() 迭代时
+        //   「同一物品命中多个标签」的收集顺序又变回随机。
+        TYPE_TAGS = Collections.unmodifiableMap(new LinkedHashMap<>(m));
     }
 
     /**
@@ -494,6 +498,40 @@ public class BellowsMediaRegistry {
             List.of("fan_processing_catalysts/", "fan_catalysts/");
 
     /**
+     * Create 原版 4 种鼓风类型的 id —— {@code tools.bellows.vanilla_fan_only = true} 时
+     * 只放行这几个。
+     *
+     * <p>用字面量而不是 {@code AllFanProcessingTypes.X.getId()}：后者在类初始化时会碰
+     * Create 的注册表，而这套过滤要在任何阶段都能算；id 本身是一辈子不变的常量
+     * （{@code AllFanProcessingTypes} 里 {@code register("blasting", ...)} 写死）。</p>
+     */
+    private static final Set<ResourceLocation> VANILLA_FAN_TYPES = Set.of(
+            ResourceLocation.fromNamespaceAndPath("create", "blasting"),
+            ResourceLocation.fromNamespaceAndPath("create", "smoking"),
+            ResourceLocation.fromNamespaceAndPath("create", "haunting"),
+            ResourceLocation.fromNamespaceAndPath("create", "splashing")
+    );
+
+    /** 当前是否"只认 Create 原版 4 种鼓风"（配置读不到时返回 false，即保持默认行为）。 */
+    private static boolean vanillaFanOnly() {
+        try {
+            return ServerConfig.INSTANCE.bellowsVanillaFanOnly.get();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 该鼓风类型 id 在当前配置下是否被接受（只认原版时为白名单判断，否则全收）。 */
+    public static boolean isFanTypeAccepted(ResourceLocation typeId) {
+        return !vanillaFanOnly() || VANILLA_FAN_TYPES.contains(typeId);
+    }
+
+    /** 当前是否"只认 Create 原版 4 种鼓风"（给 JEI 等其它模块用）。 */
+    public static boolean isVanillaFanOnly() {
+        return vanillaFanOnly();
+    }
+
+    /**
      * 遍历<b>所有</b> block / fluid 标签，把"名字像触媒标签"且"对应类型确实注册过"的标签
      * 展开成 (物品 → 类型 id)，合进 {@code map}。
      *
@@ -676,6 +714,10 @@ public class BellowsMediaRegistry {
             }
         }
         ids.removeIf(BellowsMediaRegistry::isTypeDisabled);
+        // ★ tools.bellows.vanilla_fan_only：只留 Create 原版 4 种（第三方兼容一律不认）
+        if (vanillaFanOnly()) {
+            ids.removeIf(id -> !isFanTypeAccepted(id));
+        }
         return List.copyOf(ids);
     }
 
@@ -702,6 +744,12 @@ public class BellowsMediaRegistry {
 
     /** 返回指定类型 id 的所有介质物品。 */
     public static List<ItemStack> getMediaFor(ResourceLocation typeId) {
+        // ★ tools.bellows.vanilla_fan_only：被关掉的第三方类型不再给任何介质
+        //   （JEI 的催化剂栏、客户端渲染预览都会走这里）
+        if (!isFanTypeAccepted(typeId)) return List.of();
+        // ★ 被禁用（<type>=none）的类型同样不该再给出介质 —— JEI 催化剂栏/预览会和
+        //   "这个类型已经关掉了" 的实际行为矛盾。
+        if (isTypeDisabled(typeId)) return List.of();
         // ★ 惰性触发
         ensureAutoDiscovered();
 
@@ -770,11 +818,19 @@ public class BellowsMediaRegistry {
             DP_FREEZING, List.of(ResourceLocation.fromNamespaceAndPath("minecraft", "powder_snow_bucket")),
             DP_ENDING, List.of(ResourceLocation.fromNamespaceAndPath("minecraft", "dragon_head")));
 
+    /** 已缓存的烈焰人燃烧室物品。物品注册表在游戏生命周期里不变，只在拿到非空结果时写缓存。 */
+    private static volatile Item BLAZE_BURNER_CACHE;
+
     /** 查 {@code create:blaze_burner}（惰性查注册表，避免静态初始化顺序问题）。 */
     @Nullable
     private static Item blazeBurnerItem() {
+        Item cached = BLAZE_BURNER_CACHE;
+        if (cached != null) return cached;
+
         Item item = BuiltInRegistries.ITEM.get(BLAZE_BURNER_ID);
-        return item == null || item == Items.AIR ? null : item;
+        if (item == null || item == Items.AIR) return null;
+        BLAZE_BURNER_CACHE = item;
+        return item;
     }
 
     /**
@@ -814,6 +870,10 @@ public class BellowsMediaRegistry {
     private record OverrideRule(ResourceLocation item, @Nullable ResourceLocation typeId) {}
 
     private static volatile List<OverrideRule> RULE_CACHE = List.of();
+
+    /** 已解析规则的「物品 → 覆盖」索引，随 {@link #RULE_CACHE} 同步重建。 */
+    private static volatile Map<Item, MediaTypeOverride> OVERRIDE_INDEX = Map.of();
+
     /** 上一次解析用的原始配置内容，用于检测"配置变了"（内容相等即复用缓存，避免每 tick 重新解析）。 */
     private static volatile List<? extends String> RULE_SOURCE = List.of();
 
@@ -837,7 +897,7 @@ public class BellowsMediaRegistry {
         } catch (Exception e) {
             return List.of();
         }
-        if (raw.equals(RULE_SOURCE)) return RULE_CACHE;
+        if (raw == RULE_SOURCE || raw.equals(RULE_SOURCE)) return RULE_CACHE;
 
         List<OverrideRule> parsed = new ArrayList<>();
         java.util.Set<ResourceLocation> disabledTypes = new java.util.LinkedHashSet<>();
@@ -908,8 +968,18 @@ public class BellowsMediaRegistry {
             parsed.add(new OverrideRule(itemId, typeId));
         }
 
+        // 物品级规则建成索引：注册表查询每条规则只做一次，先到先得语义与线性扫一致。
+        // 索引在 volatile 发布前写完，之后只读。
+        Map<Item, MediaTypeOverride> index = new HashMap<>();
+        for (OverrideRule rule : parsed) {
+            Item item = BuiltInRegistries.ITEM.get(rule.item());
+            if (item == null || item == Items.AIR) continue;
+            index.putIfAbsent(item, new MediaTypeOverride(rule.typeId()));
+        }
+
         DISABLED_TYPES = java.util.Set.copyOf(disabledTypes);
         TYPE_PRIORITY = java.util.Map.copyOf(typePriorities);
+        OVERRIDE_INDEX = Map.copyOf(index);
         RULE_CACHE = List.copyOf(parsed);
         RULE_SOURCE = raw;
         if (!parsed.isEmpty()) {
@@ -921,12 +991,10 @@ public class BellowsMediaRegistry {
     /** 查一个物品是否被配置指定了"优先类型"或被禁用；没配返回 {@code null}。 */
     @Nullable
     public static MediaTypeOverride overrideFor(Item item) {
-        for (OverrideRule rule : rules()) {
-            if (rule.item().equals(BuiltInRegistries.ITEM.getKey(item))) {
-                return new MediaTypeOverride(rule.typeId());
-            }
-        }
-        return null;
+        if (item == null) return null;
+        // 先让 rules() 按当前配置刷新缓存，再查物品索引（原来是每条规则线性扫 + 查注册表）。
+        if (rules().isEmpty()) return null;
+        return OVERRIDE_INDEX.get(item);
     }
 
     /** 配置是否允许"该物品 → 该类型"这条路径（供 JEI 列表保持一致）。 */
@@ -971,11 +1039,20 @@ public class BellowsMediaRegistry {
         if (override == null) return new EffectiveTypes(base, null);
         if (override.disabled()) return new EffectiveTypes(List.of(), null);
 
+        // ★ tools.bellows.vanilla_fan_only：配置里的优先类型也要过白名单，
+        //   否则 override 会把第三方类型重新注回候选表（resolveAll 的过滤就白做了）。
+        ResourceLocation preferred = override.typeId();
+        if (!isFanTypeAccepted(preferred)) return new EffectiveTypes(base, null);
+
+        // ★ 优先类型也不能是「被禁用」的类型：resolveAll 已在 712 行把 disabled 剔掉，
+        //   这里若不拦，override 会把它**重新注回**候选表并排到最前（下面 1046-1049），
+        //   `<type>=none` 的禁用就被 `item=<type>` 绕过了。
+        if (isTypeDisabled(preferred)) return new EffectiveTypes(base, null);
+
         // ★ T11 B9：优先类型若本来<b>不在</b>候选里，必须注入进去 —— 否则像
         //   "minecraft:dragon_head=create_dragons_plus:ending" 这种"物品没被该类型标签收录"
         //   的规则会完全不起作用（龙+ 的 ending 标签是空的，只有流体标签）。
         //   注入后它排在最前，其余候选保留做回落。
-        ResourceLocation preferred = override.typeId();
         if (base.contains(preferred)) return new EffectiveTypes(base, preferred);
 
         List<ResourceLocation> withPreferred = new ArrayList<>(base.size() + 1);

@@ -6,6 +6,7 @@ import com.alben.createhandmade.CreateHandMade;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
+import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.content.processing.sequenced.SequencedRecipe;
 
 import net.createmod.catnip.codecs.stream.CatnipStreamCodecBuilders;
@@ -121,6 +122,7 @@ public class HandMadeSequencedAssemblyRecipeSerializer
                             index, declared.getHoverName().getString(), transitionalItem.getHoverName().getString());
                 }
             }
+            warnAboutOutputLimit(index, step);
             if (!(step.getAsAssemblyRecipe() instanceof HandMadeAssemblyStep)) {
                 CreateHandMade.LOGGER.warn(
                         "[hand_sequenced_assembly] step '{}' is NOT a hand-crafted step; "
@@ -149,6 +151,32 @@ public class HandMadeSequencedAssemblyRecipeSerializer
                 }
             }
         }
+    }
+
+    /**
+     * 步骤的 {@code results} 是否超过了该配方类的 {@code getMaxOutputCount()}。
+     *
+     * <p><b>为什么在加载期就 WARN</b>：超限时 {@code ProcessingRecipe#validate()} 会让
+     * {@code RecipeManager} 抛 {@code "Recipe has more item outputs (N) than supported (M)"}，
+     * 而那条错误被 catch 后<b>只在日志里留一行</b>，作者在游戏里看到的现象是「整条流水线
+     * 配方凭空消失」——JEI 没有、置物台上也做不了（T27 就踩过这个坑）。这里提前点名，
+     * 和那条 ERROR 并排出现好对上；真正的拦截仍由 {@code validate()} 负责，不搬校验。</p>
+     *
+     * <p>口径与 {@code validate()} 一致：<b>总数含 {@code results[0]}（过渡物品）</b>。
+     * 提示里把「副产物格数 = 上限 − 1」也算出来，作者不用自己减。</p>
+     */
+    private static void warnAboutOutputLimit(int stepIndex, SequencedRecipe<?> step) {
+        ProcessingRecipe<?, ?> stepRecipe = step.getRecipe();
+        int declared = stepRecipe.getRollableResults().size();
+        int limit = HandMadeAssembly.stepOutputLimit(stepRecipe);
+        if (declared <= limit) {
+            return;
+        }
+        CreateHandMade.LOGGER.warn(
+                "[hand_sequenced_assembly] step #{} declares {} results but {} only supports {} -- the whole recipe "
+                        + "will be DROPPED on load (ProcessingRecipe#validate). results[0] is the transitional item, "
+                        + "so at most {} byproduct(s) can be listed here.",
+                stepIndex, declared, stepRecipe.getClass().getSimpleName(), limit, Math.max(limit - 1, 0));
     }
 
     /**

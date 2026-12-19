@@ -249,8 +249,14 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
             if (!recipeClass.isInstance(step)) {
                 continue;
             }
-            step.enforceNextResult(
-                    () -> holder.value().advance(holder.id(), item, level.random));
+            // 「强制下一产物」是一次性的：被 rollResults 取走的同时立刻自清。
+            // 之前只挂不清，Create 的 rollResults 读 forcedResult 后不重置，于是这份残值
+            // 会留在共享的步骤配方实例上；别的路径再滚这条配方会拿到上一步的过渡物品。
+            step.enforceNextResult(() -> {
+                ItemStack advanced = holder.value().advance(holder.id(), item, level.random);
+                step.enforceNextResult(null);
+                return advanced;
+            });
             return Optional.of(new RecipeHolder<>(holder.id(), recipeClass.cast(step)));
         }
         return Optional.empty();

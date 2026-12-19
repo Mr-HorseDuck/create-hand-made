@@ -35,6 +35,7 @@ public class CreateHandMade {
 
         ModCreativeModeTabs.register(modEventBus);
         ModDataComponents.register(modEventBus);
+        ModLootModifiers.register(modEventBus);
 
         REGISTRATE.registerEventListeners(modEventBus);
         ModItems.register();
@@ -46,12 +47,28 @@ public class CreateHandMade {
 
         NeoForge.EVENT_BUS.register(this);
 
-        // 服务端权威配置：所有工具的时间参数与开关（连接时由服务端同步给客户端，见 ServerConfig 类注释）
-        // 注：原先的 COMMON 配置（Config）已并入本文件，Config.java 已删除。
+        // 服务端权威配置：工具时间参数与开关、附魔来源、首登送手册
+        //（连接时由服务端同步给客户端；支持 <存档>/serverconfig/ 按存档覆盖，见 ServerConfig 类注释）
         modContainer.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
 
         // 客户端配置：只影响本机界面（配置界面风格开关，见 ClientConfig）
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+    }
+
+    /**
+     * 调试日志：仅当 {@code ServerConfig.debug.enable_debug = true} 时以 INFO 输出。
+     * 调用处不用重复写 {@code [HandMade-Debug]} 前缀。
+     */
+    public static void debug(String format, Object... args) {
+        // SERVER 配置在标题界面 / 世界加载前尚未加载，此时直接跳过。
+        if (!ServerConfig.SPEC.isLoaded()) return;
+        try {
+            if (ServerConfig.INSTANCE.debugEnabled.get()) {
+                LOGGER.info("[HandMade-Debug] " + format, args);
+            }
+        } catch (Throwable ignored) {
+            // 配置未加载或已卸载：静默跳过
+        }
     }
 
     private void commonSetup(FMLCommonSetupEvent event) {

@@ -1,12 +1,14 @@
 package com.alben.createhandmade.compat.jei;
 
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
 import com.alben.createhandmade.compat.jei.category.BellowsCookingCategory;
 import com.alben.createhandmade.compat.jei.category.BellowsExclusiveCategory;
 import com.alben.createhandmade.compat.jei.category.BellowsHauntingCategory;
 import com.alben.createhandmade.compat.jei.category.BellowsSplashingCategory;
 import com.alben.createhandmade.compat.jei.category.CrusherMortarCrushingCategory;
+import com.alben.createhandmade.compat.jei.category.HandCraftingGloveCategory;
 import com.alben.createhandmade.compat.jei.category.HandInfusionGunCategory;
 import com.alben.createhandmade.compat.jei.category.HandPressBasinCategory;
 import com.alben.createhandmade.compat.jei.category.HandPressDepotCategory;
@@ -19,6 +21,7 @@ import com.alben.createhandmade.compat.jei.category.StirringStaffMixingCategory;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeApplicationRecipe;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
+import com.alben.createhandmade.recipe.HandMadeCraftingGloveRecipe;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeCuttingRecipe;
 import com.alben.createhandmade.recipe.HandMadePressingRecipe;
@@ -41,6 +44,7 @@ import com.simibubi.create.compat.jei.category.CreateRecipeCategory;
 import com.simibubi.create.compat.jei.category.SpoutCategory;
 import com.simibubi.create.content.fluids.transfer.FillingRecipe;
 import com.simibubi.create.content.kinetics.crusher.AbstractCrushingRecipe;
+import com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import com.simibubi.create.content.kinetics.deployer.DeployerApplicationRecipe;
 import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipe;
 import com.simibubi.create.content.kinetics.fan.processing.AllFanProcessingTypes;
@@ -92,6 +96,12 @@ public class CreateHandMadeJEI implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         allCategories.clear();   // ★ 照抄 Create
+        // 配置 compat.enable_jei = false 时完全不注册：allCategories 留空，
+        // 后续 registerRecipes / registerRecipeCatalysts 也会直接跳过。
+        if (!compatEnabled()) {
+            CreateHandMade.LOGGER.info("[HandMade-JEI] disabled by compat.enable_jei = false; skipping all recipe registration");
+            return;
+        }
         // ==================== 手锯切削 ====================
         CreateRecipeCategory.Info<CuttingRecipe> handSawInfo = new CreateRecipeCategory.Info<>(
                 ModJeiTypes.HAND_SAW_CUTTING,
@@ -334,7 +344,7 @@ public class CreateHandMadeJEI implements IModPlugin {
                 new CreateRecipeCategory.Info<>(
                         ModJeiTypes.HAND_SEQUENCED_ASSEMBLY,
                         Component.translatable("jei.create_hand_made.hand_sequenced_assembly"),
-                        new EmptyBackground(177, 106),
+                        new EmptyBackground(180, 115),
                         new DoubleItemIcon(
                                 () -> new ItemStack(AllItems.PRECISION_MECHANISM.get()),
                                 () -> new ItemStack(AllItems.BRASS_HAND.get())),
@@ -349,13 +359,59 @@ public class CreateHandMadeJEI implements IModPlugin {
                 );
         allCategories.add(new HandSequencedAssemblyCategory(handSequencedAssemblyInfo));
 
+        // ==================== 合成手套 · 手动合成 ====================
+        // 抄 Create 的 "自动合成"（automatic_shaped）页：原版 crafting 配方摆成网格。
+        // 布局用一个共用的类别类（HandCraftingGloveCategory），小图画的是置物台。
+        CreateRecipeCategory.Info<CraftingRecipe> handCraftingGloveManualInfo =
+                new CreateRecipeCategory.Info<>(
+                        ModJeiTypes.HAND_CRAFTING_GLOVE_MANUAL,
+                        Component.translatable("jei.create_hand_made.hand_crafting_glove_manual"),
+                        new EmptyBackground(177, 107),
+                        new DoubleItemIcon(
+                                () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()),
+                                () -> new ItemStack(AllBlocks.DEPOT.get())),
+                        CreateHandMadeJEI::collectCraftingGloveManualRecipes,
+                        List.of(() -> new ItemStack(ModItems.CRAFTING_GLOVE.get()))
+                );
+        allCategories.add(new HandCraftingGloveCategory(handCraftingGloveManualInfo));
+
+        // ==================== 合成手套 · 无动力合成 ====================
+        // 抄 Create 的 "动力合成"（mechanical_crafting）页：create:mechanical_crafting 配方。
+        CreateRecipeCategory.Info<CraftingRecipe> handCraftingGloveMotorlessInfo =
+                new CreateRecipeCategory.Info<>(
+                        ModJeiTypes.HAND_CRAFTING_GLOVE_MOTORLESS,
+                        Component.translatable("jei.create_hand_made.hand_crafting_glove_motorless"),
+                        new EmptyBackground(177, 107),
+                        new DoubleItemIcon(
+                                () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()),
+                                // ★ 角标用「动力合成器」而不是置物台：这一页收的是
+                                //   create:mechanical_crafting 配方，对应的机器就是动力合成器
+                                //   （Create 自己的 mechanical_crafting 页也用这个图标）。
+                                //   手动合成那页（原版 crafting 配方）角标仍是置物台。
+                                () -> new ItemStack(AllBlocks.MECHANICAL_CRAFTER.get())),
+                        CreateHandMadeJEI::collectCraftingGloveMotorlessRecipes,
+                        List.of(() -> new ItemStack(ModItems.CRAFTING_GLOVE.get()))
+                );
+        allCategories.add(new HandCraftingGloveCategory(handCraftingGloveMotorlessInfo));
+
         registration.addRecipeCategories(allCategories.toArray(CreateRecipeCategory[]::new));
     }
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
+        if (!compatEnabled()) return;
         this.ingredientManager = registration.getIngredientManager();
-        allCategories.forEach(c -> c.registerRecipes(registration));
+        // ★ 逐类别 try/catch：JEI 的 PluginLoader 只在整个插件这一层 catch（PluginCaller），
+        //   一个类别的 setRecipe 抛异常（畸形配方等）会让**整份**注册被当成"插件失败"跳过，
+        //   后面所有类别（序列组装、手套、指针…）全部不注册。这里隔断，坏一个只丢一页。
+        for (CreateRecipeCategory<?> category : allCategories) {
+            try {
+                category.registerRecipes(registration);
+            } catch (Throwable t) {
+                CreateHandMade.LOGGER.warn("JEI: category {} failed to register recipes; skipped",
+                        category.getClass().getSimpleName(), t);
+            }
+        }
 
         // ★ T11 B8 诊断：把"第三方兼容"类别的条数打出来。
         //   如果这里是 0，说明当前数据包里没有 fan_type 属于第三方模组的 bellows_recipe
@@ -366,6 +422,7 @@ public class CreateHandMadeJEI implements IModPlugin {
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        if (!compatEnabled()) return;
         allCategories.forEach(c -> c.registerCatalysts(registration));
 
         // ★ T11 B6：把风箱挂到第三方鼓风类别的催化剂上
@@ -400,6 +457,13 @@ public class CreateHandMadeJEI implements IModPlugin {
      * 页面时，左侧能直接看到"该拿龙息桶/龙首"，而不是只有一个空降的风箱。</p>
      */
     private static void registerThirdPartyFanCatalysts(IRecipeCatalystRegistration registration) {
+        // ★ tools.bellows.vanilla_fan_only：关掉第三方鼓风兼容时，这些类别里也**不再挂风箱**
+        //   （否则玩家会看到「风箱 + 龙+ 页面」却吹不出来）。
+        if (BellowsMediaRegistry.isVanillaFanOnly()) {
+            CreateHandMade.LOGGER.info(
+                    "JEI: tools.bellows.vanilla_fan_only = true; skipping third-party fan catalysts");
+            return;
+        }
         IJeiHelpers helpers = registration.getJeiHelpers();
         ItemStack bellows = new ItemStack(ModItems.BELLOWS.get());
         List<String> added = new ArrayList<>();
@@ -595,6 +659,7 @@ public class CreateHandMadeJEI implements IModPlugin {
      */
     @Override
     public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime runtime) {
+        if (!compatEnabled()) return;
         // 枚举 JEI 里真实存在的全部类别 UID —— 这是唯一可靠的"真实 ID"来源
         // （IRecipeManager#getRecipeType 只认注册过配方条目的类型，之前用它做判据是错的）。
         List<String> fanCategories = new ArrayList<>();
@@ -741,6 +806,76 @@ public class CreateHandMadeJEI implements IModPlugin {
     /** 冲压锤 · 工作盆 · 打包（COMPACTING）。 */
     private static List<RecipeHolder<BasinRecipe>> collectCompactingRecipes() {
         return collectFromPool(HandMadeTool.PRESS_HAMMER_BASIN, BasinRecipe.class);
+    }
+
+    /**
+     * 合成手套 · <b>手动合成</b>（原版 {@code crafting} + L3 {@code mode = manual}）。
+     *
+     * <p>配方池的 {@link HandMadeTool#CRAFTING_GLOVE} 一次就把三类配方（原版 crafting →
+     * mechanical_crafting → L3）都收进来了，这里按<b>来源</b>拆成两页：
+     * 原版 crafting 那种（有序 / 无序）归「手动合成」，
+     * {@code create:mechanical_crafting} 那种归「无动力合成」。
+     * L3 独占的 {@code crafting_glove_recipe} 按它自己的 {@code mode} 字段分派。</p>
+     */
+    private static List<RecipeHolder<CraftingRecipe>> collectCraftingGloveManualRecipes() {
+        return collectCraftingGloveRecipes(HandMadeCraftingGloveRecipe.Mode.MANUAL);
+    }
+
+    /** 合成手套 · <b>无动力合成</b>（{@code create:mechanical_crafting} + L3 {@code mode = motorless}）。 */
+    private static List<RecipeHolder<CraftingRecipe>> collectCraftingGloveMotorlessRecipes() {
+        return collectCraftingGloveRecipes(HandMadeCraftingGloveRecipe.Mode.MOTORLESS);
+    }
+
+    /**
+     * 两个手套类别共用的收集器：按 {@code mode} 把配方池里的手套候选集分成两堆。
+     *
+     * <p>「无动力合成」收 {@code create:mechanical_crafting} 与 {@code mode = motorless} 的 L3 —— 全部收，
+     * 和 Create 的「动力合成」({@code mechanical_crafting}) 页一致。</p>
+     *
+     * <p>「手动合成」<b>照抄 Create 的「自动合成」({@code automatic_shaped}) 页的过滤规则</b>（用户：
+     * "手动合成的配方数量似乎比自动合成多了很多？做对齐"）：</p>
+     * <ul>
+     *   <li>{@link ShapedRecipe}（有序配方，含 L3 的 {@code crafting_glove_recipe}）—— <b>全部收</b>；</li>
+     *   <li>非 shaped 的 {@code CraftingRecipe} —— <b>只收原料种类为 1 的</b>
+     *       （{@code getIngredients().size() == 1}）；多原料的无序配方<b>不显示</b>。</li>
+     * </ul>
+     * <p>为什么这样对齐：Create 的机械合成器页不列多槽无序配方（无序配方没有"摆法"，画不出网格），
+     * 它只在「自动摆放」里给一个方格对角/单槽的形状提示。手套的「手动合成」页照它来，
+     * 两页的条目集就能一一对应上。</p>
+     *
+     * <p><b>注意：这只影响 JEI 展示。</b>游戏内的匹配（{@code CraftingGloveItem#findRecipe}）
+     * 仍然接受全部 {@code CraftingRecipe}（含多槽无序），因为 shapeless 摆出来一样能匹配 ——
+     * JEI 看不全，但能做出来。<b>不做 {@code shouldIgnoreInAutomation} 过滤</b>（手套是手工工具，
+     * 与冲压锤的取舍一致）。</p>
+     */
+    private static List<RecipeHolder<CraftingRecipe>> collectCraftingGloveRecipes(
+            HandMadeCraftingGloveRecipe.Mode mode) {
+        List<RecipeHolder<CraftingRecipe>> result = new ArrayList<>();
+        Level level = Minecraft.getInstance().level;
+        if (level == null) return result;
+
+        for (RecipeHolder<?> holder : HandMadeRecipePool.getBaseRecipes(HandMadeTool.CRAFTING_GLOVE, level)) {
+            Object value = holder.value();
+            if (!(value instanceof CraftingRecipe crafting)) continue;
+
+            boolean isL3 = value instanceof HandMadeCraftingGloveRecipe;
+            boolean isMotorless = value instanceof MechanicalCraftingRecipe;
+
+            boolean belongs = isL3
+                    ? ((HandMadeCraftingGloveRecipe) value).mode() == mode
+                    : (mode == HandMadeCraftingGloveRecipe.Mode.MOTORLESS) == isMotorless;
+            if (!belongs) continue;
+
+            // 对齐 Create 的「自动合成」页：手动合成只看 shaped + 单原料 shapeless
+            if (mode == HandMadeCraftingGloveRecipe.Mode.MANUAL
+                    && !(crafting instanceof ShapedRecipe)
+                    && crafting.getIngredients().size() != 1) {
+                continue;
+            }
+
+            result.add(new RecipeHolder<>(holder.id(), crafting));
+        }
+        return result;
     }
 
     /**
@@ -1189,5 +1324,13 @@ public class CreateHandMadeJEI implements IModPlugin {
                 .withItemIngredients(exclusive.getIngredients())
                 .withItemOutputs(results.toArray(new ProcessingOutput[0]))
                 .build();
+    }
+
+    private static boolean compatEnabled() {
+        try {
+            return ServerConfig.INSTANCE.compatEnableJei.get();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 }

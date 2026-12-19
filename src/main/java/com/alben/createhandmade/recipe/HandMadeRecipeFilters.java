@@ -63,6 +63,21 @@ public final class HandMadeRecipeFilters {
     /** KubeJS 来源：按「工具 + mod namespace」整片禁用的表。 */
     private static final Map<HandMadeTool, Set<String>> KUBEJS_BY_MOD = new ConcurrentHashMap<>();
 
+    /**
+     * 过滤表版本号：任何过滤增删、数据包重载或脚本重载都会 +1。
+     * 上层缓存（手锯切削配方）把它作为失效条件之一。
+     */
+    private static volatile int revision;
+
+    /** 当前过滤表版本号。 */
+    public static int revision() {
+        return revision;
+    }
+
+    private static void bumpRevision() {
+        revision++;
+    }
+
     private HandMadeRecipeFilters() {
     }
 
@@ -78,6 +93,7 @@ public final class HandMadeRecipeFilters {
     public static void clearDataPack() {
         DATAPACK_BY_ID.clear();
         DATAPACK_BY_MOD.clear();
+        bumpRevision();
     }
 
     /**
@@ -87,7 +103,9 @@ public final class HandMadeRecipeFilters {
      * @param recipeId 要禁用的配方 id（例如 {@code create:compacting/andesite_alloy_from_zinc}）
      */
     public static void disableFromDataPack(HandMadeTool tool, ResourceLocation recipeId) {
-        DATAPACK_BY_ID.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(recipeId);
+        if (DATAPACK_BY_ID.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(recipeId)) {
+            bumpRevision();
+        }
     }
 
     /**
@@ -97,7 +115,9 @@ public final class HandMadeRecipeFilters {
      * @param modId 配方 id 的 namespace（例如 {@code thermal}）
      */
     public static void disableByModFromDataPack(HandMadeTool tool, String modId) {
-        DATAPACK_BY_MOD.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(modId);
+        if (DATAPACK_BY_MOD.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(modId)) {
+            bumpRevision();
+        }
     }
 
     // ==================== KubeJS 来源 ====================
@@ -112,6 +132,7 @@ public final class HandMadeRecipeFilters {
     public static void clearKubeJS() {
         KUBEJS_BY_ID.clear();
         KUBEJS_BY_MOD.clear();
+        bumpRevision();
     }
 
     /**
@@ -121,14 +142,18 @@ public final class HandMadeRecipeFilters {
      * 因此 {@code tool} 一定非 null、{@code recipeId} 已经过 id 校验。</p>
      */
     public static void disableFromKubeJS(HandMadeTool tool, ResourceLocation recipeId) {
-        KUBEJS_BY_ID.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(recipeId);
+        if (KUBEJS_BY_ID.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(recipeId)) {
+            bumpRevision();
+        }
     }
 
     /**
      * KubeJS 来源：禁用某个工具下、某个 mod namespace 的全部配方。
      */
     public static void disableByModFromKubeJS(HandMadeTool tool, String modId) {
-        KUBEJS_BY_MOD.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(modId);
+        if (KUBEJS_BY_MOD.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(modId)) {
+            bumpRevision();
+        }
     }
 
     // ==================== 查询 ====================

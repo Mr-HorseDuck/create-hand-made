@@ -22,10 +22,14 @@ public class HandInfusionGunCategory extends CreateRecipeCategory<FillingRecipe>
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, FillingRecipe recipe, IFocusGroup focuses) {
         // ★ 完全照抄 SpoutCategory.setRecipe
-        builder
-                .addSlot(RecipeIngredientRole.INPUT, 27, 51)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        // 判空：畸形/第三方生成的「空原料」配方会让 get(0) 抛 IndexOutOfBoundsException，
+        // 异常冒到 JEI 的 PluginCaller 会被吞掉，把**整份**注册当成插件失败跳过（不只是这一页）。
+        if (!recipe.getIngredients().isEmpty()) {
+            builder
+                    .addSlot(RecipeIngredientRole.INPUT, 27, 51)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(recipe.getIngredients().get(0));
+        }
 
         addFluidSlot(builder, 27, 32, recipe.getRequiredFluid());
 

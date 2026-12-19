@@ -1,6 +1,8 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.api.HandMadeResult;
+import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
@@ -53,8 +55,8 @@ import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -236,9 +238,17 @@ public class PressHammerItem extends Item {
         player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
     }
 
+    /**
+     * 退服时清掉该玩家的「已蓄力待结算」标记。
+     *
+     * <p>{@link #CHARGED_ATTACK} 正常只在下次攻击时 {@code remove}，玩家退服不会经过那条路径；
+     * 不清的话条目按玩家数累积，且重新进服后同名 UUID 会带着旧标记进来。</p>
+     */
     @SubscribeEvent
-    public static void onBreakBlock(BlockEvent.BreakEvent event) {
-        // 保留原逻辑，TOOL 组件自动扣耐久
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() != null) {
+            CHARGED_ATTACK.remove(event.getEntity().getUUID());
+        }
     }
 
     // ================= 蓄力暴击 =================
@@ -258,7 +268,16 @@ public class PressHammerItem extends Item {
         }
 
         event.setCriticalHit(true);
-        event.setDamageMultiplier(1.5F);
+        event.setDamageMultiplier(chargedCritMultiplier());
+    }
+
+    /** 蓄力暴击倍率：配置里是百分比（150 = 1.5 倍）。 */
+    private static float chargedCritMultiplier() {
+        try {
+            return ServerConfig.INSTANCE.pressHammerCritDamagePercent.get() / 100.0F;
+        } catch (Throwable t) {
+            return 1.5F;
+        }
     }
 
     // ================= 蓄力额外击退 =================
@@ -332,14 +351,27 @@ public class PressHammerItem extends Item {
         return tryPressBasin(level, pos, ItemStack.EMPTY);
     }
 
-    /**
-     * @param tool 冲压锤本身（用于读「批量加工」附魔）；{@link ItemStack#EMPTY} 表示不批量。
-     */
+    /** 配方加成功后发事件；旧写法保留。 */
     public static boolean tryPressBasin(Level level, BlockPos pos, ItemStack tool) {
-        if (!(level.getBlockEntity(pos) instanceof BasinBlockEntity basin)) return false;
-        if (basin.isEmpty()) return false;
+        return tryPressBasin(level, pos, tool, false).isSuccess();
+    }
+
+    /**
+     * 冲压工作盆。
+     *
+     * @param simulate true = 只判定、不改工作盆，不播特效
+     */
+    public static HandMadeResult tryPressBasin(Level level, BlockPos pos, ItemStack tool, boolean simulate) {
+        if (level == null || pos == null) return HandMadeResult.INVALID_TARGET;
+        if (level.isClientSide) return HandMadeResult.CLIENT_SIDE;
+        if (!(level.getBlockEntity(pos) instanceof BasinBlockEntity basin)) return HandMadeResult.INVALID_TARGET;
+        if (basin.isEmpty()) return HandMadeResult.NO_INPUT;
+
         // ★ 批量加工附魔：一次挥击按等级连压 N 次（2/4/8），耐久仍只扣 1 点。
-        int batch = BatchCrafting.batchSize(level, tool);
+        //   配置 tools.press_hammer.process_full_stack 打开时整组处理（对应 Create 的 bulkPressing）。
+        int maxBatch = fullStackBatch(level, tool, basin);
+        if (simulate) maxBatch = 1;
+        final int batch = maxBatch;
 
         // 候选集 = COMPACTING ∪ 可压缩工作台配方，由配方池提供并按配方管理器的
         // 全局顺序合并 —— 与改造前 RecipeFinder.get(level, predicate) 的遍历顺序一致，
@@ -352,6 +384,14 @@ public class PressHammerItem extends Item {
             List<RecipeHolder<?>> merged = HandMadeRecipePool.mergeInGlobalOrder(level,
                     HandMadeRecipePool.getBaseRecipes(HandMadeTool.PRESS_HAMMER_BASIN, level),
                     HandMadeRecipePool.getBaseRecipes(HandMadeTool.PRESS_HAMMER_AUTO_SQUARE, level));
+            if (simulate) {
+                for (RecipeHolder<?> holder : merged) {
+                    if (BasinRecipe.match(basin, holder.value())) {
+                        return HandMadeResult.SUCCESS;
+                    }
+                }
+                return HandMadeResult.NO_RECIPE;
+            }
             boolean any = false;
             for (int round = 0; round < batch; round++) {
                 boolean applied = false;
@@ -367,11 +407,35 @@ public class PressHammerItem extends Item {
                 }
                 if (!applied) break;   // 盆里已经匹配不上了，提前收手
             }
-            return any;
+            if (any) {
+                ToolUseEvents.post(HandMadeTool.PRESS_HAMMER_BASIN, level, pos, tool, ItemStack.EMPTY);
+            }
+            return any ? HandMadeResult.SUCCESS : HandMadeResult.NO_RECIPE;
         } catch (Exception ignored) {
             // 防御畸形配方导致整个冲压中断
+            return HandMadeResult.FAILED;
         }
-        return false;
+    }
+
+    /**
+     * 一次冲压最多做几轮：默认看「批量加工附魔」（1 / 2 / 4 / 8）。
+     *
+     * <p>配置 {@code tools.press_hammer.process_full_stack} 打开时整组：
+     * 工作盆里最多那一摞有几件就压几轮（对应 Create 的 {@code recipes.bulkPressing}）。
+     * 配方匹配不上时会提前退出循环，所以不会空转。</p>
+     */
+    private static int fullStackBatch(Level level, ItemStack tool, BasinBlockEntity basin) {
+        if (!ServerConfig.INSTANCE.pressHammerProcessFullStack.get()) {
+            return BatchCrafting.batchSize(level, tool);
+        }
+        int max = 1;
+        for (int i = 0; i < basin.inputInventory.getSlots(); i++) {
+            ItemStack stack = basin.inputInventory.getItem(i);
+            if (!stack.isEmpty()) {
+                max = Math.max(max, stack.getCount());
+            }
+        }
+        return max;
     }
 
     // ================= 置物台 / 传送带 =================
@@ -435,24 +499,45 @@ public class PressHammerItem extends Item {
      * @param tool 冲压锤本身（用于读「批量加工」附魔）；{@link ItemStack#EMPTY} 表示不批量。
      */
     public static boolean tryPressTransported(Level level, BlockPos pos, ItemStack tool) {
+        return tryPressTransported(level, pos, tool, false).isSuccess();
+    }
+
+    /**
+     * 冲压置物台 / 传送带。
+     *
+     * @param simulate true = 只判定、不改物品
+     */
+    public static HandMadeResult tryPressTransported(Level level, BlockPos pos, ItemStack tool, boolean simulate) {
+        if (level == null || pos == null) return HandMadeResult.INVALID_TARGET;
+        if (level.isClientSide) return HandMadeResult.CLIENT_SIDE;
         TransportedItemStackHandlerBehaviour handler =
                 BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
-        if (handler == null) return false;
+        if (handler == null) return HandMadeResult.INVALID_TARGET;
 
         boolean[] success = {false};
         // ★ 批量加工附魔：一次挥击按等级连压 N 次（2/4/8），耐久仍只扣 1 点。
-        int batch = BatchCrafting.batchSize(level, tool);
+        //   配置 tools.press_hammer.process_full_stack 打开时整组处理（对应 Create 的 bulkPressing）。
+        final int enchantedBatch = BatchCrafting.batchSize(level, tool);
 
         handler.handleProcessingOnAllItems(item -> {
             if (success[0]) return TransportedResult.doNothing();
             ItemStack stack = item.stack;
             if (stack.isEmpty()) return TransportedResult.doNothing();
 
+            int batch = ServerConfig.INSTANCE.pressHammerProcessFullStack.get()
+                    ? Math.max(1, stack.getCount())
+                    : enchantedBatch;
+            if (simulate) batch = 1;
+
             RecipeHolder<?> recipe = findPressingRecipe(level, stack);
             if (recipe == null) return TransportedResult.doNothing();
 
             // 只在这一摞的数量范围内连压，绝不跨堆叠。
             int times = Math.min(batch, stack.getCount());
+            if (simulate) {
+                success[0] = true;
+                return TransportedResult.doNothing();
+            }
             List<TransportedItemStack> outputs = new ArrayList<>();
             for (int i = 0; i < times; i++) {
                 List<ItemStack> results = RecipeApplier.applyRecipeOn(
@@ -485,6 +570,11 @@ public class PressHammerItem extends Item {
             return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
-        return success[0];
+        if (simulate) return success[0] ? HandMadeResult.SUCCESS : HandMadeResult.NO_RECIPE;
+        if (success[0]) {
+            ToolUseEvents.post(HandMadeTool.PRESS_HAMMER_DEPOT, level, pos, tool, ItemStack.EMPTY);
+            return HandMadeResult.SUCCESS;
+        }
+        return HandMadeResult.NO_RECIPE;
     }
 }

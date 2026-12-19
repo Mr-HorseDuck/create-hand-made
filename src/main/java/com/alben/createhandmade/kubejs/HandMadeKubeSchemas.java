@@ -20,6 +20,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
@@ -31,9 +32,9 @@ import java.util.Locale;
  * <h3>为什么需要 Java 版</h3>
  * <p>模组自带的 {@code data/create_hand_made/kubejs/recipe_schema/*.json} 是"无附加依赖"的基线：
  * 它们把 {@code results} 声明成 KubeJS 原生的 {@code item_stack} 组件，而那个组件写不出
- * {@code chance}（会被静默抹平成 1.0）。要支持概率，只能换成本模组自己的
- * {@link HandMadeProcessingOutputComponent}（codec 是 Create 的
- * {@code ProcessingOutput.CODEC_NEW}）。</p>
+ * {@code chance}（会被静默抹平成 1.0）。要支持概率，需要换成能带 {@code chance} 的组件：
+ * 1.21.1 的 KubeJS Create 自带 {@code create:processing_output}，其 codec 正是 Create 的
+ * {@code ProcessingOutput.CODEC_NEW}，本类在反射拿到它后直接引用。</p>
  *
  * <p>而 schema 是<b>静态数据</b>，没法在 JSON 里写"装了 KubeJS Create 才生效"。所以：</p>
  * <ul>
@@ -100,7 +101,7 @@ final class HandMadeKubeSchemas {
         return ModList.get().isLoaded(KUBEJS_CREATE_MOD_ID);
     }
 
-    /** 注册概率产物组件；没装 KubeJS Create 时什么都不做（schema 也不会引用它）。 */
+    /** 注册概率产物组件；本版本不需要额外组件（KubeJS Create 原生已提供）。 */
     static void registerComponents(RecipeComponentTypeRegistry registry) {
         if (!isCreateAddonLoaded()) {
             logState(false);
@@ -108,7 +109,6 @@ final class HandMadeKubeSchemas {
         }
 
         logState(true);
-        registry.register(HandMadeProcessingOutputComponent.TYPE);
     }
 
     /**
@@ -123,7 +123,17 @@ final class HandMadeKubeSchemas {
             return;
         }
 
-        // 共用 key 实例（见类注释最后一段）
+        // 1.21.1 的 KubeJS Create 自带原生 {@code create:processing_output}
+        // （dev.latvian.mods.kubejs.create.recipe.ProcessingOutputRecipeComponent，
+        //  codec 同样是 ProcessingOutput.CODEC_NEW）。拿不到它就不注册覆盖：保留 JSON 基线
+        // （item_stack 组件，会抹平 chance），而不是注册一个指向未注册组件的 schema 让整个
+        // 数据包加载失败。
+        if (nativeOutputTypeOrNull() == null) {
+            CreateHandMade.LOGGER.warn("[KubeJS] create:processing_output component unavailable; "
+                    + "keeping the JSON baseline schemas (chance outputs will be flattened)");
+            return;
+        }
+
         var chanceResults = chanceResultsKey();
         var chanceOnlyResults = chanceOnlyResultsKey();
         var mixedIngredients = mixedIngredientsKey();
@@ -194,25 +204,52 @@ final class HandMadeKubeSchemas {
     }
 
     /**
-     * 产物：{@code either(fluid_stack, create_hand_made:processing_output)}。
+     * 产物：{@code either(fluid_stack, create:processing_output)}（KubeJS Create 原生组件）。
      *
-     * <p>顺序照着 KubeJS Create 的 {@code create:base/processing} 抄（流体在左）：流体值有优先级判断、
-     * 会直接命中左边；物品/概率值由右分支处理（{@link HandMadeProcessingOutputComponent#wrap}
-     * 内部用 {@code ItemWrapper.wrap} 兜住 {@code '2x item'} 这类简写，所以不需要再挂
-     * {@code item_stack} 分支）。</p>
+     * <p>顺序照着 KubeJS Create 的 {@code create:base/processing} 抄（流体在左）；
+     * 物品/概率值进右侧的 {@code ProcessingOutput}（{@code CreateItem.of(...)} 返回的就是它）。</p>
      */
     private static RecipeKey<List<Either<FluidStack, ProcessingOutput>>> chanceResultsKey() {
         return FluidStackComponent.FLUID_STACK.instance()
-                .or(HandMadeProcessingOutputComponent.TYPE.instance())
+                .or(nativeOutputType().instance())
                 .asList()
                 .key(RESULTS_FIELD, ComponentRole.OUTPUT);
     }
 
     /** 纯物品产物（风箱不支持流体产物）。 */
     private static RecipeKey<List<ProcessingOutput>> chanceOnlyResultsKey() {
-        return HandMadeProcessingOutputComponent.TYPE.instance()
+        return nativeOutputType().instance()
                 .asList()
                 .key(RESULTS_FIELD, ComponentRole.OUTPUT);
+    }
+
+    /**
+     * KubeJS Create 的 {@code create:processing_output} 组件（1.21.1 原生，codec 是
+     * {@code ProcessingOutput.CODEC_NEW}）。通过反射拿，避免编译期依赖 kubejs_create ——
+     * 没装它时本类根本不会被调用（{@link #isCreateAddonLoaded()} 早退）。
+     *
+     * @throws IllegalStateException 原生组件不可用；调用方应先 {@link #nativeOutputTypeOrNull()} 判断
+     */
+    private static dev.latvian.mods.kubejs.recipe.component.RecipeComponentType<ProcessingOutput> nativeOutputType() {
+        var type = nativeOutputTypeOrNull();
+        if (type == null) {
+            throw new IllegalStateException("create:processing_output component unavailable");
+        }
+        return type;
+    }
+
+    /** 同 {@link #nativeOutputType()}，但不可用时返回 {@code null}（不抛异常、不打日志）。 */
+    @SuppressWarnings("unchecked")
+    @Nullable
+    private static dev.latvian.mods.kubejs.recipe.component.RecipeComponentType<ProcessingOutput> nativeOutputTypeOrNull() {
+        try {
+            Class<?> cls = Class.forName("dev.latvian.mods.kubejs.create.recipe.ProcessingOutputRecipeComponent");
+            java.lang.reflect.Field typeField = cls.getField("TYPE");
+            return (dev.latvian.mods.kubejs.recipe.component.RecipeComponentType<ProcessingOutput>)
+                    typeField.get(null);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** 物品或流体原料：{@code either(ingredient, flat_sized_fluid_ingredient)}，与 JSON 基线一致。 */

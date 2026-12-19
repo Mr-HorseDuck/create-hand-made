@@ -257,6 +257,10 @@ public class MortarItem extends Item implements CustomUseEffectsItem {
 
         stack.remove(ModDataComponents.MORTAR_CONTENTS.get());
         stack.hurtAndBreak(1, entity, LivingEntity.getSlotForHand(entity.getUsedItemHand()));
+        if (recipe != null) {
+            com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.MORTAR, level,
+                    entity.blockPosition(), stack, ItemStack.EMPTY);
+        }
 
         // ★ b2.7c 完成音"保底"（取代 b2.7 的"无条件补"）：
         //   本件窗口 = [phase - (duration - 1), phase]（相位在一次使用内每 tick +1）；

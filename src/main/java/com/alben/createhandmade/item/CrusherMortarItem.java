@@ -167,6 +167,10 @@ public class CrusherMortarItem extends Item implements CustomUseEffectsItem {
 
         stack.remove(ModDataComponents.MORTAR_CONTENTS.get());
         stack.hurtAndBreak(1, entity, LivingEntity.getSlotForHand(entity.getUsedItemHand()));
+        if (recipe != null) {
+            com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.CRUSHER_MORTAR, level,
+                    entity.blockPosition(), stack, ItemStack.EMPTY);
+        }
 
         // ★ b2.7c 完成音"保底"（取代 b2.7 的"无条件补"）：本件窗口 = [phase-(duration-1), phase]，
         //   最后一个 tick 已被 onUseTick 让位给这一声 ⇒ 只统计到 phase - 1。

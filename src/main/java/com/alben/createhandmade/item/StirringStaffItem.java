@@ -21,7 +21,6 @@ import net.createmod.catnip.data.TriState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
@@ -197,6 +196,8 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         }
         if (any) {
             stack.hurtAndBreak(1, entity, LivingEntity.getSlotForHand(entity.getUsedItemHand()));
+            com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.STIRRING_STAFF, level, pos,
+                    stack, ItemStack.EMPTY);
             // ★ b2.7c 完成音"保底"（取代 b2.7 的"无条件补"）：
             //   本件窗口 = [phase - (duration - 1), phase]，最后一个 tick 已被 onUseTick 让位给这一声
             //   ⇒ 只统计到 phase - 1。窗口里一次 4t 搅拌音都没真的响过才补
@@ -234,12 +235,10 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         if (!level.isClientSide && stirTicks % 4 == 0) {
             if (level instanceof ServerLevel serverLevel) {
                 StirringStatePacket packet = new StirringStatePacket(pos);
-                double rangeSq = 64.0 * 64.0;
-                for (ServerPlayer p : serverLevel.players()) {
-                    if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                        PacketDistributor.sendToPlayer(p, packet);
-                    }
-                }
+                // 一次 NEAR 广播取代「遍历全体玩家 + 逐个距离判断 + 逐个发包」。
+                PacketDistributor.sendToPlayersNear(serverLevel, null,
+                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        64.0, packet);
 
                 // ★ b2.7c 让位：本次使用的最后一个 tick（remainingTicks == 1）就是产出 tick ——
                 //   finishUsingItem 会在同一 tick 播"完成音"，所以那一 tick 的搅拌音让位；
@@ -264,13 +263,10 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
 
         PressParticlesPacket packet = new PressParticlesPacket(
                 pos, stacks, ParticleStyle.STIR);
-        double rangeSq = 64.0 * 64.0;
-
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                PacketDistributor.sendToPlayer(p, packet);
-            }
-        }
+        // 同样用 NEAR 广播：服务端自己算距离，同一 tick 只发一条包。
+        PacketDistributor.sendToPlayersNear(serverLevel, null,
+                pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                64.0, packet);
     }
 
     // ================= 配方查找：MIXING + 无序合成 + 自动酿造 =================

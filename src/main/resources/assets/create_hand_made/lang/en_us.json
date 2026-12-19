@@ -19,6 +19,12 @@
   "item.create_hand_made.hand_saw.no_recipe": "No cutting recipe for this item",
   "item.create_hand_made.hand_saw.recipe_selected": "Selected: %s (%s/%s)",
   "item.create_hand_made.hand_saw.tooltip.recipe_index": "Selected cutting recipe: #%s",
+  "item.create_hand_made.crafting_glove": "Crafting Glove",
+
+  "item.create_hand_made.crafting_glove.tooltip.summary": "Hand-_crafting_ on a grid of connected Depots.",
+  "item.create_hand_made.crafting_glove.tooltip.condition1": "Hold right-click on any connected Depot",
+  "item.create_hand_made.crafting_glove.tooltip.behaviour1": "Match the laid-out _grid_ and craft it",
+  "message.create_hand_made.crafting_glove.depot_limit": "Connected depots reached the limit (%s); raise \"Max connected depots\" in the config if the recipe needs a bigger grid",
 
   "item.create_hand_made.press_hammer.tooltip.summary": "A tool for hand-_pressing_ items.",
   "item.create_hand_made.press_hammer.tooltip.condition1": "Hold right-click on a Basin",
@@ -97,11 +103,15 @@
   "jei.create_hand_made.bellows_exclusive": "Bellows: Third-Party Compat",
   "jei.create_hand_made.bellows_exclusive.type": "Type: %s",
   "jei.create_hand_made.hand_sequenced_assembly": "Handcrafted Assembly",
+  "jei.create_hand_made.hand_crafting_glove_manual": "Hand Crafting",
+  "jei.create_hand_made.hand_crafting_glove_motorless": "Motorless Crafting",
 
   "hud.create_hand_made.hand_saw.more": "+%s",
   "create_hand_made.configuration.use_create_style": "Use the Create-style config screen",
   "create_hand_made.configuration.screen_switch_to_vanilla": "Switch to the vanilla config screen",
   "create_hand_made.configuration.screen_switch_to_vanilla_hint": "The choice is remembered; the vanilla screen can edit the catalyst override list",
+  "create_hand_made.configuration.common": "Common (editable before world creation)",
+  "create_hand_made.configuration.server": "Server (stored per save)",
   "create_hand_made.configuration.enable_tree_felling": "Enable Tree Felling",
 
   "create_hand_made.configuration.tools": "Tools",
@@ -111,6 +121,7 @@
   "create_hand_made.configuration.tools.hand_saw.tooltip": "Tree felling switch, wind-up and cutting duration",
   "create_hand_made.configuration.tools.hand_saw.windup_ticks": "Hand Saw wind-up duration (ticks)",
   "create_hand_made.configuration.tools.hand_saw.vibrate_ticks": "Hand Saw cutting duration (ticks)",
+  "create_hand_made.configuration.tools.hand_saw.process_full_stack": "Process the whole stack",
 
   "create_hand_made.configuration.tools.mortar": "Mortar",
   "create_hand_made.configuration.tools.mortar.tooltip": "Mortar wind-up, pounding cycle and processing time",
@@ -135,11 +146,24 @@
   "create_hand_made.configuration.tools.press_hammer.tooltip": "Press Hammer charge time and charged-hit window",
   "create_hand_made.configuration.tools.press_hammer.charge_ticks": "Press Hammer charge time (ticks)",
   "create_hand_made.configuration.tools.press_hammer.charge_window_ticks": "Press Hammer charged-hit window (ticks)",
+  "create_hand_made.configuration.tools.press_hammer.crit_damage_percent": "Press Hammer charged-hit damage multiplier (%)",
+  "create_hand_made.configuration.tools.press_hammer.process_full_stack": "Process the whole stack",
+
+  "create_hand_made.configuration.tools.crafting_glove": "Crafting Glove",
+  "create_hand_made.configuration.tools.crafting_glove.tooltip": "Charge time and connected-Depot limit of the Crafting Glove",
+  "create_hand_made.configuration.tools.crafting_glove.charge_ticks": "Crafting Glove charge time (ticks)",
+  "create_hand_made.configuration.tools.crafting_glove.max_depots": "Max connected Depots (blocks)",
 
   "create_hand_made.configuration.tools.bellows": "Bellows",
-  "create_hand_made.configuration.tools.bellows.tooltip": "Bellows charge time, dropped-item processing and catalyst type overrides",
+  "create_hand_made.configuration.tools.bellows.tooltip": "Bellows charge time, dropped-item processing, catalyst type overrides and third-party fan compatibility",
   "create_hand_made.configuration.tools.bellows.charge_ticks": "Bellows charge time (ticks)",
   "create_hand_made.configuration.tools.bellows.process_full_stack": "Process dropped items as a whole stack",
+  "create_hand_made.configuration.tools.bellows.push_strength": "Bellows push strength",
+  "create_hand_made.configuration.tools.bellows.blast_ignite_seconds": "Blasting burn duration (seconds)",
+  "create_hand_made.configuration.tools.bellows.smoke_ignite_seconds": "Smoking burn duration (seconds)",
+  "create_hand_made.configuration.tools.bellows.haunting_seconds": "Haunting Blindness/Slowness duration (seconds)",
+  "create_hand_made.configuration.tools.bellows.vanilla_fan_only": "Create's built-in fan types only",
+  "create_hand_made.configuration.tools.bellows.vanilla_fan_only.tooltip": "When on, only Create's 4 fan types work; all third-party fan compatibility is ignored (JEI stops attaching the bellows to third-party fan categories too). Takes effect after rejoining the world.",
   "create_hand_made.configuration.bellows_type_overrides": "Bellows catalyst type overrides",
   "create_hand_made.configuration.list_editor.title": "Edit: %s",
   "create_hand_made.configuration.list_editor.hint": "%s rule(s) -- use the button on the right to edit them row by row",
@@ -154,11 +178,26 @@
   "create_hand_made.configuration.tools.infusion_gun": "Infusion Gun",
   "create_hand_made.configuration.tools.infusion_gun.tooltip": "Infusion Gun long-press threshold and extraction cadence",
   "create_hand_made.configuration.tools.infusion_gun.long_press_threshold": "Infusion Gun long-press threshold (ticks)",
+  "create_hand_made.configuration.tools.infusion_gun.capacity": "Infusion Gun capacity (mB)",
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "Infusion Gun extraction interval (ticks)",
   "create_hand_made.configuration.tools.infusion_gun.clear_on_sneak": "Dump fluid when sneaking at nothing",
 
   "create_hand_made.configuration.guidebook": "Guide Book",
   "create_hand_made.configuration.guidebook.give_on_first_join": "Give handbook on first join",
+
+  "create_hand_made.configuration.batch_crafting": "Batch Crafting Sources",
+  "create_hand_made.configuration.batch_crafting.enchanting_table": "Enchanting table",
+  "create_hand_made.configuration.batch_crafting.chest_loot": "Chest loot",
+  "create_hand_made.configuration.batch_crafting.villager_trades": "Librarian random trades",
+
+  "create_hand_made.configuration.debug": "Debug",
+  "create_hand_made.configuration.debug.enable_debug": "Enable debug logging",
+  "create_hand_made.configuration.debug.verbose_recipe": "Verbose recipe query logging",
+  "create_hand_made.configuration.api": "Public API",
+  "create_hand_made.configuration.api.fire_tool_used_events": "Fire tool-used events",
+  "create_hand_made.configuration.compat": "Hand-crafted recipe JEI display",
+  "create_hand_made.configuration.compat.enable_jei": "Show hand-crafted recipes in JEI",
+  "create_hand_made.configuration.compat.enable_jei.tooltip": "Whether this mod's hand-crafted recipe pages are shown in JEI; the tools keep working when off. Takes effect after rejoining the world / restarting the client.",
 
   "item.create_hand_made.handbook": "Hand Made Handbook",
   "item.create_hand_made.handbook.no_patchouli": "Requires Patchouli to open",
@@ -177,9 +216,11 @@
 
   "create_hand_made.recipe.assembly.bellows": "Bellows Blast · %s",
   "create_hand_made.recipe.assembly.bellows_media_more": "%s (%s catalysts)",
+  "create_hand_made.recipe.assembly.byproducts": "Byproducts:",
   "create_hand_made.recipe.assembly.chance": "Chance: %s%%",
   "create_hand_made.recipe.assembly.more_byproducts": "+%s more byproduct(s) not shown",
   "create_hand_made.recipe.assembly.more_steps": "+%s more step(s) not shown",
+  "create_hand_made.recipe.assembly.nothing": "%s%% chance of nothing",
   "create_hand_made.recipe.assembly.some_fluid": "Fluid",
   "create_hand_made.recipe.assembly.unknown_tool": "a hand tool"
 }

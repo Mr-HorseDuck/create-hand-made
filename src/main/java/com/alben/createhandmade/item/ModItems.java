@@ -167,6 +167,19 @@ public class ModItems {
             )
             .register();
 
+    /**
+     * 合成手套（手搓版动力合成器）。
+     *
+     * <p>与灌注枪一样<b>不带武器属性</b>（没有 {@code DataComponents.TOOL}、没有
+     * ATTACK_DAMAGE / ATTACK_SPEED 修正）：它不是武器，只负责对着一排置物台蓄力合成。
+     * 耐久 256 与冲压锤一致。</p>
+     */
+    public static final ItemEntry<CraftingGloveItem> CRAFTING_GLOVE = REGISTRATE
+            .item("crafting_glove", CraftingGloveItem::new)
+            .properties(p -> p.stacksTo(1)
+                    .durability(256))
+            .register();
+
     /** 手搓学手册（右键打开 Patchouli 书；Patchouli 可选）。 */
     public static final ItemEntry<HandbookItem> HANDBOOK = REGISTRATE
             .item("handbook", HandbookItem::new)

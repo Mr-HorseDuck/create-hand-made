@@ -1,8 +1,10 @@
 package com.alben.createhandmade.recipe;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.alben.createhandmade.item.ModItems;
+import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 
 import net.minecraft.network.chat.Component;
@@ -57,6 +59,7 @@ public final class HandMadeAssembly {
                     ModItems.STIRRING_STAFF.get();
             case POINTER -> ModItems.POINTER.get();
             case INFUSION_GUN -> ModItems.INFUSION_GUN.get();
+            case CRAFTING_GLOVE -> ModItems.CRAFTING_GLOVE.get();
         };
     }
 
@@ -88,6 +91,7 @@ public final class HandMadeAssembly {
             case STIRRING_STAFF, STIRRING_STAFF_AUTO_SHAPELESS, STIRRING_STAFF_AUTO_BREWING -> "stirring_staff";
             case POINTER -> "pointer";
             case INFUSION_GUN -> "infusion_gun";
+            case CRAFTING_GLOVE -> "crafting_glove";
         };
     }
 
@@ -141,5 +145,67 @@ public final class HandMadeAssembly {
         return base.copy()
                 .append(Component.literal(" · "))
                 .append(detail);
+    }
+
+    /**
+     * 一步的「副产物」：{@code results[1..]}（带 {@code chance} 的那几条）。
+     *
+     * <h2>为什么要把第 0 条去掉</h2>
+     * <p>序列组装把步骤配方的 {@code results[0]} <b>强制替换</b>成「推进后的过渡物品」
+     * （{@code ProcessingRecipe#rollResults} 里 {@code i == 0 &amp;&amp; forcedResult != null}
+     * 那一条；本模组的挂载点在 {@code HandMadeSequencedAssemblyRecipe#getStepRecipe}）。
+     * 所以配方里写的第一条结果对玩家来说<b>不是</b>产物 —— 剩下那些才是
+     * 「这一步有概率额外掉出来的东西」（本模组的说法：中途损毁的产物）。</p>
+     *
+     * <p>空结果（{@code ItemStack.EMPTY}，即 datagen 还留着 id 的形态）会被过滤掉 ——
+     * {@code getRollableResults()} 只是原样返回 {@code results}，不滤空，所以这里自己滤；
+     * 否则 JEI 会画一个空槽（悬停时只剩「概率：N%」），或被当成「第 1 种副产物」。</p>
+     */
+    public static List<ProcessingOutput> stepByproducts(ProcessingRecipe<?, ?> recipe) {
+        List<ProcessingOutput> all = recipe.getRollableResults();
+        if (all.size() <= 1) {
+            return List.of();
+        }
+        List<ProcessingOutput> byproducts = new ArrayList<>();
+        for (int i = 1; i < all.size(); i++) {
+            ProcessingOutput output = all.get(i);
+            if (!output.getStack().isEmpty()) {
+                byproducts.add(output);
+            }
+        }
+        return byproducts;
+    }
+
+    /**
+     * 这一步的 {@code results} 最多能写几条（含 {@code results[0]} 过渡物品）。
+     *
+     * <p>对应 {@code ProcessingRecipe#getMaxOutputCount()} 的<b>各配方类实际取值</b>。
+     * 不能在别的包里直接调那个方法 —— 它是 {@code protected}，而 {@code ProcessingRecipe}
+     * 在 {@code com.simibubi.create} 包里，本模组的 {@code com.alben.createhandmade} 包
+     * 既不是子类也不是同包，不满足访问条件（试过，编译期报
+     * "getMaxOutputCount() 在 ProcessingRecipe 中是 protected 访问控制"）。</p>
+     *
+     * <p>所以这里按 instanceof 把各子类自己重写的值列出来 ——
+     * <b>与各 {@code HandMade*Recipe#getMaxOutputCount()} 保持同步</b>：
+     * 改那边时记得改这里（数值有出入时 {@code warnAboutOutputLimit} 会报一个不存在的超限/漏报）。
+     * {@code validate()} 里的判定仍然以子类为准，这里只用于加载期提示。</p>
+     */
+    public static int stepOutputLimit(ProcessingRecipe<?, ?> recipe) {
+        if (recipe instanceof HandMadePressingRecipe) {
+            return 2;
+        }
+        if (recipe instanceof HandMadeCuttingRecipe
+                || recipe instanceof HandMadeFillingRecipe
+                || recipe instanceof HandMadeApplicationRecipe) {
+            return 4;
+        }
+        if (recipe instanceof HandMadeCrushingRecipe) {
+            return 7;
+        }
+        if (recipe instanceof HandMadeBellowsRecipe) {
+            return 12;
+        }
+        // 不是本模组的步骤类（比如误写的 create:pressing）—— 不猜，返回 Integer.MAX_VALUE 放过。
+        return Integer.MAX_VALUE;
     }
 }

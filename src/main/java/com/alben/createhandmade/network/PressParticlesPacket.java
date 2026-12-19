@@ -29,7 +29,12 @@ public record PressParticlesPacket(BlockPos pos, List<ItemStack> stacks, Particl
                     ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), PressParticlesPacket::stacks,
                     ByteBufCodecs.VAR_INT, p -> p.style().ordinal(),
                     (pos, stacks, ordinal) -> new PressParticlesPacket(pos, stacks,
-                            ParticleStyle.values()[ordinal])
+                            // ★ 越界保护：ordinal 未校验就下标 ParticleStyle.values()
+                            //   会抛 ArrayIndexOutOfBoundsException（损坏/版本不匹配的服务端包）。
+                            //   回落到 DEPLOY，不因一个枚举号丢掉整个包。
+                            ordinal >= 0 && ordinal < ParticleStyle.values().length
+                                    ? ParticleStyle.values()[ordinal]
+                                    : ParticleStyle.DEPLOY)
             );
 
     @Override

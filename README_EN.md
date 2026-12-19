@@ -25,10 +25,11 @@ An addon for [Create](https://www.curseforge.com/minecraft/mc-mods/create) that 
 | **Infusion Gun** | Extract / inject fluids, supports item filling recipes |
 | **Bellows** | Apply fan processing via an offhand medium (blasting / smoking / haunting / splashing) — works on depots, belts and **items dropped on the ground** (one item per puff by default, whole stack via config) |
 | **Hand Saw** | Cutting, tree felling, stripping, scraping |
+| **Crafting Glove** | Lay ingredients out on horizontally connected Depots and charge-release to craft (vanilla + mechanical crafting); the result goes to the player |
 
 ## Handcrafted Assembly (hand-only production line)
 
-The eight tools can also be chained into a multi-step line **only hand tools can advance**:
+The nine tools can also be chained into a multi-step line **only hand tools can advance**:
 
 - Recipe type `create_hand_made:hand_sequenced_assembly` — **Create's machines cannot see it at all**
   (they only query `create:sequenced_assembly`); only the matching hand tool advances the
@@ -80,8 +81,8 @@ shorthands); for **probabilistic outputs**, install KubeJS Create and use `Creat
 ## For Mod Authors (Java API)
 
 Since 0.6.2 the mod exposes a Java interop layer: the stable entry point is
-`com.alben.createhandmade.api.CreateHandMadeApi` (`API_VERSION = 1`), plus 41 directly exposed
-`public static` tool methods. There is no public Maven — depend on a local jar with `compileOnly`
+`com.alben.createhandmade.api.CreateHandMadeApi` (`API_VERSION = 3`), plus the
+`public static` methods exposed directly on the tool classes. There is no public Maven — depend on a local jar with `compileOnly`
 and guard with `ModList.get().isLoaded("create_hand_made")`; **do not make it a hard dependency**.
 
 Three non-negotiable rules: **never call client-side**, **never call twice for one interaction**
@@ -89,7 +90,7 @@ Three non-negotiable rules: **never call client-side**, **never call twice for o
 
 | Document | Contents |
 |---|---|
-| [Java API reference](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/JAVA_API.md) | Stable entry point method by method, the 41 exposed methods grouped by tool, the three rules, pitfalls, minimal integration example |
+| [Java API reference](https://github.com/Mr-HorseDuck/create-hand-made/blob/main/docs/JAVA_API.md) | Stable entry point method by method, the exposed tool-class methods grouped by tool, the three rules, pitfalls, minimal integration example |
 
 ## Roadmap
 

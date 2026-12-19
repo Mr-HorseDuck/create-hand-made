@@ -2,6 +2,7 @@ package com.alben.createhandmade.item;
 
 import java.util.Objects;
 
+import com.alben.createhandmade.ServerConfig;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -9,7 +10,22 @@ import net.neoforged.neoforge.fluids.FluidStack;
 
 public record InfusionGunContents(FluidStack fluid) {
 
-    public static final int CAPACITY = 1000;
+    /** 配置未加载或读取失败时的兜底容量（mB）。 */
+    public static final int DEFAULT_CAPACITY = 1000;
+
+    /**
+     * 当前灌注枪容量（mB）。读 {@code tools.infusion_gun.capacity}。
+     *
+     * <p>SERVER 配置在客户端只是服务端同步来的镜像；物品图标上的液面按本地值画，
+     * 少数情况下可能和服务端实际容量有偏差。玩法逻辑（装液 / 上限判断）总在服务端执行。</p>
+     */
+    public static int capacity() {
+        try {
+            return ServerConfig.INSTANCE.infusionGunCapacity.get();
+        } catch (Throwable t) {
+            return DEFAULT_CAPACITY;
+        }
+    }
 
     public static final Codec<InfusionGunContents> CODEC =
             FluidStack.OPTIONAL_CODEC.xmap(InfusionGunContents::new, InfusionGunContents::fluid);
@@ -56,7 +72,7 @@ public record InfusionGunContents(FluidStack fluid) {
     }
 
     public int remaining() {
-        return CAPACITY - fluid.getAmount();
+        return capacity() - fluid.getAmount();
     }
 
     /**
@@ -70,7 +86,7 @@ public record InfusionGunContents(FluidStack fluid) {
         }
 
         int current = fluid.isEmpty() ? 0 : fluid.getAmount();
-        int space = CAPACITY - current;
+        int space = capacity() - current;
         if (space <= 0) return this;
 
         int toAdd = Math.min(space, added.getAmount());

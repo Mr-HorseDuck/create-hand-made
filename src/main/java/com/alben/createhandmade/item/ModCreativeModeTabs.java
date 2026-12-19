@@ -33,6 +33,7 @@ public class ModCreativeModeTabs {
                         output.accept(ModItems.INFUSION_GUN.get());
                         output.accept(ModItems.BELLOWS.get());
                         output.accept(ModItems.HAND_SAW.get());
+                        output.accept(ModItems.CRAFTING_GLOVE.get());
                         output.accept(ModItems.HANDBOOK.get());
 
                         // 「批量加工」附魔书 1~3 级：附魔本身是宝藏附魔（附魔台不出），

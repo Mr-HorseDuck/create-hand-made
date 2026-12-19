@@ -20,11 +20,12 @@ public class CreateHandMadeClient {
     public CreateHandMadeClient(ModContainer container) {
 
 
-        // 配置界面：默认 Create（catnip）风格 + 我们的中文标签（见 HandMadeConfigScreen），
-        // 玩家可以在两处切回 NeoForge 原生界面（原版的列表编辑器能编辑 bellows_type_overrides）。
+        // 配置界面：默认 NeoForge 原生界面（列表编辑器能编辑 bellows_type_overrides，且是
+        // Mods → Config 的惯常入口）；Client 配置里 use_create_style=true 时改用 Create（catnip）
+        // 风格 + 我们的中文标签（见 HandMadeConfigScreen）。
         container.registerExtensionPoint(IConfigScreenFactory.class, (modContainer, parent) -> {
-            // 标题界面下 SERVER 配置还没加载（要进世界才有），此时我们的界面读不到值，
-            // 交回 NeoForge 默认界面去显示「未加载」提示 —— 与换成 Create 界面之前的行为一致。
+            // 标题界面下 SERVER 配置还没加载（要进世界才有），此时 Create 风格界面读不到值，
+            // 交回 NeoForge 默认界面去显示「未加载」提示。
             if (ServerConfig.SPEC.isLoaded() && ClientConfig.INSTANCE.useCreateStyle.get())
                 return HandMadeConfigScreen.create(parent);
 

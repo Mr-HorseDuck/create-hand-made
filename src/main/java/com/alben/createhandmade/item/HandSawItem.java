@@ -4,6 +4,7 @@ import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.ModDataComponents;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.recipe.HandMadeCuttingRecipe;
+import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
@@ -39,6 +40,7 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.SingleItemRecipe;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
@@ -55,6 +57,7 @@ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.ItemAbility;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -63,6 +66,7 @@ import net.neoforged.neoforge.items.wrapper.RecipeWrapper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -71,6 +75,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 @EventBusSubscriber
@@ -201,6 +206,20 @@ public class HandSawItem extends Item {
                     SoundSource.PLAYERS, 1f,
                     0.7f + player.level().random.nextFloat() * 0.2f);
         }
+    }
+
+    // ================= 退服清理 =================
+
+    /**
+     * 退服时清掉切削态与待砍目标。这些静态集合不随玩家对象销毁；
+     * 不清的话换存档/重进同一存档时 UUID 还在，会「一进服就在单手锯贴图 / 残留待砍位置」。
+     */
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() == null) return;
+        UUID id = event.getEntity().getUUID();
+        CUTTING_PLAYERS.remove(id);
+        FELL_PENDING.remove(id);
     }
 
     // ================= 方块真正被挖碎时：判定并触发整树砍伐 =================
@@ -400,12 +419,38 @@ public class HandSawItem extends Item {
 
     // ================= 切削执行 =================
 
-    public static void executeCut(Level level, Player player, ItemStack saw) {
+    /** 旧签名：返回是否成功。 */
+    public static boolean executeCut(Level level, Player player, ItemStack saw) {
+        return executeCut(level, player, saw, false).isSuccess();
+    }
+
+    /**
+     * 手锯切削一次（批量附魔时连切 N 份）。
+     *
+     * @param simulate true = 只判定、不消耗副手、不伤背包、不掉产物；
+     *                 要求副手有可切物品且至少有一条切削配方。
+     */
+    public static com.alben.createhandmade.api.HandMadeResult executeCut(Level level, Player player,
+                                                                         ItemStack saw, boolean simulate) {
+        if (level == null || player == null || saw == null || saw.isEmpty()) {
+            return com.alben.createhandmade.api.HandMadeResult.NO_INPUT;
+        }
+        if (level.isClientSide) {
+            return com.alben.createhandmade.api.HandMadeResult.CLIENT_SIDE;
+        }
+
         ItemStack first = player.getOffhandItem();
-        if (first.isEmpty()) return;
+        if (first.isEmpty()) {
+            return com.alben.createhandmade.api.HandMadeResult.NO_INPUT;
+        }
 
         List<RecipeHolder<? extends Recipe<?>>> recipes = getCuttingRecipes(level, first);
-        if (recipes.isEmpty()) return;
+        if (recipes.isEmpty()) {
+            return com.alben.createhandmade.api.HandMadeResult.NO_RECIPE;
+        }
+        if (simulate) {
+            return com.alben.createhandmade.api.HandMadeResult.SUCCESS;
+        }
 
         int index = saw.getOrDefault(ModDataComponents.HAND_SAW_RECIPE_INDEX.get(), 0);
         if (index >= recipes.size()) index = 0;
@@ -414,7 +459,8 @@ public class HandSawItem extends Item {
 
         // ★ 批量加工附魔：一次结算连切 N 份（2/4/8），耐久仍只扣 1 点。
         //   只作用于副手那一摞：物品一旦换了、或那摞切空，就提前停（不跨堆叠）。
-        int batch = BatchCrafting.batchSize(level, saw);
+        //   配置 tools.hand_saw.process_full_stack 打开时整组处理（对应 Create 的 bulkCutting）。
+        int batch = fullStackBatch(level, saw, first);
         for (int i = 0; i < batch; i++) {
             ItemStack off = player.getOffhandItem();
             if (off.isEmpty() || !ItemStack.isSameItemSameComponents(off, first)) break;
@@ -456,12 +502,116 @@ public class HandSawItem extends Item {
         }
 
         saw.hurtAndBreak(1, player, LivingEntity.getSlotForHand(player.getUsedItemHand()));
+        com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.HAND_SAW, level,
+                player.blockPosition(), saw, first.copyWithCount(1));
 
         level.playSound(null, player.blockPosition(), SoundEvents.WOOD_BREAK,
                 SoundSource.PLAYERS, 0.7f, 1.2f);
+        return com.alben.createhandmade.api.HandMadeResult.SUCCESS;
+    }
+
+    /**
+     * 一次切削吃几件：默认看「批量加工」附魔（1 / 2 / 4 / 8）；
+     * 配置 {@code tools.hand_saw.process_full_stack} 打开时整组（对应 Create 的 {@code bulkCutting}）。
+     */
+    private static int fullStackBatch(Level level, ItemStack saw, ItemStack input) {
+        if (ServerConfig.INSTANCE.handSawProcessFullStack.get()) {
+            return Math.max(1, input.getCount());
+        }
+        return BatchCrafting.batchSize(level, saw);
+    }
+
+    // ================= 切削配方缓存 =================
+    // getCuttingRecipes 的调用点很密：每次右键、每个切削周期、HUD、传送带逐物品、
+    // 女仆行为都会调用；一次调用要遍历全套 CUTTING 配方做 matches，还要分配
+    // ItemStackHandler / RecipeWrapper。这里按「输入物品」做结果缓存。
+    //
+    // 键里带 RecipeManager 身份：单人客户端/服务端线程各持不同的 manager，
+    // 不能"manager 变了就整表清"。过滤表版本号 revision 变化（数据包/脚本重载、
+    // 过滤器增删）时整表清空，键里也带上它，避免并发下旧表误命中。
+    //
+    // ItemStack 没有覆写 equals/hashCode（1.21.1 只有 matches / hashItemAndComponents），
+    // 所以键必须用值语义比较，不能直接拿 copyWithCount(1) 的引用做键。
+
+    private static final int CUTTING_CACHE_MAX = 512;
+    private static final Map<CuttingKey, List<RecipeHolder<? extends Recipe<?>>>> CUTTING_CACHE =
+            new ConcurrentHashMap<>();
+    private static final Object CUTTING_CACHE_REVISION_LOCK = new Object();
+    private static volatile int cuttingCacheRevision = Integer.MIN_VALUE;
+
+    private static final class CuttingKey {
+        private final RecipeManager manager;
+        private final int revision;
+        private final ItemStack input;
+        private final int hash;
+
+        private CuttingKey(RecipeManager manager, int revision, ItemStack input, boolean copy) {
+            this.manager = manager;
+            this.revision = revision;
+            // 入表时拷贝一份并归一数量，防止调用方随后改动原栈；查询探测键可以省这次拷贝。
+            this.input = copy ? input.copyWithCount(1) : input;
+            int h = System.identityHashCode(manager);
+            h = 31 * h + revision;
+            h = 31 * h + ItemStack.hashItemAndComponents(this.input);
+            this.hash = h;
+        }
+
+        private static CuttingKey lookup(RecipeManager manager, int revision, ItemStack input) {
+            return new CuttingKey(manager, revision, input, false);
+        }
+
+        private static CuttingKey store(RecipeManager manager, int revision, ItemStack input) {
+            return new CuttingKey(manager, revision, input, true);
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof CuttingKey other)) return false;
+            return manager == other.manager
+                    && revision == other.revision
+                    && ItemStack.isSameItemSameComponents(input, other.input);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
     }
 
     public static List<RecipeHolder<? extends Recipe<?>>> getCuttingRecipes(Level level, ItemStack input) {
+        if (level == null || input == null || input.isEmpty()) return List.of();
+
+        RecipeManager manager = level.getRecipeManager();
+        int revision = HandMadeRecipeFilters.revision();
+
+        if (revision != cuttingCacheRevision) {
+            synchronized (CUTTING_CACHE_REVISION_LOCK) {
+                if (revision != cuttingCacheRevision) {
+                    CUTTING_CACHE.clear();
+                    cuttingCacheRevision = revision;
+                }
+            }
+        }
+
+        CuttingKey lookup = CuttingKey.lookup(manager, revision, input);
+        List<RecipeHolder<? extends Recipe<?>>> cached = CUTTING_CACHE.get(lookup);
+        if (cached != null) return cached;
+
+        List<RecipeHolder<? extends Recipe<?>>> computed = Collections.unmodifiableList(
+                new ArrayList<>(computeCuttingRecipes(level, input)));
+
+        // 简单限长：条目到顶就整体清空，不做 LRU（物品种类不应无上限增长）
+        if (CUTTING_CACHE.size() >= CUTTING_CACHE_MAX) {
+            CUTTING_CACHE.clear();
+        }
+        CuttingKey storeKey = CuttingKey.store(manager, revision, input);
+        List<RecipeHolder<? extends Recipe<?>>> raced = CUTTING_CACHE.putIfAbsent(storeKey, computed);
+        return raced != null ? raced : computed;
+    }
+
+    /** 真正干活的部分：不缓存，只由 {@link #getCuttingRecipes} 在未命中时调用。 */
+    private static List<RecipeHolder<? extends Recipe<?>>> computeCuttingRecipes(Level level, ItemStack input) {
         if (input.isEmpty()) return List.of();
 
         // ★ 序列组装不走配方池：它需要按「输入 + 中间物品」的组装进度解析，
@@ -490,9 +640,9 @@ public class HandSawItem extends Item {
 
         List<RecipeHolder<? extends Recipe<?>>> result = new ArrayList<>();
 
-        ItemStackHandler handler = new ItemStackHandler(1);
-        handler.setStackInSlot(0, input.copyWithCount(1));
-        RecipeWrapper wrapper = new RecipeWrapper(handler);
+        // 只有候选配方需要匹配时才创建单槽容器与 wrapper（L3 独占 / Cutting 都可能命中）。
+        ItemStackHandler handler = null;
+        RecipeWrapper wrapper = null;
 
         // 候选集改由统一配方池提供；匹配判定仍在本类。
         // 这里用 instanceof 取出具体的 CuttingRecipe 再调 matches：
@@ -507,12 +657,22 @@ public class HandSawItem extends Item {
             // L3 独占配方（切削家族）：只认归属手锯的那些
             if (holder.value() instanceof HandMadeCuttingRecipe exclusive) {
                 if (exclusive.getTool() != HandMadeTool.HAND_SAW) continue;
+                if (wrapper == null) {
+                    handler = new ItemStackHandler(1);
+                    handler.setStackInSlot(0, input.copyWithCount(1));
+                    wrapper = new RecipeWrapper(handler);
+                }
                 if (!exclusive.matches(wrapper, level)) continue;
                 result.add(holder);
                 continue;
             }
 
             if (!(holder.value() instanceof CuttingRecipe cuttingRecipe)) continue;
+            if (wrapper == null) {
+                handler = new ItemStackHandler(1);
+                handler.setStackInSlot(0, input.copyWithCount(1));
+                wrapper = new RecipeWrapper(handler);
+            }
             if (!cuttingRecipe.matches(wrapper, level)) continue;
             result.add(holder);
         }

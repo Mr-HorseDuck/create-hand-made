@@ -1,5 +1,7 @@
 package com.alben.createhandmade.recipe;
 
+import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.ServerConfig;
 import com.simibubi.create.AllRecipeTypes;
 import com.simibubi.create.content.fluids.potion.PotionMixingRecipes;
 import com.simibubi.create.content.fluids.transfer.FillingRecipe;
@@ -97,6 +99,7 @@ public final class HandMadeRecipePool {
                     case STIRRING_STAFF_AUTO_BREWING -> collectStirringStaffAutoBrewing(level);
                     case POINTER -> collectPointer(level);
                     case INFUSION_GUN -> collectInfusionGun(level);
+                    case CRAFTING_GLOVE -> collectCraftingGlove(level);
                 };
 
         // L3：独占配方（create_hand_made:tool_recipe）。与 Create 类型分开收集、按 tool 字段分派。
@@ -106,13 +109,30 @@ public final class HandMadeRecipePool {
             collectExclusiveRecipes(tool, level, base);
         }
 
+        int beforeAppend = base.size();
         base = HandMadeRecipeRegistry.appendExclusive(tool, base);
 
         // L2：数据包过滤层。放在最后一步，所以连独占追加进来的配方也能被数据包禁用。
         // 只影响本模组工具的读取 —— 被禁用的配方仍完整留在 RecipeManager 里，Create 机器照常可用。
+        int beforeFilter = base.size();
         base.removeIf(holder -> HandMadeRecipeFilters.isDisabled(tool, holder.id()));
+        verboseRecipe("getBaseRecipes " + tool + ": collected=" + beforeAppend
+                + ", afterExclusive=" + beforeFilter + ", afterL2Filter=" + base.size());
+        CreateHandMade.debug("getBaseRecipes {}: {} -> {} (L2 filter {} -> {})",
+                tool, beforeAppend, base.size(), beforeFilter, base.size());
 
         return base;
+    }
+
+    /** 配方查询详细日志，仅当 {@code debug.verbose_recipe = true} 时输出。 */
+    private static void verboseRecipe(String message) {
+        try {
+            if (ServerConfig.SPEC.isLoaded() && ServerConfig.INSTANCE.debugVerboseRecipe.get()) {
+                CreateHandMade.LOGGER.info("[HandMade-Debug] {}", message);
+            }
+        } catch (Throwable ignored) {
+            // 配置未加载：静默
+        }
     }
 
     /**
@@ -577,6 +597,62 @@ public final class HandMadeRecipePool {
                 result.add(holder);
             }
         }
+        return result;
+    }
+
+    // ==================================================================
+    // 合成手套 (CraftingGloveItem)
+    // ==================================================================
+
+    /**
+     * 合成手套 · 网格合成。
+     *
+     * <p><b>与 Create 动力合成器（Mechanical Crafter）的对应关系：</b>Create 在
+     * {@code RecipeGridHandler#tryToApplyRecipe} 里按「先 {@code RecipeType.CRAFTING}
+     * （原版有序/无序），再 {@code create:mechanical_crafting}」两段查配方，本方法按同样
+     * 的顺序返回候选，所以“同一份摆法同时命中两类配方时谁先被选中”与 Create 一致。</p>
+     *
+     * <p><b>烟花限制：</b>Create 在 {@code isRecipeAllowed} 里对 {@code FireworkRocketRecipe}
+     * 加了一条「原料种类不超过配置上限」的限制；本模组不抄它 —— 手套一次只做一份（批量加工
+     * 附魔除外），不存在 Create 动力合成器那种"一次合 7 份烟花"的组合爆炸风险。</p>
+     *
+     * <p><b>automation 过滤（{@code shouldIgnoreInAutomation}）同样不做：</b>
+     * 那一步是 Create 给机器留的出口（让某些配方不进自动化）。手套是手工工具，和 JEI
+     * 展示的候选集保持一致更有用 —— 与 {@link #collectPressHammerAutoSquare} 的取舍相同。</p>
+     *
+     * <p><b>独占（L3）配方：</b>{@link HandMadeRecipeTypes#CRAFTING_GLOVE_RECIPE} 类型下的
+     * {@link HandMadeCraftingGloveRecipe} 在最后追加 —— 它们与原版/ Create 配方一样进同一个
+     * 候选集，但 Create 的机器永远读不到。</p>
+     *
+     * <p><b>JEI：</b>本方法返回的 {@code CraftingRecipe} 直接作为 JEI 类别的配方源
+     * （手套类别显示的是 {@code CraftingRecipe}，JEI 原生就能画网格）。</p>
+     */
+    private static List<RecipeHolder<?>> collectCraftingGlove(Level level) {
+        List<RecipeHolder<?>> result = new ArrayList<>();
+
+        // ① 原版有序 / 无序（含其它模组写进 minecraft:crafting 的配方）
+        for (RecipeHolder<?> holder : recipesOfType(level, RecipeType.CRAFTING)) {
+            if (holder.value() instanceof CraftingRecipe && !(holder.value() instanceof MechanicalCraftingRecipe)) {
+                result.add(holder);
+            }
+        }
+
+        // ② Create 机械合成配方（create:mechanical_crafting）
+        for (RecipeHolder<?> holder : recipesOfType(level, AllRecipeTypes.MECHANICAL_CRAFTING.getType())) {
+            if (holder.value() instanceof MechanicalCraftingRecipe) {
+                result.add(holder);
+            }
+        }
+
+        // ③ L3 独占（create_hand_made:crafting_glove_recipe）
+        //    不进 supportsExclusiveRecipes（那份清单管的是 tool_recipe 的 tool 字段）；
+        //    本类型自己有独立的 RecipeType，所以在这里按 type 收。
+        for (RecipeHolder<?> holder : recipesOfType(level, HandMadeRecipeTypes.CRAFTING_GLOVE_RECIPE.getType())) {
+            if (holder.value() instanceof HandMadeCraftingGloveRecipe) {
+                result.add(holder);
+            }
+        }
+
         return result;
     }
 

@@ -60,7 +60,9 @@ public class HandMadeFillingRecipe extends StandardProcessingRecipe<RecipeInput>
      */
     @Override
     public boolean matches(RecipeInput input, Level level) {
-        return !ingredients.isEmpty() && ingredients.get(0).test(input.getItem(0));
+        // ★ 也要判 input 为空：size()==0 的 RecipeInput（CraftingInput.EMPTY、自定义空 wrapper）
+        //   会让 input.getItem(0) 抛 IndexOutOfBoundsException（同包 Milling/Cutting/Pressing 都判了）。
+        return !input.isEmpty() && !ingredients.isEmpty() && ingredients.get(0).test(input.getItem(0));
     }
 
     /**
@@ -82,10 +84,25 @@ public class HandMadeFillingRecipe extends StandardProcessingRecipe<RecipeInput>
         return 1;
     }
 
-    /** 与 {@code FillingRecipe.getMaxOutputCount()} 一致（{@code FillingRecipe.java:44-47}）。 */
+    /**
+     * 上限<b>不照抄</b> {@code FillingRecipe.getMaxOutputCount()}（那个是 1）。
+     *
+     * <p><b>为什么放宽到 4</b>：本类也会作为序列组装（{@code hand_sequenced_assembly}）的一步被引用
+     * （{@code infusion_gun} 工具 + {@code tool_recipe} 类型）。序列组装推进时，步骤配方的
+     * {@code results[0]} 会被强制替换成「推进后的过渡物品」
+     * （{@code ProcessingRecipe#enforceNextResult} 那条），<b>之后的结果才是副产物</b>
+     * （{@code results[1..]}，带 {@code chance} 的概率掉落）。
+     * 上限若是 1，就一条副产物都写不了 —— 步骤配方的
+     * {@code validate()} 会直接抛 {@code "Recipe has more item outputs (2) than supported (1)"}，
+     * 整条序列组装配方加载失败，JEI 和游戏内都消失（T27 就是踩的这个坑）。</p>
+     *
+     * <p>选 4：与同家族的 {@code HandMadeApplicationRecipe} / {@code HandMadeCuttingRecipe} 同档，
+     * 够写「过渡物品 + 3 条副产物」。这个值只用于 {@link #validate()} 的候选校验
+     * （配方加载期），不影响任何运行期行为 —— 消费走 {@code rollResults}，不做数量校验。</p>
+     */
     @Override
     protected int getMaxOutputCount() {
-        return 1;
+        return 4;
     }
 
     /** 与 {@code FillingRecipe.getMaxFluidInputCount()} 一致（{@code FillingRecipe.java:49-52}）。 */

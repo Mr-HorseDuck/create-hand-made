@@ -30,9 +30,13 @@ public class BellowsCookingCategory extends CreateRecipeCategory<AbstractCooking
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, AbstractCookingRecipe recipe, IFocusGroup focuses) {
         // 输入槽
-        builder.addSlot(RecipeIngredientRole.INPUT, 27, 51)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        // 判空：畸形/第三方生成的「空原料」配方会让 get(0) 抛 IndexOutOfBoundsException，
+        // 异常冒到 JEI 的 PluginCaller 会被吞掉，把**整份**注册当成插件失败跳过（不只是这一页）。
+        if (!recipe.getIngredients().isEmpty()) {
+            builder.addSlot(RecipeIngredientRole.INPUT, 27, 51)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(recipe.getIngredients().get(0));
+        }
 
         // ★ 介质催化剂槽（输入槽上方）
         List<ItemStack> media = mediaSupplier.get();

@@ -27,9 +27,10 @@
 
 JEI 的分类显示的是同一份候选集，所以上面三层的结果在 JEI 里同样可见。
 
-> **L3 分两种**：`create_hand_made:tool_recipe`（**8 个 id / 7 个工具** —— `press_hammer_basin` 与 `press_hammer_depot`
-> 是同一个物品"冲压锤"的两个使用场景）与 `create_hand_made:bellows_recipe`（**风箱**，独立 RecipeType、独立字段 `fan_type`）。
-> 两种 L3 的**匹配顺序相反**，见「两种 L3 的匹配顺序（重要）」。
+> **L3 一共四种 type**：`create_hand_made:tool_recipe`（**8 个 id / 7 个工具** —— `press_hammer_basin` 与 `press_hammer_depot`
+> 是同一个物品"冲压锤"的两个使用场景）、`bellows_recipe`（**风箱**，独立 RecipeType、独立字段 `fan_type`）、
+> `stonecutting_recipe`（**手锯切石**）、`crafting_glove_recipe`（**合成手套**）。
+> 各种 L3 的**匹配顺序不同**，见「两种 L3 的匹配顺序（重要）」。
 
 > **另有第三种 L3 形态**：`create_hand_made:hand_sequenced_assembly` —— 它不是一步配方，而是
 > 一条**容器配方**，`sequence` 里引用多条 `tool_recipe` 或 `bellows_recipe`。它不属于上表的三层模型
@@ -144,6 +145,7 @@ Create 的机器查询的是 `create:compacting` / `create:mixing` 等自己的�
 | --- | --- |
 | ✅ 支持（`tool_recipe`） | `press_hammer_basin`、`press_hammer_depot`、`stirring_staff`、`mortar`、`crusher_mortar`、`hand_saw`、`infusion_gun`、`pointer` —— 共 **8 个 id / 7 个工具**（`press_hammer_basin` 与 `press_hammer_depot` 属同一个物品：冲压锤） |
 | ✅ 支持（另一种 L3） | `hand_saw_stonecutting` —— 它**不用** `tool_recipe`，走自己的 `create_hand_made:stonecutting_recipe`（见「手锯切石独占配方」一节）。所以它不在下面那张 8 个 id 的家族分派表里 |
+| ✅ 支持（另一种 L3） | 合成手套 —— 它**不用** `tool_recipe`，走自己的 `create_hand_made:crafting_glove_recipe`（见「合成手套独占配方」一节）。它不在下面那张 8 个 id 的家族分派表里 |
 | ❌ 不涉及 | 风箱（它有自己的 `create_hand_made:bellows_recipe`，见下一节）；`press_hammer_auto_square`、`stirring_staff_auto_shapeless`（这两类源自 `minecraft:crafting`）；`stirring_staff_auto_brewing`（运行时生成） |
 
 原因：
@@ -151,6 +153,7 @@ Create 的机器查询的是 `create:compacting` / `create:mixing` 等自己的�
 - **支持的那 8 个 id（7 个工具）**各有一个继承 Create 对应配方类的 L3 配方类，并用接受自定义 `IRecipeTypeInfo` 的构造把自己挂到 `create_hand_made:tool_recipe` 上：`HandMadeToolRecipe extends BasinRecipe`、`HandMadeCrushingRecipe extends AbstractCrushingRecipe`、`HandMadePressingRecipe` / `HandMadeCuttingRecipe` / `HandMadeFillingRecipe` / `HandMadeApplicationRecipe extends StandardProcessingRecipe`。Create 的 `BasinRecipe` 只把该构造留成 `protected`（子类可用），其余家族在 `StandardProcessingRecipe` / `AbstractCrushingRecipe` 上是 `public`；配方类型由本模组自己的 `IRecipeTypeInfo` 提供，所以 `getType()` 返回的是 `create_hand_made:tool_recipe`。
 - **风箱不涉及 `tool_recipe`**：它没有 `tool_id`，独占配方走自己的 `create_hand_made:bellows_recipe`（`fan_type` 字段 + 副手介质匹配，见下一节）。
 - **手锯切石不涉及 `tool_recipe`**：它的配方类继承的是原版 `SingleItemRecipe`，而 `tool_recipe` 的 serializer 整体建立在 Create 的 `StandardProcessingRecipe` 上（codec 的返回类型就是它），两者无法共用一条解析路径 —— 所以照 `bellows_recipe` 的先例另立 `create_hand_made:stonecutting_recipe`。
+- **合成手套不涉及 `tool_recipe`**：它的配方类继承的是原版 `ShapedRecipe`（`HandMadeCraftingGloveRecipe`），同样对不上 `tool_recipe` 的处理配方 codec —— 照 `stonecutting_recipe` 的先例另立 `create_hand_made:crafting_glove_recipe`。
 - **3 个 auto 类别不涉及**：`press_hammer_auto_square` 与 `stirring_staff_auto_shapeless` 是从 `minecraft:crafting` 派生的展示类别（原料来自普通工作台配方），`stirring_staff_auto_brewing` 由代码在运行时生成 —— 三者都不是数据包里的处理配方，所以没有"独占配方"可言。
 
 ### 数据包方式
@@ -272,6 +275,8 @@ ServerEvents.recipes(event => {
   - `count` 与 `chance` 正交：`CreateItem.of('3x minecraft:gold_nugget', 0.5)` 是**每一个**各掷一次
     （Create 的 `ProcessingOutput#rollOutput` 行为），不是"3 个一起出或一起不出"。
 - 链式函数：`.heated()`、`.superheated()`、`.processingTime(n)`，也可以直接写 `heat_requirement` 键。
+  1.21.1 上产物概率使用 KubeJS Create 自带的原生组件 `create:processing_output`（codec 是 Create 的
+  `ProcessingOutput.CODEC_NEW`）；本模组不再注册自己的 `create_hand_made:processing_output`。
   `.processingTime(n)` 只对 basin / crushing / cutting 有效（见上面的矩阵），其它家族写了会在加载期报错。
 
 > **KubeJS Create 是可选的**：`CreateItem` 与工具专属简写都由它提供（`CreateItem` 是它注入的脚本全局名，
@@ -387,6 +392,11 @@ Create 的鼓风机查的是 `create:blasting` / `create:smoking` / `create:haun
 
 > 介质清单不是写死的：它与风箱的介质表（`bellows_media` 数据包 + Create 的触媒标签自动发现）一致，
 > 与现有 4 个风箱 JEI 类别里显示的介质相同。
+>
+> ⚠ **`tools.bellows.vanilla_fan_only = true`** 时只认 Create 原版 4 种（`blasting` / `smoking` /
+> `haunting` / `splashing`）：第三方鼓风类型（含 `dndesires:*`、`create_dragons_plus:*` 等）
+> 连同 `bellows_media` 里写给第三方的条目都**不再解析**，`fan_type` 写第三方 id 的配方会直接失效。
+> 这是给普通玩家的兼容性逃生舱（装了鼓风扩展模组却被它干扰时用一行配置回到原版行为）。
 
 ### 数据包方式
 
@@ -537,6 +547,137 @@ ServerEvents.recipes(event => {
 
 ---
 
+## 合成手套独占配方（`create_hand_made:crafting_glove_recipe`）
+
+合成手套的 **L3** 类型：
+
+```
+create_hand_made:crafting_glove_recipe
+```
+
+Create 的**动力合成器**（`create:mechanical_crafting`）与**工作台**（`minecraft:crafting`）都**永远看不到**这个类型下的配方 —— 只有合成手套会读到它们。
+
+### 覆盖范围
+
+| | 说明 |
+| --- | --- |
+| ✅ 支持 | 合成手套（唯一使用者）。整个 type 就是手套专用，所以**没有 `tool` 字段** |
+| ❌ 不涉及 | 其它手搓工具；`tool_recipe` 家族（本类型**不在** `supportsExclusiveRecipes` / `familyOf` 里） |
+
+### 字段
+
+JSON 形状与**原版有序配方 `minecraft:crafting_shaped` 完全一致**（本模组直接复用原版的 `ShapedRecipe.Serializer` 编解码），额外多一个可选字段：
+
+| 字段 | 必填 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `pattern` | ✅ | 字符串数组 | 同原版，最多 3×3 行的形状（如 `["ABA", "BBB"]`） |
+| `key` | ✅ | 对象 | 同原版，把 `pattern` 里的字符映射到原料（`{ "item": ... }` / `{ "tag": ... }`） |
+| `result` | ✅ | 物品栈 | `{ "id": ..., "count": ... }`，`count` 缺省 1 |
+| `group` | ❌ | 字符串 | 同原版，可选分组字段 |
+| `category` | ❌ | 字符串 | 同原版，`building` / `redstone` / `equipment` / `misc`（缺省 `misc`） |
+| `accept_mirrored` | ❌ | 布尔 | **默认 false**。true 时允许左右镜像匹配（与 Create 的 `accept_mirrored` 同义） |
+| `mode` | ❌ | 字符串 | **默认 `manual`**。`manual` = 手动合成 / `motorless` = 无动力合成 —— 决定这条配方出现在 JEI 的哪一页（见下「两个页」） |
+
+**没有** `tool` 字段（归属由 type 隐含），**没有** `processing_time` / `heat_requirement`。
+
+### 两个页：`manual` / `motorless`
+
+为了**方便魔改**（用户要求：「独立 L3 里面也要这样分」），L3 自己也分成两类，
+对应 JEI 的两个配方页：
+
+| `mode` | JEI 页 | 对应原版 tier |
+| --- | --- | --- |
+| `manual`（缺省） | **手动合成** | 原版 `minecraft:crafting`（有序 / 无序） |
+| `motorless` | **无动力合成** | `create:mechanical_crafting` |
+
+JEI 的两个页本身也是照 Create 的「自动合成」/「动力合成」两页抄的
+（布局沿用 Create 的网格类别，把页面右侧的**动力合成器**小图换成**置物台**，
+上面的数字表示要摆几个置物台 = 配方里非空原料的格数）。
+
+> **「手动合成」页只列 shaped + 单原料 shapeless。** 这是照抄 Create「自动合成」页
+> （`automatic_shaped`）的过滤规则 —— 多槽无序配方没有"摆法"可画，Create 也不列。
+> **但游戏里手套照样能做出多槽无序配方**（`CraftingRecipe#matches` 认 shapeless）。
+> 所以「JEI 看不到、但做得出来」是预期行为。L3 的 `manual` 配方（`ShapedRecipe` 子类）不受影响。
+
+> **本仓库里的本地测试配方**：`run/world/datapacks/chm_glove_demo/`（3 条，均 `create_hand_made:crafting_glove_recipe`）
+> —— `glove_manual_3x3`（`SSS/SIS/SSS` 石+铁 → 钻石，`mode: manual`）、
+> `glove_motorless_5x5`（5×5 铁锭 X 形 → 下界合金锭，`mode: motorless`，`accept_mirrored: true`，顺便看 JEI 的 100px 缩放）、
+> `glove_manual_2x2`（`AB/BA` 金+铁 → 绿宝石，**不写 `mode`**，测缺省回落）。
+
+### 数据包方式
+
+- 目录：`data/<你的命名空间>/recipe/<任意文件名>.json`
+- 示例，`data/mypack/recipe/handmade_my_recipe.json`：
+
+```json
+{
+  "type": "create_hand_made:crafting_glove_recipe",
+  "pattern": [
+    "ABA",
+    "BBB"
+  ],
+  "key": {
+    "A": { "item": "minecraft:stick" },
+    "B": { "item": "create:andesite_alloy" }
+  },
+  "result": { "id": "minecraft:diamond", "count": 1 },
+  "mode": "manual"
+}
+```
+
+### KubeJS 方式
+
+本模组**没有**为这个类型提供 KubeJS schema（`create_hand_made:crafting_glove_recipe` 的 `pattern` / `key`
+是二维结构，现成的 schema 组件表达不了）。想在 KubeJS 里写，用通用的 `event.custom(...)` 即可：
+
+```js
+ServerEvents.recipes(event => {
+    event.custom({
+        type: 'create_hand_made:crafting_glove_recipe',
+        pattern: ['ABA', 'BBB'],
+        key: {
+            A: { item: 'minecraft:stick' },
+            B: { item: 'create:andesite_alloy' }
+        },
+        result: { id: 'minecraft:diamond', count: 1 },
+        mode: 'motorless'   // 省略 = 'manual'
+    }).id('mypack:handmade_my_recipe')
+})
+```
+
+> 想写「原版有序 / Create 的 mechanical_crafting」配方，照常用 `event.recipes.minecraft.crafting_shaped(...)`
+> 或 `event.recipes.create.mechanical_crafting(...)` —— 手套的候选集本来就包含这两类，不需要单独的 type。
+
+### 与 L1 / L2 的关系
+
+| | 说明 |
+| --- | --- |
+| **L1 优先** | 候选集顺序是「原版 crafting → `create:mechanical_crafting` → 本 type」三者都在同一份列表里，手套取**第一条**匹配。同一形状已经有原版 / Create 配方时，想让 L3 生效必须先**用 L2 把那几条让开** |
+| **L2 可过滤** | 候选集同样出自配方池（`HandMadeRecipePool#getBaseRecipes(HandMadeTool.CRAFTING_GLOVE, level)`），在 `tool_filter/crafting_glove.json` 的 `disabled` 里写 L3 的 recipe id 即可单独禁用它 |
+| **不做 automation 过滤** | 与冲压锤一致：候选集**不**做 `shouldIgnoreInAutomation` 过滤，**不**做烟花原料数限制。**JEI 的「手动合成」页照抄 Create 的「自动合成」页**（只列 shaped + 单原料 shapeless），所以**页面上看不到的多槽无序配方，游戏里依然做得出来** |
+
+### 手套是怎么读网格的（写给整合包作者）
+
+- 原料摆在**水平相连的置物台**（同 Y、四向相邻）上；**空置物台也算连通**（BFS 会穿过它），但不贡献物品
+- **斜角不连通**：只认正交四向，对角相邻的两个置物台属于两个独立连通块
+- **每个置物台只算一件**：置物台里那一摞（`ItemStack`）只顶**一个配方格**，堆了 5 个铁锭仍然只算 1 格
+  —— 只是扣掉 1 个后还剩 4 个、可以连着合成 4 轮。混堆时以占主导的那件为准，**杂物会直接让配方失效**
+- 网格的**朝向**取玩家人物的面朝方向：`facing = player.getDirection()`、`right = facing.getClockWise()`；
+  `gx = right·pos`、`gy = -(facing·pos)`
+- 只拿**有物品**的格子定包围盒（所以空置物台不会把网格撑大）
+- **最大配方优先**：候选按「宽×高」降序试，第一条命中的就用 —— **不做小配方退化**
+  （任何多余的杂物都会使得包围盒变大、从而一条都匹配不上，这是预期行为）
+- 连通置物台数量上限读 `tools.crafting_glove.max_depots`（**默认 256**，范围 1..4096）；
+  撞上限时**只取已经连到的那一片**去查配方（BFS 层序的前 N 个），超出的置物台不参与匹配也不扣料
+- 匹配到的配方 `assemble` 后：**产物直接进玩家背包**（背包满了掉脚下）、**每个非空格扣 1 个**、
+  播冲压锤的 PRESS 粒子（每个有物品的格子各一次）+ 拾取音效（`ITEM_PICKUP`，不弹提示文字）
+- 成功才扣 1 点耐久（失败不扣）；成功音 = 皮革穿戴（pitch 1.3）+ Create 的 `CRAFTER_CRAFT`（1.15），
+  失败音 = 只有皮革低音（0.7）
+- 支持「批量加工」附魔：1 / 2 / 3 级 = 2 / 4 / 8 轮，每轮重新收集网格、重新匹配
+- 配置：`tools.crafting_glove.charge_ticks`（默认 16 tick）、`tools.crafting_glove.max_depots`（默认 256）
+
+---
+
 ## 纯手搓序列组装（`create_hand_made:hand_sequenced_assembly`）
 
 只有本模组的手搓工具能推进的流水线；原版机器连读都读不到。字段与 `create:sequenced_assembly`
@@ -577,8 +718,29 @@ ServerEvents.recipes(event => {
 - **步骤的 `results[0]` 会被覆盖成「前进后的过渡物品」**（`enforceNextResult`），所以按惯例要写成
   过渡物品本身（Create 官方数据包也是这么写的）；写了别的物品会得到一条 WARN，而且工具 UI 会显示
   一个实际拿不到的产物。第 2 个及之后的产物会作为**副产物**保留。
+- ⚠️ **`results` 的数量有硬上限（超了整条配方直接加载失败）**：
+  `ProcessingRecipe#validate()` 会检查 `results.size() <= getMaxOutputCount()`，超了会报
+  `Recipe has more item outputs (N) than supported (M)`，整条 `hand_sequenced_assembly` 配方被**丢弃**
+  —— JEI 里看不到、游戏内也做不了，而且只在日志里留一行 `Parsing error loading recipe`。
+  **总数是「过渡物品 + 副产物」一起算的**（过渡物品占 1 格）：
+
+  | 步骤 `tool` / 类型 | 配方类 | **`results` 上限** | 其中可用于副产物 |
+  |---|---|---|---|
+  | `press_hammer_depot` | `HandMadePressingRecipe` | 2 | 1 |
+  | `hand_saw` | `HandMadeCuttingRecipe` | 4 | 3 |
+  | `infusion_gun` | `HandMadeFillingRecipe` | 4 | 3 |
+  | `pointer` | `HandMadeApplicationRecipe` | 4 | 3 |
+  | `mortar` / `crusher_mortar` | `HandMadeCrushingRecipe` | 7 | 6 |
+  | `bellows_recipe`（风箱步骤） | `HandMadeBellowsRecipe` | 12 | 11 |
+
+  例：`press_hammer_depot` 步骤最多写 `[过渡物品, 纸]` 两条；想写 2 种副产物要用 `hand_saw` /
+  `infusion_gun` / `pointer`（上限 4）或 `mortar`（上限 7）。
+  注：`press_hammer_basin` / `stirring_staff` 走工作盆家族（`BasinRecipe`），不是上表；它们没有执行器，
+  别拿来当步骤。
 - `results` 的 `chance` 是**权重**，不是独立概率（Create 也是先求和再抽一个产物）：
   不要求和为 1，JEI 显示的是归一化后的百分比。
+  步骤副产物侧用的是「`chance` < 1 就按该值掷一次」的语义（`ProcessingOutput#rollOutput`），
+  写在 `results[1..]` 上的 `{ "chance": 0.05 }` 就是 5%。
 - L2 过滤（`disabled` / `disabled_by_mod`）**管不到流水线步骤**：步骤是内联配方，没有自己的 id。
 
 **提示文本**：过渡物品的工具提示里，「下一步」会显示成 `<工具> · <附加物/流体>`
@@ -632,16 +794,24 @@ ServerEvents.recipes(event => {
 })
 ```
 
-**JEI**：纵向以**箭头的中间线**为基准 —— 起始原料槽与产物槽的中心压在这条线上，
-步骤图标（工具 / 风箱）在线上方，额外的附加物 / 流体 / 触媒再往上，读起来就是
-「原料 ──流水线──▶ 产物」。**步骤副产物**画在箭头**下方**、该步自己的那一列里向下延申
-（只画 1 个，底纹与悬停百分比用它自己的 `chance`；第 2 个及之后的会在该步的悬停提示里列出）——
-它与上方的工具 / 风箱图标**以相同的中心距分居箭头中线上下**，所以整页左右、上下都是对称的；
-卡片高度按「只有一行副产物」压到 177×106，一个 JEI 页面能放下两条流水线。
-步骤块按步数**居中**，最多 6 列；更多的在右上角显示 `+N`，悬停可看被折叠步骤的工具与附加物/流体；
-`loops > 1` 的圈数徽标在左上角（右上角是 `+N`，两者对称）。风箱步骤画**风箱图标**，上方槽位按
+**JEI**：与 Create 原版序列组装同一套布局（起始原料 → 长箭头 → 产物；每列罗马数字编号 + 工具/风箱图标 + 附加物槽）。
+步骤块按步数**居中**，最多 5 列；更多的在右上角显示 `+N`，悬停可看被折叠步骤的工具与附加物/流体；
+`loops > 1` 的圈数徽标画在箭头上；风箱步骤画**风箱图标**，上方槽位按
 `fan_type` 显示可用触媒（物品或流体，与「风箱 · 第三方兼容」类别同一口径）；悬停任意一步会显示
-这一步怎么加工（风箱步骤即 `风箱鼓风 · <fan_type>`）。过渡物品不在 JEI 显示。
+这一步怎么加工（风箱步骤即 `风箱鼓风 · <fan_type>`）。产物是权重池：主产物槽画权重最大的一条（底纹按归一化概率），
+其余产物注册为隐藏产物以保证 JEI 用途查询能找到，全部产物的归一化百分比列在主产物槽的悬停提示里。过渡物品不在 JEI 显示。
+
+**步骤副产物在 JEI 里怎么画**（`results[1..]`，见上面的上限表）：
+
+- **每列只画第 1 种副产物**：工具/风箱图标正下方那一格（`BYPRODUCT_SLOT_Y`）。底纹走
+  `getRenderedSlot(chance)` —— `chance < 1` 时自动是 Create 的「机会槽」底纹；悬停该格显示
+  一行金色的 `概率：N%`。
+- **第 2 种及之后的**不画图标（一格放不下），改为**鼠标移进这一列的任意位置**时在悬停提示里
+  列出来（`副产物：` 标题 + 每条「物品名 N%」）。第 1 种也会在该清单里再出现一次，
+  和格子本身的悬停内容对得上。
+- 没有副产物（`results.size() == 1`，只有过渡物品）时不画格子、也不出清单。
+- 副产物在游戏内**是真的会掉**：推进那一步时 `RecipeApplier` 走 `rollResults` 按 `chance`
+  逐条掷出（`ProcessingOutput#rollOutput`），不会因为 JEI 不画就丢掉。
 
 
 ## 工具 ID 清单
@@ -662,10 +832,12 @@ ServerEvents.recipes(event => {
 | `stirring_staff_auto_brewing` | 搅拌杖 · 自动酿造 | ❌ |
 | `pointer` | 指杆 · 应用 | ✅ |
 | `infusion_gun` | 灌注枪 · 注液 | ✅ |
+| `crafting_glove` | 合成手套 · 置物台网格合成 | ✅（走 `crafting_glove_recipe`，不是 `tool_recipe`） |
 
-> 上表共 12 个 tool_id，其中 **8 个支持 `tool_recipe` 独占配方（对应 7 个工具物品）**：
+> 上表共 13 个 tool_id，其中 **8 个支持 `tool_recipe` 独占配方（对应 7 个工具物品）**：
 > `press_hammer_basin` 与 `press_hammer_depot` 是同一个物品"冲压锤"的两个场景。
 > 另有 **`hand_saw_stonecutting` 支持 `create_hand_made:stonecutting_recipe`**（另一种 L3，见「手锯切石独占配方」）。
+> 还有 **`crafting_glove` 支持 `create_hand_made:crafting_glove_recipe`**（见「合成手套独占配方」）。
 > 风箱（鼓风熔炼 / 烟熏 / 缠魂 / 洗涤）**不在本表内** —— 它没有 tool_id，独占配方走 `create_hand_made:bellows_recipe`（`fan_type` 字段），
 > L2 的 `tool_filter/<tool_id>.json` 也对它无效。
 

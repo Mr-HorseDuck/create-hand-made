@@ -22,6 +22,7 @@ import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.fluid.FluidHelper;
 import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
+import com.simibubi.create.foundation.recipe.RecipeApplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.core.BlockPos;
@@ -268,7 +269,9 @@ public class InfusionGunItem extends Item {
         if (usedTicks < 3) return;
 
         // 长按阈值 / 抽取节奏：SERVER 配置，运行时读（每 tick 调用；get() 是 O(1) 缓存读）
-        int longPressThreshold = ServerConfig.INSTANCE.infusionGunLongPressThreshold.get();
+        // ★ 都 clamp 到 ≥1：阈值配 0 时 (usedTicks - 0) % interval 会从第 0 tick 就判成"达标"，
+        //   与 extractInterval 原有的下限保持一致。
+        int longPressThreshold = Math.max(1, ServerConfig.INSTANCE.infusionGunLongPressThreshold.get());
         int extractInterval = Math.max(1, ServerConfig.INSTANCE.infusionGunExtractIntervalTicks.get());
 
         boolean sneaking = player.isShiftKeyDown();
@@ -382,14 +385,24 @@ public class InfusionGunItem extends Item {
 
     // ================== 抽取容器（累计判定，兼容整桶容器） ==================
 
+    /** 与 1.20.1 API 对齐：对外入口带 rate；内部手搓路径仍用固定 25 mB 的 {@link #tryExtractTick}。 */
+    public static void tryExtractTick(Level level, BlockPos pos, LivingEntity entity, ItemStack gun, int rate) {
+        tryExtractTickImpl(level, pos, entity, gun, rate);
+    }
+
     private static void tryExtractTick(Level level, BlockPos pos, Player player, ItemStack gun) {
+        tryExtractTickImpl(level, pos, player, gun, EXTRACT_RATE_MB);
+    }
+
+    private static void tryExtractTickImpl(Level level, BlockPos pos, LivingEntity entity, ItemStack gun, int rate) {
+        if (entity == null) return;
         IFluidHandler handler = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, null);
         if (handler == null) return;
 
         InfusionGunContents contents = getContents(gun);
         if (contents.remaining() <= 0) return;
 
-        int pending = Math.min(PENDING_EXTRACT.getOrDefault(player.getUUID(), 0) + EXTRACT_RATE_MB, 10000);
+        int pending = Math.min(PENDING_EXTRACT.getOrDefault(entity.getUUID(), 0) + rate, 10000);
 
         FluidStack source = FluidStack.EMPTY;
         for (int i = 0; i < handler.getTanks(); i++) {
@@ -403,7 +416,7 @@ public class InfusionGunItem extends Item {
         }
 
         if (source.isEmpty()) {
-            PENDING_EXTRACT.remove(player.getUUID());
+            PENDING_EXTRACT.remove(entity.getUUID());
             return;
         }
 
@@ -424,16 +437,20 @@ public class InfusionGunItem extends Item {
         FluidStack actual = handler.drain(source.copyWithAmount(want), IFluidHandler.FluidAction.EXECUTE);
         if (actual.isEmpty()) {
             // 容器抽不出（如整桶出入的容器），保留 pending 等下次
-            PENDING_EXTRACT.put(player.getUUID(), pending);
+            PENDING_EXTRACT.put(entity.getUUID(), pending);
             return;
         }
 
-        PENDING_EXTRACT.put(player.getUUID(), Math.max(0, pending - actual.getAmount()));
+        PENDING_EXTRACT.put(entity.getUUID(), Math.max(0, pending - actual.getAmount()));
         setContents(gun, contents.withFill(actual));
 
-        if (!EXTRACT_DAMAGED.getOrDefault(player.getUUID(), false)) {
-            damageGun(gun, player);
-            EXTRACT_DAMAGED.put(player.getUUID(), true);
+        if (!EXTRACT_DAMAGED.getOrDefault(entity.getUUID(), false)) {
+            if (entity instanceof Player player) {
+                damageGun(gun, player);
+            } else {
+                com.alben.createhandmade.api.ToolDamage.breakTool(gun, entity);
+            }
+            EXTRACT_DAMAGED.put(entity.getUUID(), true);
         }
     }
 
@@ -477,6 +494,8 @@ public class InfusionGunItem extends Item {
 
         setContents(gun, contents.withFill(actual));
         damageGun(gun, player);
+        com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.INFUSION_GUN, level, pos,
+                gun, ItemStack.EMPTY);
 
         level.playSound(null, pos, FluidHelper.getFillSound(actual),
                 SoundSource.PLAYERS, FILL_SOUND_VOLUME, 1.0f + level.random.nextFloat() * 0.2f);
@@ -509,6 +528,8 @@ public class InfusionGunItem extends Item {
 
         setContents(gun, contents.withFill(source));
         damageGun(gun, player);
+        com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.INFUSION_GUN, level, pos,
+                gun, ItemStack.EMPTY);
         return true;
     }
 
@@ -694,7 +715,10 @@ public class InfusionGunItem extends Item {
                 if (recipe != null) {
                     int required = requiredFluidOf(recipe.value()).amount();
                     if (fluidLeft[0] < required) break;
-                    allResults.addAll(recipe.value().rollResults(level.random));
+                    // ★ 走 RecipeApplier 而不是裸 rollResults：它会返还容器残留（空桶等）。
+                    //   这里每次只处理 1 份（下面 done++ 逐份走），所以是 copyWithCount(1)。
+                    allResults.addAll(RecipeApplier.applyRecipeOn(level, stack.copyWithCount(1),
+                            recipe.value(), true));
                     fluidLeft[0] -= required;
                     done++;
                     continue;
@@ -730,6 +754,8 @@ public class InfusionGunItem extends Item {
 
         if (success[0]) {
             damageGun(gun, player);
+            com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.INFUSION_GUN, level, pos,
+                    gun, ItemStack.EMPTY);
 
             level.playSound(null, pos, FluidHelper.getEmptySound(contents.fluid()),
                     SoundSource.PLAYERS, 0.8f, 1.0f + level.random.nextFloat() * 0.2f);
@@ -808,10 +834,21 @@ public class InfusionGunItem extends Item {
 
         setContents(gun, contents.withDrain(actual));
         damageGun(gun, player);
+        com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.INFUSION_GUN, level, pos,
+                gun, ItemStack.EMPTY);
 
         level.playSound(null, pos, FluidHelper.getEmptySound(fluid),
                 SoundSource.PLAYERS, 1f, 1.0f + level.random.nextFloat() * 0.2f);
         return true;
+    }
+
+    /** 只读判定：该位置的流体容器能否（SIMULATE）接收枪内的流体。 */
+    public static boolean canStoreFluidAt(Level level, BlockPos pos, ItemStack gun) {
+        IFluidHandler handler = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, null);
+        if (handler == null) return false;
+        InfusionGunContents contents = getContents(gun);
+        if (contents.isEmpty()) return false;
+        return handler.fill(contents.fluid().copy(), IFluidHandler.FluidAction.SIMULATE) > 0;
     }
 
     // ================== 耐久 ==================
@@ -987,6 +1024,21 @@ public class InfusionGunItem extends Item {
         EXTRACT_TRIGGERED.remove(uuid);
     }
 
+    /**
+     * 死亡重生后 UUID 不变、这些表却还在：旧的 {@code PressInfo} 会让玩家重生后
+     * 空手（或换手持枪）长按任意物品时，继续按旧的位置/模式抽放流体。
+     * 重生和下线一样清掉，行为对齐。
+     */
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        UUID uuid = event.getEntity().getUUID();
+        PRESSING.remove(uuid);
+        PENDING_EXTRACT.remove(uuid);
+        EXTRACT_DAMAGED.remove(uuid);
+        PICKUP_TRIGGERED.remove(uuid);
+        EXTRACT_TRIGGERED.remove(uuid);
+    }
+
     // ================== Tooltip ==================
 
     @Override
@@ -1001,7 +1053,7 @@ public class InfusionGunItem extends Item {
             tooltip.add(Component.translatable("item.create_hand_made.infusion_gun.contents",
                             fluid.getHoverName(),
                             fluid.getAmount(),
-                            InfusionGunContents.CAPACITY)
+                            InfusionGunContents.capacity())
                     .withStyle(ChatFormatting.AQUA));
         }
     }

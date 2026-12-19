@@ -16,6 +16,7 @@ import com.simibubi.create.content.kinetics.fan.processing.SplashingRecipe;
 import mezz.jei.api.recipe.RecipeType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 public class ModJeiTypes {
@@ -148,4 +149,27 @@ public class ModJeiTypes {
     public static final RecipeType<RecipeHolder<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY =
             RecipeType.createRecipeHolderType(
                     ResourceLocation.fromNamespaceAndPath("create_hand_made", "hand_sequenced_assembly"));
+
+    /**
+     * 合成手套 · <b>手动合成</b>（原版 {@code minecraft:crafting} + 本模组 L3
+     * {@code crafting_glove_recipe} 里 {@code mode = manual} 的那些）。
+     *
+     * <p>对应 Create 的 {@code automatic_shaped} 页（用户："把其注册的'自动合成'和'动力合成'
+     * 都抄一遍，也作为两个配方页显示，分别对应叫'手动合成'和'无动力合成'"）。
+     * 泛型绑 {@link CraftingRecipe} —— Create 的 {@code MechanicalCraftingCategory} 也是这个泛型，
+     * 所以本模组的类别能直接复用它的网格布局。</p>
+     */
+    public static final RecipeType<RecipeHolder<CraftingRecipe>> HAND_CRAFTING_GLOVE_MANUAL =
+            RecipeType.createRecipeHolderType(
+                    ResourceLocation.fromNamespaceAndPath("create_hand_made", "hand_crafting_glove_manual"));
+
+    /**
+     * 合成手套 · <b>无动力合成</b>（Create 的 {@code create:mechanical_crafting} +
+     * 本模组 L3 {@code crafting_glove_recipe} 里 {@code mode = motorless} 的那些）。
+     *
+     * <p>对应 Create 的 {@code mechanical_crafting} 页。</p>
+     */
+    public static final RecipeType<RecipeHolder<CraftingRecipe>> HAND_CRAFTING_GLOVE_MOTORLESS =
+            RecipeType.createRecipeHolderType(
+                    ResourceLocation.fromNamespaceAndPath("create_hand_made", "hand_crafting_glove_motorless"));
 }

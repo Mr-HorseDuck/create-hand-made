@@ -1,0 +1,33 @@
+{
+  "name": "Crafting Glove",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:crafting_glove",
+  "sortnum": 8,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:crafting_glove",
+      "text": "A hand-powered $(l)Mechanical Crafter$().$(br2)Lay the ingredients out on $(l)horizontally connected Depots$() the way the recipe wants, then $(l)hold right-click$() on any one of them and let go.$(br2)Depots connect in the $(l)four cardinal directions$() only — $(l)diagonals do not count$() — and $(l)empty Depots still connect$(); they just contribute nothing."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Laying it out",
+      "text": "$(li)$(l)One Depot, one slot$(): the whole stack counts as a single grid cell; throwing in a stray item breaks the recipe$(li)$(l)Facing matters$(): the grid is aligned to you — the same layout seen from another side is a different grid$(li)$(l)Keep the holes$(): the bounding box comes from the filled Depots, so gaps in the middle stay gaps$(li)$(l)Largest recipe first$(): when several match, the biggest wins; it never falls back to a smaller one"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "What it can craft",
+      "text": "$(li)$(l)Hand Crafting$(): vanilla shaped / shapeless recipes$(li)$(l)Motorless Crafting$(): Create's own mechanical crafting recipes$(li)This mod's $(l)crafting_glove_recipe$(), with a $(c)mode$() field to pick Hand Crafting or Motorless Crafting$(br2)Automation flags and the firework ingredient limit are ignored."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Connection limit",
+      "text": "When a connected area is huge (a sprawling warehouse of Depots, say), only the $(l)first stretch that gets scanned$() is used to look up a recipe — whatever you can lay out in that stretch still counts.$(br2)The limit lives in the server config $(c)tools.crafting_glove.max_depots$(), default $(c)256$().$(br2)Depots beyond the limit neither match nor get consumed."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Cost and reward",
+      "text": "$(li)Success: the result goes to your inventory (with a pickup sound), one item is taken from each filled Depot, the press-hammer particles play, and $(l)durability drops by 1$().$(li)Failure: nothing is taken and no durability is spent — just a dull leather sound.$(br2)Attach $(l)Batch Crafting$() (levels 1 / 2 / 3 = 2 / 4 / 8 rounds) to craft several at once.$(br2)$(italic)Create's Depot is never modified.$()"
+    }
+  ]
+}

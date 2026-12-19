@@ -198,6 +198,8 @@ public class PointerItem extends Item {
             }
 
             playProcessEffects(level, pos, particleItem);
+            com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.POINTER, level, pos,
+                    pointer.getItem() instanceof PointerItem ? pointer : ItemStack.EMPTY, particleItem);
         }
     }
 
@@ -315,6 +317,10 @@ public class PointerItem extends Item {
             return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
+        if (success[0]) {
+            com.alben.createhandmade.api.ToolUseEvents.post(HandMadeTool.POINTER, level, pos,
+                    player.getMainHandItem(), particleItem[0]);
+        }
         return success[0];
     }
     /**
@@ -326,6 +332,17 @@ public class PointerItem extends Item {
      * 玩家仍可直接一手砂纸一手物品右键打磨，机械手那条路径照旧。</p>
      */
     public static RecipeHolder<?> findRecipe(Level level, ItemStack target, ItemStack tool) {
+        // ★ 手搓序列组装先用目标物品直接查，命中就不必分配两槽容器 / wrapper。
+        //   普通序列组装与应用配方仍需要「目标 + 手持」两槽 wrapper，后面按需创建。
+        // Hand-only sequenced assembly (create_hand_made:hand_sequenced_assembly).
+        Optional<RecipeHolder<HandMadeApplicationRecipe>> handSequenced =
+                HandMadeSequencedAssemblyRecipe.getStepRecipe(level, target,
+                        HandMadeApplicationRecipe.class);
+        if (handSequenced.isPresent()
+                && handSequenced.get().value().getTool() == HandMadeTool.POINTER) {
+            return handSequenced.get();
+        }
+
         ItemStackHandler tempInv = new ItemStackHandler(2);
         tempInv.setStackInSlot(0, target);
         tempInv.setStackInSlot(1, tool);
@@ -333,15 +350,6 @@ public class PointerItem extends Item {
 
         // ★ 序列组装不走配方池：它需要按「输入 + 中间物品」的组装进度解析，
         //   不是一条普通的 DEPLOYING 配方，保持原样。
-        // Hand-only sequenced assembly (create_hand_made:hand_sequenced_assembly).
-        Optional<RecipeHolder<HandMadeApplicationRecipe>> handSequenced =
-                HandMadeSequencedAssemblyRecipe.getStepRecipe(level, wrapper.getItem(0),
-                        HandMadeApplicationRecipe.class);
-        if (handSequenced.isPresent()
-                && handSequenced.get().value().getTool() == HandMadeTool.POINTER) {
-            return handSequenced.get();
-        }
-
         Optional<RecipeHolder<DeployerApplicationRecipe>> sequenced =
                 SequencedAssemblyRecipe.getRecipe(level, wrapper,
                         AllRecipeTypes.DEPLOYING.getType(), DeployerApplicationRecipe.class);
@@ -387,6 +395,13 @@ public class PointerItem extends Item {
     }
 
     // ================= 辅助 =================
+
+    /** 判断是否是应用家族的配方——同时接受 Create 的 ItemApplicationRecipe 和本模组的 L3 类。 */
+    public static boolean isApplicationRecipe(@Nullable RecipeHolder<?> recipe) {
+        if (recipe == null) return false;
+        return recipe.value() instanceof ItemApplicationRecipe
+                || recipe.value() instanceof HandMadeApplicationRecipe;
+    }
 
     /**
      * 配方要求的「手持物品」是否就是副手这件。

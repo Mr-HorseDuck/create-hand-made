@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.ServerConfig;
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
@@ -29,6 +30,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
@@ -75,8 +78,38 @@ public class BellowsItem extends Item {
     // 蓄力门槛已移到 ServerConfig（tools.bellows.charge_ticks），运行时读 —— 见 releaseUsing()。
     // 不能进静态字段：SERVER 配置只在进入世界后加载，静态读取会抛 checkState。
 
-    /** 推力基础强度（会按距离衰减） */
-    private static final double PUSH_BASE = 5;
+    /**
+     * 推力基础强度的兜底值；实际值读 {@code tools.bellows.push_strength}。
+     * 配置未加载时（早期调用）回落到它。
+     */
+    private static final double DEFAULT_PUSH_BASE = 5;
+
+    private static double pushBase() {
+        try {
+            return ServerConfig.INSTANCE.bellowsPushStrength.get();
+        } catch (Throwable t) {
+            return DEFAULT_PUSH_BASE;
+        }
+    }
+
+    private static int igniteSeconds(boolean blasting, int fallbackSeconds) {
+        try {
+            int seconds = blasting
+                    ? ServerConfig.INSTANCE.bellowsBlastIgniteSeconds.get()
+                    : ServerConfig.INSTANCE.bellowsSmokeIgniteSeconds.get();
+            return Math.max(0, seconds);
+        } catch (Throwable t) {
+            return fallbackSeconds;
+        }
+    }
+
+    private static int hauntingTicks() {
+        try {
+            return Math.max(0, ServerConfig.INSTANCE.bellowsHauntingSeconds.get()) * 20;
+        } catch (Throwable t) {
+            return 3 * 20;
+        }
+    }
 
     /**
      * 射线实体检测的距离上限（平方，格）。只是防御性上限：射线本身由
@@ -249,6 +282,8 @@ public class BellowsItem extends Item {
         if (pos != null && !particleItems.isEmpty() && type != null) {
             processed = applyToTarget(level, pos, candidateIds, effective.preferred(), pickedType,
                     BatchCrafting.batchSize(level, stack));
+            // 风箱没有对应的 HandMadeTool 枚举（工具使用事件按工具类型区分），因此不发布事件；
+            // 事件 API 的 v3 承诺只覆盖枚举内的手搓工具。
         }
         // ★ 有加工目标时，实体效果跟随"物品实际选中的类型"：
         //   否则会出现"物品没被加工、旁边的实体却中了另一类型的效果"（两条路径优先级算法不同）。
@@ -446,7 +481,7 @@ public class BellowsItem extends Item {
 
         // 距离衰减：越远推力越弱
         double distance = Math.max(1.0, entity.position().distanceTo(origin));
-        double pushStrength = PUSH_BASE / distance;
+        double pushStrength = pushBase() / distance;
 
         // 蹲下减半（参考鼓风）
         if (entity.isShiftKeyDown()) {
@@ -543,6 +578,19 @@ public class BellowsItem extends Item {
     }
 
     /**
+     * 判断某个物品能否被指定鼓风类型加工。用来区分"原料"和"产物"。
+     * L3 优先，L1 兜底，和 {@link #applyToTarget} 内部逻辑一致。
+     */
+    public static boolean canProcess(Level level, ItemStack item, FanProcessingType type) {
+        if (level == null || item == null || item.isEmpty() || type == null) return false;
+        ItemStack single = item.copyWithCount(1);
+        // 类型 id：从注册表反查；查不到（例如第三方自造、未注册的 type）就没有 L3 可查，直接走 L1
+        ResourceLocation typeId = CreateBuiltInRegistries.FAN_PROCESSING_TYPE.getKey(type);
+        if (typeId != null && findL3BellowsRecipe(level, single, typeId) != null) return true;
+        return type.canProcess(single, level);
+    }
+
+    /**
      * 冲突触媒的<b>依次遍历</b>选型（T11 B9）：把所有候选按"有效优先级从高到低"排好，
      * 逐个尝试，<b>第一个能给出加工的类型胜出</b>。
      *
@@ -603,6 +651,9 @@ public class BellowsItem extends Item {
                 }
                 return new BestMediaType(stepFanType, stepType, assemblyStep);
             }
+            // 这一步不会被采用：getStepRecipe 已经给共享步骤配方挂了「强制下一产物」，
+            // 这里只读了 fan_type、不会 roll，必须立刻撤掉，否则残值会污染后续查询。
+            assemblyStep.value().enforceNextResult(null);
         }
 
         // ② 算出每个候选的"能用"与优先级，排成一张表（用记录而不是两个平行 list，少一处错位风险）
@@ -721,6 +772,35 @@ public class BellowsItem extends Item {
     }
 
     /**
+     * 只读判定：传送带 / 置物台那一格上是否至少有一件能被候选类型加工的物品。
+     *
+     * <p>和 {@link #applyToTarget} 用同一套选型（{@link #selectBestType}）与
+     * "已被同类型加工过就不再加工"的口径，但不调用 {@code process()}、不改物品、不播粒子。</p>
+     */
+    public static boolean canApply(Level level, BlockPos pos, List<ResourceLocation> candidateIds,
+                                   @Nullable ResourceLocation preferred) {
+        TransportedItemStackHandlerBehaviour handler =
+                BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
+        if (handler == null) return false;
+
+        boolean[] can = {false};
+        handler.handleProcessingOnAllItems(item -> {
+            if (can[0]) return TransportedResult.doNothing();
+            ItemStack stack = item.stack;
+            if (stack.isEmpty()) return TransportedResult.doNothing();
+
+            ItemStack single = stack.copyWithCount(1);
+            BestMediaType best = selectBestType(level, single, candidateIds, preferred);
+            if (best == null || item.processedBy == best.type()) {
+                return TransportedResult.doNothing();
+            }
+            can[0] = true;
+            return TransportedResult.doNothing();
+        });
+        return can[0];
+    }
+
+    /**
      * @param batchLimit 这一口最多吃几个（「批量加工」附魔给的份数）；1 = 原来的"一口一个"。
      */
     public static boolean applyToTarget(Level level, BlockPos pos, List<ResourceLocation> candidateIds,
@@ -790,6 +870,25 @@ public class BellowsItem extends Item {
                 // ★ 去掉"输入容器的空壳"（例如龙+ 冷冻把水桶冻成细雪桶时附带的空桶）
                 allResults.addAll(dropContainerRemainder(single, results));
             }
+            // ★ 选中了类型、但**什么也没产出** ⇒ 当作"没加工"处理，直接 doNothing。
+            //
+            //   与 Create 原版对齐：`FanProcessing.canProcess` 为假的物品，空气流根本不碰它
+            //   （不消耗、不销毁、不报成功）。
+            //
+            //   为什么会出现"选中了却空结果"：
+            //     Create 的 `BlastingType.canProcess` 对任何**非抗火**物品都返回 true
+            //     （它的语义是"能烧"），而 `process()` 对烧不出东西的物品返回的是
+            //     `Collections.emptyList()` 而**不是** null —— 于是 selectBestType 会选中
+            //     blasting，results 非 null 但为空。
+            //
+            //   改之前这里会 `success = true` 并按 times 扣数量 ⇒ 原料凭空消失、无产物。
+            //   现在既不算成功，也不扣输入：物品原样留在台上。
+            //   （"烧掉"只发生在**实体/掉落物**路径：那边走 type.affectEntity 给实体上
+            //     remainingFireTicks —— 置物台上的物品不是实体，没有这个概念。）
+            if (allResults.stream().allMatch(ItemStack::isEmpty)) {
+                return TransportedResult.doNothing();
+            }
+
             // 记录"实际选中的类型"，供松手时的实体效果复用（保证两条路径选型一致）
             pickedOut[0] = best.type();
 
@@ -810,19 +909,14 @@ public class BellowsItem extends Item {
 
             best.type().spawnProcessingParticles(level, handler.getWorldPositionOf(item));
 
-            if (outputs.isEmpty()) {
-                if (left.isEmpty()) return TransportedResult.removeItem();
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertTo(leftStack);
-            } else {
-                if (left.isEmpty()) {
-                    return TransportedResult.convertTo(outputs);
-                }
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
+            // 走到这里 outputs 一定非空（上面"全空 ⇒ doNothing"已经拦掉），
+            // 所以只剩"有产物"这一种情况；旧的 outputs.isEmpty() 分支已不可达，去掉。
+            if (left.isEmpty()) {
+                return TransportedResult.convertTo(outputs);
             }
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
         return success[0];
@@ -1067,7 +1161,9 @@ public class BellowsItem extends Item {
         List<ItemStack> filtered = new ArrayList<>(results.size());
         boolean dropped = false;
         for (ItemStack stack : results) {
-            if (!dropped && !stack.isEmpty() && ItemStack.isSameItem(stack, remainder)) {
+            // ★ 比组件（不只比物品）：一个"同物品但组件不同"的合法产物
+            //   不能被当成容器空壳丢掉。
+            if (!dropped && !stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, remainder)) {
                 dropped = true;
                 continue;
             }
@@ -1102,9 +1198,39 @@ public class BellowsItem extends Item {
         for (int i = 0; i < 64; i++) {
             CompoundTag before = entity.getPersistentData().copy();
             type.affectEntity(entity, level);
+            applyConfiguredStandardEffect(type, entity);
 
             if (!entity.isAlive() || entity.isRemoved()) return;        // 转化完成
             if (before.equals(entity.getPersistentData())) return;      // 没有进度可推，只算一次
+        }
+    }
+
+    /**
+     * 把 Create 原版三类的「燃烧秒数 / 缠魂秒数」改成可配置值。
+     *
+     * <p>主分支沿用 Create 的 {@code FanProcessingType.affectEntity}（不重写它），
+     * 所以这里在调用之后只**覆盖时长**：伤害、转化、治疗等其它效果仍由 Create 决定。
+     * 配置为 0 时清除对应效果（与 1.20.1 分支的硬编码替换语义一致）。</p>
+     */
+    private static void applyConfiguredStandardEffect(FanProcessingType type, Entity entity) {
+        String id = getTypeId(type);
+        if (id.equals("create:blasting")) {
+            if (!entity.fireImmune()) {
+                entity.setRemainingFireTicks(igniteSeconds(true, 6) * 20);
+            }
+        } else if (id.equals("create:smoking")) {
+            if (!entity.fireImmune()) {
+                entity.setRemainingFireTicks(igniteSeconds(false, 2) * 20);
+            }
+        } else if (id.equals("create:haunting") && entity instanceof LivingEntity living) {
+            int ticks = hauntingTicks();
+            if (ticks <= 0) {
+                living.removeEffect(MobEffects.BLINDNESS);
+                living.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            } else {
+                living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, ticks, 0, false, false));
+                living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ticks, 1, false, false));
+            }
         }
     }
 

@@ -189,7 +189,10 @@ public class ClientPayloadHandler {
         if (dist < 0.1) return;
 
         Vec3 dir = delta.normalize();
-        int count = Math.max(6, (int) (dist * 6));
+        // ★ 上限：count 直接来自服务端下发的坐标距离，不设限的话 dist 极大时
+        //   (int)(dist * 6) 会饱和成 Integer.MAX_VALUE ⇒ for 里的 i++ 溢出成负数、循环永不结束
+        //   （同时不断 addParticle）。正常服务端不会发这种包，这里是对异常/恶意包的防御。
+        int count = Math.min(256, Math.max(6, (int) (dist * 6)));
         float speed = 0.4f;
 
         for (int i = 0; i < count; i++) {

@@ -99,7 +99,20 @@ public enum HandMadeRecipeTypes implements IRecipeTypeInfo {
      * 但 {@code sequence} 里的每一步必须是本模组的手搓 L3 配方
      * （{@code create_hand_made:tool_recipe}），serializer 会在加载期校验。</p>
      */
-    HAND_SEQUENCED_ASSEMBLY(HandMadeSequencedAssemblyRecipeSerializer::new);
+    HAND_SEQUENCED_ASSEMBLY(HandMadeSequencedAssemblyRecipeSerializer::new),
+
+    /**
+     * 合成手套独占配方（{@code create_hand_made:crafting_glove_recipe}）。
+     *
+     * <p>和 {@link #STONECUTTING_RECIPE} 一样属于「原版配方格式 + 独立 type」的 L3：
+     * 合成手套的网格语义需要每行里有空格位置，塞不进 {@link #TOOL_RECIPE} 的线性
+     * {@code ingredients} 表，所以单独给一个 type + serializer。</p>
+     *
+     * <p><b>独占性：</b>Create 的动力合成器查的是 {@code minecraft:crafting} 与
+     * {@code create:mechanical_crafting}，永远看不到本 type 下的配方 —— 只有
+     * 合成手套（{@link HandMadeTool#CRAFTING_GLOVE} 的候选集）会读到。</p>
+     */
+    CRAFTING_GLOVE_RECIPE(HandMadeCraftingGloveRecipeSerializer::new);
 
     /** 延迟注册器。必须是嵌套类，见类注释里的初始化顺序说明。 */
     private static final class Registers {

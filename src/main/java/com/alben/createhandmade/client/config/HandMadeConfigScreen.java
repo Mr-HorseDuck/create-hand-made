@@ -51,11 +51,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
  *
  * <h3>三个必须绕开的坑（改之前先看）</h3>
  * <ol>
- *   <li><b>入口直接落在 {@code [tools]} 层，不进 root。</b>
+ *   <li><b>不要从"只有一个子组"的层进入。</b>
  *       {@code SubMenuConfigScreen.init()} 有个自动下钻：当当前组只有 1 个子组时，它会
  *       {@code ScreenOpener.open(new SubMenuConfigScreen(...))} —— 那是<b>没本地化</b>的原版类。
- *       我们 root 恰好只有 {@code [tools]} 一个子组，从 root 进必然掉回英文界面。反正我们只有
- *       SERVER 一种配置，Create 那个「通用 / 服务端」三按钮 root 页本来也没用。</li>
+ *       所以本类的入口是一个自建的「配置类型」根页（通用 / 服务端），而不是直接落到某个 toml 组。</li>
  *   <li><b>{@link ConfigScreen#modID} 必须自己赋值。</b>
  *       它只在 {@code BaseConfigScreen.init()} 和 {@code SubMenuConfigScreen.find()} 里被写；
  *       而 SERVER 配置保存时 {@code saveChanges()} 要用它构造 {@code ServerboundConfigPacket}，
@@ -81,8 +80,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class HandMadeConfigScreen extends SubMenuConfigScreen {
 
-    /** 配置文件里的根组（{@code [tools]}）。 */
-    private static final String ROOT_GROUP = "tools";
     /** 语言键前缀；配置路径直接拼在后面。 */
     private static final String LANG_PREFIX = CreateHandMade.MODID + ".configuration.";
     /** 「切换到原版界面」按钮的语言键（两行：标题 + 灰字说明）。 */
@@ -92,27 +89,30 @@ public class HandMadeConfigScreen extends SubMenuConfigScreen {
     /** 当前展示的这一层在配置树里的路径，如 {@code tools} / {@code tools.hand_saw}。 */
     private final String pathPrefix;
 
-    private HandMadeConfigScreen(Screen parent, String pathPrefix, ModConfigSpec spec, UnmodifiableConfig group) {
-        super(parent, labelComponent(pathPrefix).getString(), ModConfig.Type.SERVER, spec, group);
+    /** 本屏绑定的是哪个配置类型；保存时 SERVER 才会给服务端发包（catnip 里按 type 判断）。 */
+    private final ModConfig.Type configType;
+
+    private HandMadeConfigScreen(Screen parent, String pathPrefix, ModConfigSpec spec, UnmodifiableConfig group,
+                                 ModConfig.Type type) {
+        super(parent, labelComponent(pathPrefix).getString(), type, spec, group);
         this.pathPrefix = pathPrefix;
+        this.configType = type;
     }
 
     /**
-     * 界面入口：直接打开 {@code [tools]} 层。
+     * 界面入口：从配置根开始（{@code [tools]} / {@code [guidebook]} / {@code [batch_crafting]} /
+     * {@code [debug]} / {@code [api]} / {@code [compat]} 都在这一层）。
+     *
+     * <p>根组有 6 个顶层项，不会触发 catnip 的"只有一个子组就自动下钻"逻辑（下钻会打开未本地化的
+     * {@code SubMenuConfigScreen}），所以直接落在根是安全的。</p>
      *
      * <p>顺手补上 catnip 只在 {@code BaseConfigScreen} 里做的两件事之一：
      * 设置 {@link ConfigScreen#modID}（SERVER 配置保存要用）。</p>
      */
     public static Screen create(Screen parent) {
         ConfigScreen.modID = CreateHandMade.MODID;
-
-        UnmodifiableConfig root = ServerConfig.SPEC.getValues();
-        Object tools = root.get(ROOT_GROUP);
-        if (tools instanceof UnmodifiableConfig group)
-            return new HandMadeConfigScreen(parent, ROOT_GROUP, ServerConfig.SPEC, group);
-
-        // 兜底：结构被改动过就直接展示根（不会自动下钻，所以不会掉回英文界面）
-        return new HandMadeConfigScreen(parent, "", ServerConfig.SPEC, root);
+        return new HandMadeConfigScreen(parent, "", ServerConfig.SPEC, ServerConfig.SPEC.getValues(),
+                ModConfig.Type.SERVER);
     }
 
     @Override
@@ -126,7 +126,7 @@ public class HandMadeConfigScreen extends SubMenuConfigScreen {
             Object value = entry.getValue();
 
             if (value instanceof AbstractConfig sub) {
-                rebuilt.add(new LocSubMenuEntry(this, childPath, spec, sub));
+                rebuilt.add(new LocSubMenuEntry(this, childPath, spec, sub, configType));
             } else if (value instanceof ModConfigSpec.ConfigValue<?> configValue) {
                 rebuilt.add(localValue(childPath, configValue));
             } else {
@@ -343,15 +343,20 @@ public class HandMadeConfigScreen extends SubMenuConfigScreen {
     /**
      * 子组的按钮行：标签本地化，并把按钮回调改成打开<b>本类</b>（父类写死打开
      * {@code new SubMenuConfigScreen(...)}，那样下一层又会变回英文）。
+     *
+     * <p>{@code type} 要一路传下去：COMMON 与 SERVER 的保存行为不同（只有 SERVER 发同步包），
+     * 而 catnip 的构造器会把 type 记在屏幕对象上，所以每一层都得给对。</p>
      */
     private static class LocSubMenuEntry extends SubMenuEntry {
-        LocSubMenuEntry(HandMadeConfigScreen parent, String path, ModConfigSpec spec, UnmodifiableConfig sub) {
+        LocSubMenuEntry(HandMadeConfigScreen parent, String path, ModConfigSpec spec,
+                        UnmodifiableConfig sub, ModConfig.Type type) {
             super(parent, labelComponent(path).getString(), spec, sub);
             label = stencil(labelComponent(path));
 
             button = new BoxWidget(0, 0, 35, 16)
                 .showingElement(PonderGuiTextures.ICON_CONFIG_OPEN.asStencil().at(10, 0))
-                .withCallback(() -> ScreenOpener.open(new HandMadeConfigScreen(parent, path, spec, sub)));
+                .withCallback(() -> ScreenOpener.open(
+                        new HandMadeConfigScreen(parent, path, spec, sub, type)));
             button.modifyElement(e -> ((DelegatedStencilElement) e).withElementRenderer(
                 BoxWidget.gradientFactory.apply(button)));
 

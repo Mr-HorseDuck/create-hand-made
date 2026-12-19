@@ -3,8 +3,8 @@ package com.alben.createhandmade.guidebook;
 
 import javax.annotation.Nullable;
 
-import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.item.ModItems;
 
 import net.minecraft.nbt.CompoundTag;

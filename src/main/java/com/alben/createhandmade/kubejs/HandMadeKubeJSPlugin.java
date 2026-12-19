@@ -43,11 +43,8 @@ public class HandMadeKubeJSPlugin implements KubeJSPlugin {
     }
 
     /**
-     * 注册「带概率的产物」组件（{@code create_hand_made:processing_output}）。
-     *
-     * <p>与 {@link #registerRecipeSchemas} 一起受 <b>KubeJS Create 软前置</b> 控制：没装时两个方法
-     * 都直接返回，脚本侧仍然是模组自带 JSON schema 的基线行为（只能用 {@code event.custom} 写概率）。
-     * 详见 {@link HandMadeKubeSchemas}。</p>
+     * KubeJS 1.21.1 已由 KubeJS Create 提供原生 {@code create:processing_output} 组件，
+     * 本模组不再注册自己的 {@code create_hand_made:processing_output}；这里只负责状态日志。
      */
     @Override
     public void registerRecipeComponents(RecipeComponentTypeRegistry registry) {

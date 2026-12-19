@@ -3,6 +3,7 @@ package com.alben.createhandmade.client;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.ModDataComponents;
 import com.alben.createhandmade.item.HandSawItem;
+import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -20,7 +21,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 @EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
 public class HandSawHudRenderer {
@@ -62,6 +65,33 @@ public class HandSawHudRenderer {
     /** 指示符的语言键（值是 "+%s"，见 assets/create_hand_made/lang/{en_us,zh_cn}.json）。 */
     private static final String MORE_LANG_KEY = "hud.create_hand_made.hand_saw.more";
 
+    /**
+     * 配方产物的客户端缓存：配方实例 → 产物。
+     *
+     * <p>{@code getResultItem} 每次都新建 ItemStack，而 HUD 每帧最多画 36 格。产物只由
+     * (配方, 注册表) 决定，所以按配方实例缓存；资源重载后配方实例会换新，用
+     * RecipeManager 实例 + 过滤表版本号做失效判定。</p>
+     */
+    private static final Map<Recipe<?>, ItemStack> RESULT_CACHE = new IdentityHashMap<>();
+    private static Object resultCacheManager;
+    private static int resultCacheRevision = Integer.MIN_VALUE;
+
+    private static ItemStack resultFor(Recipe<?> recipe, Level level) {
+        Object manager = level.getRecipeManager();
+        int revision = HandMadeRecipeFilters.revision();
+        if (manager != resultCacheManager || revision != resultCacheRevision) {
+            RESULT_CACHE.clear();
+            resultCacheManager = manager;
+            resultCacheRevision = revision;
+        }
+        ItemStack cached = RESULT_CACHE.get(recipe);
+        if (cached == null) {
+            cached = recipe.getResultItem(level.registryAccess());
+            RESULT_CACHE.put(recipe, cached);
+        }
+        return cached;
+    }
+
     @SubscribeEvent
     public static void onRenderGui(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
@@ -84,10 +114,11 @@ public class HandSawHudRenderer {
         List<RecipeHolder<? extends Recipe<?>>> recipes = HandSawItem.getCuttingRecipes(level, off);
         if (recipes.isEmpty()) return;
 
-        // 收集产物（跳过空结果）
+        // 收集产物（跳过空结果）。getResultItem 每帧每配方都会新建 ItemStack，
+        // 按配方实例缓存，避免 36 格满窗时每帧 36 次分配。
         List<ItemStack> outputs = new ArrayList<>();
         for (RecipeHolder<? extends Recipe<?>> holder : recipes) {
-            ItemStack result = holder.value().getResultItem(level.registryAccess());
+            ItemStack result = resultFor(holder.value(), level);
             if (!result.isEmpty()) outputs.add(result);
         }
         if (outputs.isEmpty()) return;

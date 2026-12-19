@@ -24,6 +24,10 @@
       "results": [
         {
           "id": "minecraft:book"
+        },
+        {
+          "id": "minecraft:paper",
+          "chance": 0.05
         }
       ]
     },
