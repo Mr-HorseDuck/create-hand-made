@@ -477,6 +477,55 @@ public final class BellowsMediaRegistry {
         return List.copyOf(result);
     }
 
+    /**
+     * 空安全的物品触媒查询（渲染层专用）。
+     *
+     * <p>{@code typeId} 为 {@code null} 时返回空列表 —— {@code fan_type} 是 serializer 写入的，
+     * JSON 漏写时会是 {@code null}，JEI 页面不该因为一条坏配方炸掉。</p>
+     *
+     * <p>还会带上<b>配置里指向该类型的物品</b>：有些鼓风类型（典型是 Dragon+ 的
+     * {@code freezing}）没有任何触媒标签，只靠 {@code tools.bellows.bellows_type_overrides}
+     * 的一行（如 {@code minecraft:powder_snow_bucket=...:freezing}）才能选中；只按标签查的话
+     * JEI 触媒槽会空着。已在列表里的不重复。</p>
+     */
+    public static List<ItemStack> mediaFor(@Nullable Identifier typeId) {
+        if (typeId == null) {
+            return List.of();
+        }
+
+        List<ItemStack> base = getMediaFor(typeId);
+        List<ItemStack> out = null;
+        Set<Item> seen = null;
+
+        for (OverrideRule rule : rules()) {
+            if (rule.isTypeRule() || !typeId.equals(rule.typeId())) {
+                continue;
+            }
+            Item item = BuiltInRegistries.ITEM.getOptional(rule.key()).orElse(Items.AIR);
+            if (item == Items.AIR) {
+                continue;
+            }
+            if (seen == null) {
+                seen = new HashSet<>(base.size());
+                for (ItemStack stack : base) {
+                    seen.add(stack.getItem());
+                }
+                out = new ArrayList<>(base.size() + 1);
+                out.addAll(base);
+            }
+            if (seen.add(item)) {
+                out.add(new ItemStack(item));
+            }
+        }
+
+        return out == null ? base : List.copyOf(out);
+    }
+
+    /** 空安全的流体触媒查询，语义同 {@link #mediaFor(Identifier)}。 */
+    public static List<Fluid> fluidsFor(@Nullable Identifier typeId) {
+        return typeId == null ? List.of() : getFluidsFor(typeId);
+    }
+
     /** 数据包/配置里给这个类型设的优先级（越小越靠后；默认 0）。 */
     public static int priorityOf(@Nullable Identifier typeId) {
         if (typeId == null) {

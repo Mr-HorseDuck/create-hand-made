@@ -603,8 +603,8 @@ ServerEvents.recipes(event => {
 
 | | 本类型 | `create:sequenced_assembly` + L3 步骤 |
 |---|---|---|
-| 谁能读到 | 只有 6 个可做步骤的手搓工具 | Create 机器（只看得到自己的步骤）+ 手搓工具 |
-| 步骤 | 只能是 `create_hand_made:tool_recipe` | Create 步骤与 L3 步骤可混用 |
+| 谁能读到 | 只有 6 个可做步骤的手搓工具 + 风箱 | Create 机器（只看得到自己的步骤）+ 手搓工具 |
+| 步骤 | 只能是 `create_hand_made:tool_recipe` / `create_hand_made:bellows_recipe` | Create 步骤与 L3 步骤可混用 |
 | JEI | 独立类别「手工组装」 | Create 的序列组装类别 |
 
 ```json
@@ -632,17 +632,49 @@ ServerEvents.recipes(event => {
 **约束**
 
 - 步骤的 `tool` 只能用 6 个：`press_hammer_depot` / `hand_saw` / `infusion_gun` / `pointer` / `mortar` /
-  `crusher_mortar`。工作盆家族（`press_hammer_basin` / `stirring_staff` 及其自动变体）与 `hand_saw_stonecutting`
+  `crusher_mortar`，或者用风箱步骤（`create_hand_made:bellows_recipe`，见下）。工作盆家族
+  （`press_hammer_basin` / `stirring_staff` 及其自动变体）与 `hand_saw_stonecutting`
   没有步骤执行器，加载期会 WARN —— Create 原版同样不支持工作盆步骤。
 - 写机器步骤（`create:pressing` 等）→ 加载期 WARN，配方能加载但永远不会前进。
 - **L2 过滤（`disabled` / `disabled_by_mod`）管不到流水线步骤**：步骤在解码期被展开成普通配方并登记进
   `SequencedAssemblyRecipe.GENERATE_RECIPES`，配方池对这批 id 直接豁免 L2。
+- **步骤的 `results[0]` 会被覆盖成「前进后的过渡物品」**，所以按惯例要写成过渡物品本身
+  （Create 官方数据包也是这么写的）；第 2 个及之后的产物会作为**副产物**保留。
 - 过渡物品上的进度条 / 进度 lore 与 `create:sequenced_assembly` 一致（复用 Create 的展开逻辑）。
 - 所有步骤都会在解码期展开成普通配方（每步一条，独立 id），所以现有的手搓工具查询路径
   （`HandMadeRecipePool`）直接就能推进它们 —— 配方池把这一步排在同输入普通配方前面。
 
-**JEI**：独立类别「手工组装」（UID `create_hand_made:hand_sequenced_assembly`），177×92；步骤块按步数居中，
-最多 6 列，更多的在右上角显示 `+N`，悬停可看被折叠步骤的工具与附加物/流体。
+**风箱步骤**（`create_hand_made:bellows_recipe`）：JSON 与普通风箱配方**完全一样**，只是放进 `sequence`：
+
+```json
+{
+  "type": "create_hand_made:bellows_recipe",
+  "fan_type": "dndesires:sanding",
+  "ingredients": [ { "item": "minecraft:paper" } ],
+  "results": [
+    { "id": "minecraft:paper" },
+    { "id": "minecraft:gold_nugget", "chance": 0.25 }
+  ]
+}
+```
+
+- **怎么推进**：把过渡物品放**置物台 / 传送带**，副手持该 `fan_type` 的触媒，长按右键吹一次 = 推进一格。
+  介质**不消耗**，风箱照常扣 1 点耐久、照常出粒子与音效。
+- 只有 **`fan_type` 与副手触媒解析出的类型相同**才推进；拿着别的触媒吹不会误推进，也不会消耗物品。
+  命中当前步骤时**短路优先**于配置里的触媒首选与其它候选 —— 不会因为"沙子被别的类型首选"而卡住。
+- `results[0]` 仍然必须写过渡物品（会被替换成「前进后的过渡物品」），第 2 个及之后的产物作为**副产物**保留，
+  照常支持 `chance`。
+- 风箱步骤与工具步骤可以**混排**在同一条 `sequence` 里。风箱步骤只加工置物台 / 传送带上的物品，
+  **不能**像手锯 / 研钵那样在副手直接推进。
+- **提示里显示鼓风类型名（三处同一口径）**：过渡物品 tooltip、JEI 步骤悬停、右上角 `+N` 折叠列表
+  都显示 `风箱鼓风 · 批量冷冻` 这种类型名 —— 走各模组 `recipe.fan_<type>` 语言键；类型没有语言键时不显示裸 id，
+  改用**触媒示例**（`风箱鼓风 · 细雪桶`）；连触媒都没有才退回 id。
+- 这条类型也能塞进 `create:sequenced_assembly` 的步骤里，但 Create 的机器仍然执行不了它，还是只有风箱能吹。
+
+**JEI**：独立类别「手工组装」（UID `create_hand_made:hand_sequenced_assembly`），177×106；步骤块按步数居中，
+最多 6 列，更多的在右上角显示 `+N`，悬停可看被折叠步骤的工具与附加物/流体。步骤副产物画在箭头下方该步的
+那一列（只画 1 个，第 2 个及之后的在该步悬停提示里列出）；`loops > 1` 的圈数徽标在左上角；
+风箱步骤画风箱图标，上方槽位按 `fan_type` 显示可用触媒。
 
 ---
 

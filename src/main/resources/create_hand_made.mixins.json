@@ -4,7 +4,6 @@
   "package": "com.alben.createhandmade.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "BasinBlockEntityMixin",
     "EntityAccessor"
   ],
   "client": [

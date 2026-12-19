@@ -2,12 +2,11 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.client.foundation.gui.AllGuiTextures;
@@ -31,7 +30,8 @@ import java.util.List;
  * 研钵 · 研磨（#7）。
  *
  * <p><b>槽位坐标照抄 26.1 Create Fly 的 {@code MillingCategory}</b>（{@code javap -p -c} 核对）：
- * 输入槽 (15,9)、单条产物 (139,27)、多条时 2 列 (133 / 152) 向上每行 -19、高度 53。</p>
+ * 输入槽 (15,9)、单条产物 (139,27)、多条时 2 列 (133 / 152) 向上每行 -19；高度按 0.8.0 上游
+ * 从 53 抬到 70，给研钵 + 杵的捣击动画留出下方空间。</p>
  *
  * <p><b>为什么这样归一化：</b>研钵吃的是 {@code AllRecipeTypes.MILLING}（磨盘的 L1）+
  * 本模组 L3 {@code HandMadeCrushingRecipe}（研钵/碾钵共用那个 record，靠 {@code tool} 字段
@@ -39,9 +39,8 @@ import java.util.List;
  * L3 用 {@code tool == HandMadeTool.MORTAR} 分流。</p>
  *
  * <p><b>装饰层：纹理坐标用 Create 26.1 对应类别的坐标（与我们的槽位布局匹配），工具物品用
- * {@code GuiGameElement} 放大 2 倍 + 抖动动画</b> —— 即 {@code MillingCategory.draw} 的
+ * {@code AnimatedHandTool.drawMortar} 画研钵 + 捣杵的捣击动画</b> —— 即 {@code MillingCategory.draw} 的
  * {@code JEI_ARROW}(85,32) + {@code JEI_DOWN_ARROW}(43,4) + {@code JEI_SHADOW}(32,40)，
- * 工具位置 {@code (40, 4, 100)}（纯 Y 轴上下抖动），
  * 不是 Create 的 3D {@code MillstoneRenderState}，也不是 16×16 小图标。</p>
  */
 public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSingleStackRollableRecipe>> {
@@ -55,10 +54,6 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
     private static final int OUTPUT_LEFT_X = 133;
     private static final int OUTPUT_RIGHT_X = 152;
     private static final int OUTPUT_ROW_STEP = 19;
-
-    /** 上下抖动幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 2f;
-    private static final float SHAKE_SPEED = 0.4f;
 
     /** 源：{@code AllRecipeTypes.MILLING} + L3 {@code HandMadeCrushingRecipe}（研钵那一支）。 */
     public static List<RecipeHolder<CreateSingleStackRollableRecipe>> getRecipes() {
@@ -87,7 +82,7 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
 
     @Override
     public int getHeight() {
-        return 53;
+        return 70;
     }
 
     @Override
@@ -119,15 +114,7 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 43, 4);
         AllGuiTextures.JEI_SHADOW.render(graphics, 32, 40);
 
-        // 纯 Y 轴上下抖动（照抄上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        ItemStack mortarStack = new ItemStack(ModItems.MORTAR);
-        GuiGameElement.of(mortarStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(40, 4 + dy, 100)
-                .scale(2)
-                .render(graphics);
+        // 研钵 + 捣杵：捣击动画（0.8.0），研钵本体用研钵纹理、杵按 20 tick 周期砸下。
+        AnimatedHandTool.drawMortar(graphics, getWidth() / 2f - 16, 8, 0, 2, false);
     }
 }

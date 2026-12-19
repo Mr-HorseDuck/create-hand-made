@@ -1,0 +1,23 @@
+{
+  "name": "致谢",
+  "category": "create_hand_made:other",
+  "icon": "minecraft:poppy",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "致谢的模组",
+      "text": "这本书，和它讲的这些东西，都不是凭空来的。$(br2)$(li)$(l)Create$()（simibubi）——整个模组长在它上面$(li)$(l)Patchouli$()（VazKii）——你正在翻的这本书$(li)$(l)JEI$()（mezz）——配方怎么查$(li)$(l)KubeJS$()——脚本怎么改$(br2)"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "致谢的社区贡献者",
+      "text": "$(l)yansunsky(Github)$()提出灌注枪网络问题并主动发Pull修复$(br)$(l)SweetDumplingPorridge(Github)$()提出了世界创建问题Issue(1.20.1)"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "致谢的功能提议者",
+      "text": "$(l)LoneToze(Github)$()提出了手锯配置文件的建议$(br)$(l)手搓学宣传片下的各位观众们$()提出了 1.20.1 版本支持的建议$(br)$(l)@SW_Autumn(B站)$()提出了手锯UI的建议$(br)$(l)@灰渡owo(B站)$()提出了研钵和研杵的动画优化建议"
+    }
+  ]
+}

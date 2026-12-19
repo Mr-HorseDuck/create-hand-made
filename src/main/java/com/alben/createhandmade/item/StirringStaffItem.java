@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
 import com.alben.createhandmade.network.StirringStatePacket;
@@ -160,9 +161,20 @@ public class StirringStaffItem extends Item {
         }
 
         // 再检测一次（防中途玩家挪动盆内容）
-        RecipeHolder<?> recipe = findMatchingRecipe(level, basin);
-        if (recipe != null && BasinRecipeCompat.apply(new BasinInput(basin), recipe.value(), level)) {
+        // ★ 批量加工附魔：一次完成按等级连搅 N 次（2/4/8），每轮都重新找配方 ——
+        //   盆内容在每轮 apply 后都会变，不能复用上一轮的匹配结果。耐久仍只扣 1 点。
+        int batch = BatchCrafting.batchSize(level, stack);
+        boolean any = false;
+        for (int round = 0; round < batch; round++) {
+            RecipeHolder<?> matched = findMatchingRecipe(level, basin);
+            if (matched == null || !BasinRecipeCompat.apply(new BasinInput(basin), matched.value(), level)) {
+                break;
+            }
             basin.notifyChangeOfContents();
+            any = true;
+        }
+
+        if (any) {
             stack.hurtAndBreak(1, entity, entity.getUsedItemHand());
 
             // 完成音“保底”：本件窗口 = [phase - (duration - 1), phase]，

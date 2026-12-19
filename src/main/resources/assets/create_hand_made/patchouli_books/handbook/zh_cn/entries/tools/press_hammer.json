@@ -1,0 +1,18 @@
+{
+  "name": "冲压锤",
+  "category": "create_hand_made:tools",
+  "icon": "create_hand_made:press_hammer",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "create_hand_made:press_hammer",
+      "text": "相当于手动冲压机。$(br2)拿在主手长按右键蓄力，松手砸下。对$(l)工作盆$()、$(l)置物台$()或$(l)传送带$()上的物品进行加工。$(br2)蓄力时会听到叮的一声，表明蓄力到位。$(br2)蓄力攻击生物时，必定造成$(l)暴击$()和$(l)击退$()。"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "能做什么配方",
+      "text": "$(li)$(l)工作盆$()：压缩配方等$(li)$(l)置物台 / 传送带$()：冲压配方$(li)该工具自己的独占配方（若有）"
+    }
+  ]
+}

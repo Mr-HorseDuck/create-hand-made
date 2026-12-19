@@ -96,14 +96,19 @@ public record HandMadeSequencedAssemblyRecipe(SequencedAssemblyRecipe delegate)
         for (int i = 0; i < Math.min(baseSteps, sequence.size()); i++) {
             Recipe<?> step = sequence.get(i);
 
-            if (!(step instanceof HandMadeToolRecipeLike like)) {
+            if (!(step instanceof HandMadeAssemblyStep)) {
                 if (warned.add("type:" + step.getClass().getName())) {
                     CreateHandMade.LOGGER.warn(
                             "[hand_sequenced_assembly] step #{} '{}' is NOT a hand-crafted step; this recipe will "
-                                    + "never advance. Only create_hand_made:tool_recipe steps are supported here -- "
-                                    + "use create:sequenced_assembly for machine steps.",
+                                    + "never advance. Only create_hand_made:tool_recipe / bellows_recipe steps are "
+                                    + "supported here -- use create:sequenced_assembly for machine steps.",
                             i + 1, step.getClass().getSimpleName());
                 }
+                continue;
+            }
+
+            // 风箱步骤没有 tool 字段（按 fan_type 归类），不走工具执行器告警。
+            if (!(step instanceof HandMadeToolRecipeLike like)) {
                 continue;
             }
 

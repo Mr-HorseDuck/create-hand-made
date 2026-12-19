@@ -2,6 +2,7 @@ package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ModDataComponents;
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.HandSawRecipesPacket;
 import com.alben.createhandmade.recipe.HandMadeCuttingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
@@ -411,43 +412,52 @@ public class HandSawItem extends Item {
     // ================= 切削执行 =================
 
     private static void executeCut(Level level, Player player, ItemStack saw) {
-        ItemStack off = player.getOffhandItem();
-        if (off.isEmpty()) return;
+        ItemStack first = player.getOffhandItem();
+        if (first.isEmpty()) return;
 
-        List<RecipeHolder<? extends Recipe<?>>> recipes = getCuttingRecipes(level, off);
+        List<RecipeHolder<? extends Recipe<?>>> recipes = getCuttingRecipes(level, first);
         if (recipes.isEmpty()) return;
 
         int index = saw.getOrDefault(ModDataComponents.HAND_SAW_RECIPE_INDEX, 0);
         if (index >= recipes.size()) index = 0;
 
         Recipe<?> recipe = recipes.get(index).value();
-        SingleRecipeInput input = new SingleRecipeInput(off.copyWithCount(1));
 
-        List<ItemStack> results = new ArrayList<>();
-        // L3 独占配方（切削家族）与 Create 的 CuttingRecipe 都是滚动式配方，支持多产物 / 概率产物；
-        // 切石（原版 StonecutterRecipe）是单产物。
-        if (recipe instanceof CreateSingleStackRollableRecipe rollable) {
-            results.addAll(rollable.assemble(input, level.getRandom()));
-        } else if (recipe instanceof SingleItemRecipe stonecutting) {
-            results.add(stonecutting.assemble(input));
-        }
+        // ★ 批量加工附魔：一次结算连切 N 份（2/4/8），耐久仍只扣 1 点。
+        //   只作用于副手那一摞：物品一旦换了、或那摞切空，就提前停（不跨堆叠）。
+        int batch = BatchCrafting.batchSize(level, saw);
+        for (int i = 0; i < batch; i++) {
+            ItemStack off = player.getOffhandItem();
+            if (off.isEmpty() || !ItemStack.isSameItemSameComponents(off, first)) break;
 
-        // ★ 容器残留。必须在 off.shrink(1) 之前取。
-        UseRemainder remainder = off.get(DataComponents.USE_REMAINDER);
-        ItemStack craftingRemainder = remainder != null ? remainder.convertInto().create() : ItemStack.EMPTY;
+            SingleRecipeInput input = new SingleRecipeInput(off.copyWithCount(1));
 
-        off.shrink(1);
+            List<ItemStack> results = new ArrayList<>();
+            // L3 独占配方（切削家族）与 Create 的 CuttingRecipe 都是滚动式配方，支持多产物 / 概率产物；
+            // 切石（原版 StonecutterRecipe）是单产物。
+            if (recipe instanceof CreateSingleStackRollableRecipe rollable) {
+                results.addAll(rollable.assemble(input, level.getRandom()));
+            } else if (recipe instanceof SingleItemRecipe stonecutting) {
+                results.add(stonecutting.assemble(input));
+            }
 
-        if (!craftingRemainder.isEmpty()) {
-            results.add(craftingRemainder);
-        }
+            // ★ 容器残留。必须在 off.shrink(1) 之前取。
+            UseRemainder remainder = off.get(DataComponents.USE_REMAINDER);
+            ItemStack craftingRemainder = remainder != null ? remainder.convertInto().create() : ItemStack.EMPTY;
 
-        for (ItemStack result : results) {
-            if (result.isEmpty()) continue;
-            if (!player.getInventory().add(result.copy())) {
-                // 26.3 起 Player#drop(ItemStack, boolean) 被删，改走 LivingEntity 上的三参形态；
-                // 背包满时掉在脚下是服务端权威行为，用 SERVER_ONLY 预测模式。
-                player.drop(result.copy(), false, Prediction.SERVER_ONLY);
+            off.shrink(1);
+
+            if (!craftingRemainder.isEmpty()) {
+                results.add(craftingRemainder);
+            }
+
+            for (ItemStack result : results) {
+                if (result.isEmpty()) continue;
+                if (!player.getInventory().add(result.copy())) {
+                    // 26.3 起 Player#drop(ItemStack, boolean) 被删，改走 LivingEntity 上的三参形态；
+                    // 背包满时掉在脚下是服务端权威行为，用 SERVER_ONLY 预测模式。
+                    player.drop(result.copy(), false, Prediction.SERVER_ONLY);
+                }
             }
         }
 

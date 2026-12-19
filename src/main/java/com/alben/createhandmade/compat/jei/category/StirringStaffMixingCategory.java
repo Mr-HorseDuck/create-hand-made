@@ -2,14 +2,13 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
 import com.zurrtum.create.AllBlocks;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.AllRecipeTypes;
-import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
-import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
 import com.zurrtum.create.client.compat.jei.category.BasinCategory;
 import com.zurrtum.create.client.compat.jei.renderer.TwoIconRenderer;
 import com.zurrtum.create.content.kinetics.mixer.PotionRecipe;
@@ -60,10 +59,6 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
     private static final int RESULT_Y_TALL = 60;
     /** 产物总数超过这个值就换到「高布局」。 */
     private static final int RESULT_COUNT_TALL = 4;
-
-    /** 摇晃幅度（像素）与频率 —— 照抄上游常量值。 */
-    private static final float SHAKE_AMPLITUDE = 3f;
-    private static final float SHAKE_SPEED = 0.4f;
 
     /**
      * 源：{@code AllRecipeTypes.MIXING} + L3 {@code HandMadeToolRecipe}
@@ -130,19 +125,12 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
         // 箭头 / 加热条 / 加热等级文字全在 BasinCategory.drawBackground 里。
         drawBackground(recipe, graphics, resultCount);
 
+        // 搅拌杖（0.8.0）：画在盆【之前】—— 26.1 的物品 PiP 没有深度测试，后画（后加入）的盆
+        // 才会盖住插进盆里的那一段；z 在 26.1 被忽略，层次由绘制顺序决定。
+        AnimatedHandTool.drawStirringStaffInBasin(graphics, getWidth() / 2f + 19, 40, 100, 2f);
+
         // 只画工作盆本体（不带机械搅拌器）。
         BasinSlots.drawBasin(graphics);
-
-        // 搅拌杖上下摇晃（照抄 1.21 上游）
-        float partialTicks = AnimationTickHolder.getPartialTicks();
-        int ticks = AnimationTickHolder.getTicks();
-        float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-        ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
-        GuiGameElement.of(staffStack)
-                .<GuiGameElement.GuiItemRenderBuilder>at(91, 11 + dy, 200)
-                .scale(2)
-                .render(graphics);
     }
 
     /**
@@ -243,19 +231,11 @@ public class StirringStaffMixingCategory extends BasinCategory<BasinRecipe> {
                          GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
             // 药水只有一个流体产物 ⇒ count = 1 ⇒ 箭头落在 (136, 32)，与 PotionCategory 相同。
             drawBackground(holder.value(), graphics, 1);
+
+            // 搅拌杖：与混合类别同一套动画与层次（先画工具、后画盆，盆盖住插进去的部分）。
+            AnimatedHandTool.drawStirringStaffInBasin(graphics, getWidth() / 2f + 19, 40, 100, 2f);
+
             BasinSlots.drawBasin(graphics);
-
-            // 搅拌杖上下摇晃（与外层同一套常量）：纹理坐标用 Create 26.1 的坐标，
-            // 工具物品用 GuiGameElement 放大 2 倍，位置 (91, 15, 200)，不压住任何槽位。
-            float partialTicks = AnimationTickHolder.getPartialTicks();
-            int ticks = AnimationTickHolder.getTicks();
-            float dy = (float) Math.sin((ticks + partialTicks) * SHAKE_SPEED) * SHAKE_AMPLITUDE;
-
-            ItemStack staffStack = new ItemStack(ModItems.STIRRING_STAFF);
-            GuiGameElement.of(staffStack)
-                    .<GuiGameElement.GuiItemRenderBuilder>at(91, 11 + dy, 200)
-                    .scale(2)
-                    .render(graphics);
         }
     }
 }
