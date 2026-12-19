@@ -60,8 +60,45 @@ public final class HandMadeRecipePool {
         }
 
         base = HandMadeRecipeRegistry.appendExclusive(tool, base);
-        base.removeIf(holder -> HandMadeRecipeFilters.isDisabled(tool, holder.id().identifier()));
-        return base;
+        base.removeIf(holder -> !isSequencedStep(holder)
+                && HandMadeRecipeFilters.isDisabled(tool, holder.id().identifier()));
+        return prioritizeSequencedSteps(base);
+    }
+
+    /**
+     * 手工序列组装展开出来的步骤配方（见 {@link HandMadeSequencedAssemblyRecipe}）。
+     * 它们的 id 被 Create 的编解码器登记在 {@code SequencedAssemblyRecipe.GENERATE_RECIPES}，
+     * 展开后的配方本体与 {@code RecipeManager} 里的是同一个实例。
+     */
+    private static boolean isSequencedStep(RecipeHolder<?> holder) {
+        return com.zurrtum.create.content.processing.sequenced.SequencedAssemblyRecipe.GENERATE_RECIPES
+                .get(holder.id().identifier()) == holder.value();
+    }
+
+    /** 步骤配方排到最前：同一输入既能普通加工、又能推进序列组装时，先走序列组装。 */
+    private static List<RecipeHolder<?>> prioritizeSequencedSteps(List<RecipeHolder<?>> base) {
+        boolean hasStep = false;
+        for (RecipeHolder<?> holder : base) {
+            if (isSequencedStep(holder)) {
+                hasStep = true;
+                break;
+            }
+        }
+        if (!hasStep) {
+            return base;
+        }
+        List<RecipeHolder<?>> ordered = new ArrayList<>(base.size());
+        for (RecipeHolder<?> holder : base) {
+            if (isSequencedStep(holder)) {
+                ordered.add(holder);
+            }
+        }
+        for (RecipeHolder<?> holder : base) {
+            if (!isSequencedStep(holder)) {
+                ordered.add(holder);
+            }
+        }
+        return ordered;
     }
 
     @SafeVarargs

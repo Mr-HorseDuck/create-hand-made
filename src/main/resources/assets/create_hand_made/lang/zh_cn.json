@@ -138,5 +138,11 @@
   "create_hand_made.configuration.tools.infusion_gun.extract_interval_ticks": "灌注枪抽取间隔（tick）",
 
   "modmenu.summaryTranslation.create_hand_made": "八件手搓工具，不需要任何机器",
-  "modmenu.descriptionTranslation.create_hand_made": "为机械动力的机器补上手动版本：手压机、研钵、粉碎研钵、搅拌棍、灌注枪、风箱、指针与手锯，全都不需要动力。"
+  "modmenu.descriptionTranslation.create_hand_made": "为机械动力的机器补上手动版本：手压机、研钵、粉碎研钵、搅拌棍、灌注枪、风箱、指针与手锯，全都不需要动力。",
+
+  "jei.create_hand_made.hand_sequenced_assembly": "手工组装",
+  "create_hand_made.recipe.assembly.chance": "概率：%s%%",
+  "create_hand_made.recipe.assembly.more_steps": "还有 %s 步被折叠",
+  "create_hand_made.recipe.assembly.some_fluid": "流体",
+  "create_hand_made.recipe.assembly.unknown_tool": "手工工具"
 }

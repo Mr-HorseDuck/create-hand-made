@@ -596,6 +596,56 @@ ServerEvents.recipes(event => {
 
 ---
 
+## 纯手搓序列组装（`create_hand_made:hand_sequenced_assembly`）
+
+只有本模组的手搓工具能推进的流水线；Create 的机器（置物台、传送带、工作盆、风箱）连读都读不到。
+**字段与 `create:sequenced_assembly` 完全一致**，把 `type` 改掉即可迁移：
+
+| | 本类型 | `create:sequenced_assembly` + L3 步骤 |
+|---|---|---|
+| 谁能读到 | 只有 6 个可做步骤的手搓工具 | Create 机器（只看得到自己的步骤）+ 手搓工具 |
+| 步骤 | 只能是 `create_hand_made:tool_recipe` | Create 步骤与 L3 步骤可混用 |
+| JEI | 独立类别「手工组装」 | Create 的序列组装类别 |
+
+```json
+{
+  "type": "create_hand_made:hand_sequenced_assembly",
+  "ingredient": { "item": "minecraft:iron_ingot" },
+  "transitional_item": { "id": "minecraft:paper" },
+  "result": { "id": "minecraft:iron_block" },
+  "loops": 2,
+  "sequence": [
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "press_hammer_depot",
+      "ingredients": [ { "item": "minecraft:paper" } ],
+      "results": [ { "id": "minecraft:iron_nugget" } ]
+    }
+  ]
+}
+```
+
+> **26.x 的 JSON 形状**：产物是**单个** `result`（`create:sequenced_assembly` 同理），概率失败时可选
+> `junks` 列表；不是 1.21 那样的 `results` 列表。`result.chance` 是**独立概率**（0~1），不是权重。
+> 步骤里的 `$ingredient` / `$result` 占位符照 Create 写法填在 `ingredient`/`target` 字段与 `results` 里。
+
+**约束**
+
+- 步骤的 `tool` 只能用 6 个：`press_hammer_depot` / `hand_saw` / `infusion_gun` / `pointer` / `mortar` /
+  `crusher_mortar`。工作盆家族（`press_hammer_basin` / `stirring_staff` 及其自动变体）与 `hand_saw_stonecutting`
+  没有步骤执行器，加载期会 WARN —— Create 原版同样不支持工作盆步骤。
+- 写机器步骤（`create:pressing` 等）→ 加载期 WARN，配方能加载但永远不会前进。
+- **L2 过滤（`disabled` / `disabled_by_mod`）管不到流水线步骤**：步骤在解码期被展开成普通配方并登记进
+  `SequencedAssemblyRecipe.GENERATE_RECIPES`，配方池对这批 id 直接豁免 L2。
+- 过渡物品上的进度条 / 进度 lore 与 `create:sequenced_assembly` 一致（复用 Create 的展开逻辑）。
+- 所有步骤都会在解码期展开成普通配方（每步一条，独立 id），所以现有的手搓工具查询路径
+  （`HandMadeRecipePool`）直接就能推进它们 —— 配方池把这一步排在同输入普通配方前面。
+
+**JEI**：独立类别「手工组装」（UID `create_hand_made:hand_sequenced_assembly`），177×92；步骤块按步数居中，
+最多 6 列，更多的在右上角显示 `+N`，悬停可看被折叠步骤的工具与附加物/流体。
+
+---
+
 ## 工具 ID 清单
 
 `tool_id` 就是 `HandMadeTool` 枚举常量名的小写下划线形式（`PRESS_HAMMER_BASIN` → `press_hammer_basin`）。用于 L2 的文件名/参数，以及 L3 的 `tool` 字段。
