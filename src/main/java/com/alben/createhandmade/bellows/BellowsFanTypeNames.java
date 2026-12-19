@@ -1,6 +1,6 @@
 package com.alben.createhandmade.bellows;
 
-import net.minecraft.client.resources.language.I18n;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -67,7 +67,8 @@ public final class BellowsFanTypeNames {
     }
 
     private static boolean has(String key) {
-        return I18n.exists(key);
+        // 26.2 removed I18n.exists; Language.has is the equivalent check.
+        return Language.getInstance().has(key);
     }
 
     private static String[] candidatePaths(String path) {
