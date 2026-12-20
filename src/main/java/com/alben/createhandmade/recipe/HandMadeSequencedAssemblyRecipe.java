@@ -124,7 +124,8 @@ public record HandMadeSequencedAssemblyRecipe(SequencedAssemblyRecipe delegate)
         }
 
         ItemStackTemplate transitional = recipe.transitionalItem();
-        if (transitional == null || transitional.create().isEmpty()) {
+        // 解码期不能调用 create()：此时注册表组件尚未绑定，会抛 "Components not bound yet" 让整次配方加载失败。
+        if (transitional == null || transitional.count() <= 0) {
             CreateHandMade.LOGGER.warn(
                     "[hand_sequenced_assembly] 'transitional_item' is empty; this recipe will never advance.");
         }
