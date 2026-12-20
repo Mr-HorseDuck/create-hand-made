@@ -24,6 +24,10 @@
 解码失败会中断整个配方加载（`Failed to load level data or datapacks`），世界无法进入。
 现已改为平铺映射，存档本身没有受损。
 
+同时把这些配方的 `ingredient` 从 1.21.1 的 `{"item": "..."}` 对象改回 26.x 的字符串写法
+（`"minecraft:book"`），`fabric:components` 的 `base` 同样改为字符串。
+26.x 的 `Ingredient.CODEC` 只接受字符串或字符串数组，对象写法会让配方加载再次中止。
+
 ## 🔧 移除 Patchouli 手册
 
 - 删除 `create_hand_made:handbook` 物品、冲压锤砸书配方（`handbook_press`）与全部模型/贴图；
@@ -59,6 +63,9 @@ Everything else matches `0.8.0-beta` (see `RELEASE-v0.8.0-beta-26.2.md`).
 - Fixed: `minecraft:stored_enchantments` in `batch_crafting_1/2/3` now uses the flat
   enchantment → level map that 26.x `ItemEnchantments.CODEC` expects (the 1.21.1 `{"levels": {...}}`
   wrapper was rejected, breaking world load);
+- Fixed: `ingredient` in `batch_crafting_1/2/3` now uses the 26.x string form (`"minecraft:book"`)
+  instead of the 1.21.1 `{"item": ...}` object, including the `base` of `fabric:components` —
+  the 26.x `Ingredient.CODEC` only accepts a string or a string array;
 - Removed `create_hand_made:handbook`, the `handbook_press` recipe, models and textures;
 - Removed `HandbookItem`, `GuideBookGiver` and the `/chm book` command tree;
 - Removed the `guidebook.give_on_first_join` config key (stale keys in old config files are ignored);
