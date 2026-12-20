@@ -390,7 +390,8 @@ public class CreateHandMadeJEI implements IModPlugin {
                                 () -> new ItemStack(ModItems.POINTER.get()),
                                 () -> new ItemStack(ModItems.MORTAR.get()),
                                 () -> new ItemStack(ModItems.CRUSHER_MORTAR.get()),
-                                () -> new ItemStack(AllBlocks.DEPOT.get()))
+                                () -> new ItemStack(AllBlocks.DEPOT.get()),
+                                () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
                 );
         allCategories.add(new HandSequencedAssemblyCategory(handSequencedAssemblyInfo));
 

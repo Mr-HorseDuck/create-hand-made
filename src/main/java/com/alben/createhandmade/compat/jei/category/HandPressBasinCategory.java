@@ -102,9 +102,16 @@ public class HandPressBasinCategory extends BasinCategory {
         // 燃烧室盖在工作盆前面 —— 所以盆之前这一处已删除。
 
         // 工作盆
+        // ★ z = 250（原来 100）：
+        //   流体包裹（fluidlogistics）的 BasinCategoryMixin 会在 Create 的 BasinCategory#draw 的
+        //   TAIL 注入 —— 对「冷却」类配方额外画它自己的变种燃烧室（雪傀儡冷冻器，
+        //   AnimatedSnowGolemFreezer），而那个类的内部固定 translate(..., z = 200)。
+        //   我们继承 BasinCategory 并在开头调用 super.draw(...)，所以它也会被画到我们的
+        //   「冲压锤 · 工作盆」页上；z 200 > 100 ⇒ 盖在盆前面。
+        //   把盆抬到 250（比变种燃烧室更近）就能压住它。原本的燃烧室（z = 50）与锤子照样跟着抬。
         PoseStack ms = graphics.pose();
         ms.pushPose();
-        ms.translate(getBackground().getWidth() / 2f + 3, 34, 100);
+        ms.translate(getBackground().getWidth() / 2f + 3, 34, 250);
         ms.mulPose(Axis.XP.rotationDegrees(-15.5f));
         ms.mulPose(Axis.YP.rotationDegrees(22.5f));
 
@@ -120,7 +127,7 @@ public class HandPressBasinCategory extends BasinCategory {
         HeatCondition requiredHeat = recipe.getRequiredHeat();
         if (requiredHeat != HeatCondition.NONE) {
             // ★ 图层修复：Create 的 AnimatedBlazeBurner#draw 内部固定 translate(..., z = 200)，
-            //   而工作盆我们画在 z = 100 ⇒ 燃烧室会盖在工作盆前面（GUI 里 3D 元素的先后由 z 决定，
+            //   而工作盆现在画在 z = 250 ⇒ 燃烧室会盖在工作盆前面（GUI 里 3D 元素的先后由 z 决定，
             //   不是调用顺序，所以调换两段代码的顺序没用）。
             //   这里先把 PoseStack 往屏幕内部推 -150（燃烧室实际落在 z = 50），
             //   它就在工作盆后面、同时仍在 2D 背景（z ≈ 0）之上。
@@ -133,9 +140,10 @@ public class HandPressBasinCategory extends BasinCategory {
 
         // 冲压锤（真 3D）：先画盆、再画锤子 —— 深度测试正常，盆的几何会挡住砸进盆里的那段。
         // 位置：centerY=40 与搅拌杖同高（原来给 30 偏上）；centerX 从 +28 左移到 +12 又回撤
-        // 一半步长 → +20（+12 太左）；z=100.5 比盆的 100 略靠前一点点，避开与盆几何共面的深度冲突
-        // （薄片贴图挨着盆面时会出现"阶梯裂纹"）。摆动面垂直地面见 AnimatedHandTool#drawPressHammer3DInBasin。
+        // 一半步长 → +20（+12 太左）；z = 盆 + 0.5（250.5）略靠前一点点，避开与盆几何共面的深度
+        // 冲突（薄片贴图挨着盆面时会出现"阶梯裂纹"）。摆动面垂直地面见
+        // AnimatedHandTool#drawPressHammer3DInBasin。
         AnimatedHandTool.drawPressHammer3DInBasin(graphics,
-                getBackground().getWidth() / 2f + 20, 40, 100.5f, 32f, 44f);
+                getBackground().getWidth() / 2f + 20, 40, 250.5f, 32f, 44f);
     }
 }
