@@ -1,0 +1,45 @@
+# Create: Hand Made Fly 0.8.0-hotfix（26.2 / Fabric）
+
+> 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.161.0+26.2 · Create Fly 26.2-6.0.9-2 · Java 25
+> 可选：JEI 30.48.0.244（`jei-26.2-fabric`）· Mod Menu 20.0.4
+
+**Hotfix。** Patchouli 目前没有 Minecraft 26.2 的构建，本版本直接移除 Patchouli 手册支持：
+手册物品、配方、`/chm book` 命令、`guidebook.give_on_first_join` 配置项以及整套
+`patchouli_books` 书资源都不再随包发布，`fabric.mod.json` 的 `suggests` 也去掉了 `patchouli`。
+其余内容与 `0.8.0-beta` 相同；`0.8.0-beta` 的说明见 `RELEASE-v0.8.0-beta-26.2.md`。
+
+**下载** `create_hand_made-mc26.2-0.8.0-hotfix.jar`
+
+---
+
+## 🔧 移除 Patchouli 手册
+
+- 删除 `create_hand_made:handbook` 物品、冲压锤砸书配方（`handbook_press`）与全部模型/贴图；
+- 删除 `HandbookItem`、`GuideBookGiver` 与 `/chm book` 命令树；
+- 删除 `guidebook.give_on_first_join` 配置项（旧配置文件里残留的该键会被忽略）；
+- 删除 `assets/create_hand_made/patchouli_books/` 与 `data/create_hand_made/patchouli_books/`；
+- 删除对应的 11 个中英语言键（含 `item.create_hand_made.handbook.no_patchouli`）。
+
+## 📦 其余内容（与 0.8.0-beta 一致）
+
+- 批量加工附魔（1~3 级，2/4/8 份，耐久只扣 1 点）；
+- 手搓流水线里的风箱步骤、JEI 工具动画与新版式；
+- 指杆 / 风箱 / 灌注枪 / 附魔修复；
+- 26.1.2 线不受影响，仍带 Patchouli 手册支持。
+
+---
+
+# Create: Hand Made Fly 0.8.0-hotfix (26.2 / Fabric)
+
+**Hotfix.** Patchouli has no Minecraft 26.2 build, so this release drops Patchouli handbook
+support entirely: the handbook item, recipe, `/chm book` command, `guidebook.give_on_first_join`
+config option and the whole `patchouli_books` data set are gone, and `suggests` no longer lists
+`patchouli`. Everything else matches `0.8.0-beta` (see `RELEASE-v0.8.0-beta-26.2.md`).
+
+**Download** `create_hand_made-mc26.2-0.8.0-hotfix.jar`
+
+- Removed `create_hand_made:handbook`, the `handbook_press` recipe, models and textures;
+- Removed `HandbookItem`, `GuideBookGiver` and the `/chm book` command tree;
+- Removed the `guidebook.give_on_first_join` config key (stale keys in old config files are ignored);
+- Removed `assets/create_hand_made/patchouli_books/` and `data/create_hand_made/patchouli_books/`;
+- Removed 11 matching lang keys (en_us / zh_cn).
