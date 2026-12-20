@@ -60,6 +60,8 @@ public class BellowsCookingCategory extends CreateRecipeCategory<AbstractCooking
         AllGuiTextures.JEI_SHADOW.render(graphics, 62, 57);
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
-        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
+        // 工具图标上移，下面给置物台让位（风箱吹的是置物台 / 传送带上的物品）
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 13, 22, 100);
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 10, 0, 2);
     }
 }

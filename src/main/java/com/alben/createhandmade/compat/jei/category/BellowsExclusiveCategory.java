@@ -129,7 +129,8 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeBello
                 Component.translatable("jei.create_hand_made.bellows_exclusive.type", shownType),
                 LABEL_X, LABEL_Y, LABEL_COLOR, false);
 
-        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 13, 22, 100);
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 10, 0, 2);
     }
 
     /** 把文本截到不超过 {@code maxWidth} 像素，超出时补省略号。 */

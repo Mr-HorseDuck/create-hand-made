@@ -5,6 +5,8 @@ import com.alben.createhandmade.item.ModItems;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.simibubi.create.AllBlocks;
+import com.simibubi.create.compat.jei.category.animations.AnimatedKinetics;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.minecraft.client.Minecraft;
@@ -76,6 +78,24 @@ public final class AnimatedHandTool {
         return 0f;
     }
 
+    /**
+     * 冲压锤专用的锤击曲线：<b>蓄力更长、下落更快</b>（"更有力量感"）。
+     *
+     * <p>与 {@link #strike} 的区别只是三个分段点：抬起占 68%（原 55%，缓入缓出更久）、
+     * 下砸只占 8.5%（原 17% —— 同样的位移、一半的时间 ⇒ 速度翻倍）、其余 23.5% 停在最低位。
+     * 返回值恒在 [0,1]。</p>
+     */
+    private static float hammerStrike(float phase) {
+        if (phase < 0.68f) {
+            float t = phase / 0.68f;
+            return t * t * (3f - 2f * t);
+        }
+        if (phase < 0.765f) {
+            return 1f - (phase - 0.68f) / 0.085f;
+        }
+        return 0f;
+    }
+
     // ===================== 贴图朝向约定 =====================
 
     /** handheld 类（锤 / 杖 / 杆）：握把在贴图左下角 (3,14)，作用端在右上角。 */
@@ -84,6 +104,12 @@ public final class AnimatedHandTool {
 
     /** 冲压锤：作用端从右上抡到"砸向左下"约 190°。 */
     private static final float HAMMER_ARC_BASE = 190f;
+
+    /**
+     * 冲压锤在盆里的额外 X 轴小旋转（在盆的 {@code XP(-15.5)·YP(22.5)} 之后）。
+     * 目的是把锤面往玩家"立"起来一点（倾斜 22.5° 看着斜）；正负号/大小按实机效果调，0 = 不旋转。
+     */
+    private static final float HAMMER_EXTRA_TILT_X = 14f;
 
     /** 搅拌杖：杖头从右上转到"垂直向下"是 144°。 */
     private static final float STAFF_HEAD_DOWN = 144f;
@@ -101,7 +127,7 @@ public final class AnimatedHandTool {
      */
     public static void drawPressHammer(GuiGraphics graphics, float gripX, float gripY, float z, float scale,
                                        float amplitudeDeg) {
-        float swing = strike(phase(34f));
+        float swing = hammerStrike(phase(34f));
 
         PoseStack ms = graphics.pose();
         ms.pushPose();
@@ -160,7 +186,7 @@ public final class AnimatedHandTool {
     /** 工作盆里的冲压锤：与 {@link #drawPressHammer} 同一条曲线，但整片跟着盆倾斜。 */
     public static void drawPressHammerInBasin(GuiGraphics graphics, float gripX, float gripY, float z,
                                               float scale, float amplitudeDeg) {
-        float swing = strike(phase(34f));
+        float swing = hammerStrike(phase(34f));
 
         PoseStack ms = graphics.pose();
         ms.pushPose();
@@ -218,6 +244,20 @@ public final class AnimatedHandTool {
      */
     public static void drawItem3DInBasin(GuiGraphics graphics, ItemStack stack, float centerX, float centerY,
                                          float z, float pixelScale, float spinDegrees) {
+        drawItem3DInBasin(graphics, stack, centerX, centerY, z, pixelScale, spinDegrees, 0f);
+    }
+
+    /**
+     * 同上，但再绕<b>世界 X 轴</b>补一个小旋转（在 {@link #applyBasinTilt} 之后）。
+     *
+     * <p>为什么要这个：盆的 {@code YP(22.5)} 同时决定"平面朝向"和"法线相对方向光的方向"——
+     * 去掉它平面正了但法线背光（发暗），留着它亮但看着斜。折中办法是 <b>不动 tilt</b>，
+     * 另绕 X 轴补一点角度把面往玩家这边"立"起来。</p>
+     *
+     * @param extraTiltXDeg 额外 X 轴旋转（正负号看实机效果；0 表示与原来完全一致）
+     */
+    public static void drawItem3DInBasin(GuiGraphics graphics, ItemStack stack, float centerX, float centerY,
+                                         float z, float pixelScale, float spinDegrees, float extraTiltXDeg) {
         Minecraft mc = Minecraft.getInstance();
         PoseStack ms = graphics.pose();
 
@@ -225,12 +265,44 @@ public final class AnimatedHandTool {
         ms.pushPose();
         ms.translate(centerX, centerY, z);
         applyBasinTilt(ms);
+        if (extraTiltXDeg != 0f) {
+            ms.mulPose(Axis.XP.rotationDegrees(extraTiltXDeg));
+        }
         ms.mulPose(Axis.ZP.rotationDegrees(spinDegrees));
         ms.scale(pixelScale, pixelScale, pixelScale);
         mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, 15728880,
                 OverlayTexture.NO_OVERLAY, ms, graphics.bufferSource(), mc.level, 0);
         ms.popPose();
         graphics.flush();
+    }
+
+    /**
+     * 工作盆里的冲压锤（真 3D 版）：与 {@link #drawStirringStaff3DInBasin} 同一条路 ——
+     * 模型直接画进盆的坐标系、开启深度测试，所以<b>必须在盆之后调用</b>，盆的几何才会挡住插进去的部分。
+     *
+     * <p>对照：{@link #drawPressHammerInBasin} 是平贴图版（{@code GuiGameElement} /
+     * {@code renderItemIntoGUI}），它在 {@code buffer.endBatch()} 时关掉深度测试 → 之后画的盆、
+     * 燃烧室都按"不比较深度"的顶点顺序贴上去，火焰就会盖在盆前面。3D 版没有这个问题。</p>
+     *
+     * @param centerX/centerY 锤子的中心（模型原点）
+     * @param pixelScale      1 方块 = 多少像素（与搅拌杖同一档：32）
+     * @param amplitudeDeg    抡起幅度（工作盆类别给 44）
+     *
+     * <p><b>+180°</b>：和搅拌杖一样 —— 3D 模型（FIXED）的朝向与 2D 贴图差半圈，
+     * 贴图版那套 HAMMER_ARC_BASE 直接搬过来锤头会朝着反方向；补半圈才和贴图版同向。</p>
+     */
+    public static void drawPressHammer3DInBasin(GuiGraphics graphics, float centerX, float centerY,
+                                                float z, float pixelScale, float amplitudeDeg) {
+        float swing = hammerStrike(phase(34f));
+        // 走 drawItem3DInBasin：和搅拌杖同一条路（含 applyBasinTilt 的 X -15.5 + Y 22.5）。
+        // ★ 21 轮曾为了"摆动面垂直地面"去掉 YP(22.5)，结果锤子整个变暗 —— 那个 Y 倾角同时决定了
+        //   平面法线相对方向光的方向；去掉它法线背光，亮度掉一半。所以 Y 倾角不能删。
+        // ★ 22 轮：保留 tilt，另绕 X 轴补一个小旋转（HAMMER_EXTRA_TILT_X）把面往玩家"立"起来，
+        //   试试能不能既亮又不显得斜。参数为 0 时与本轮之前完全一致。
+        drawItem3DInBasin(graphics, new ItemStack(ModItems.PRESS_HAMMER.get()),
+                centerX, centerY, z, pixelScale,
+                HAMMER_ARC_BASE + 180f + amplitudeDeg * swing,
+                HAMMER_EXTRA_TILT_X);
     }
 
     /**
@@ -265,6 +337,35 @@ public final class AnimatedHandTool {
     /** 指杆：原来的上下轻浮（幅度 3px）。 */
     public static void drawPointer(GuiGraphics graphics, float x, float y, float z, float scale) {
         drawFloating(graphics, new ItemStack(ModItems.POINTER.get()), x, y, z, scale, 3f);
+    }
+
+    // ===================== 置物台（风箱 / 灌注枪 / 指杆 的配方页用） =====================
+
+    /**
+     * 置物台（3D 块模型，照 Create 的 {@code AnimatedDeployer} / {@code AnimatedSpout} 画法）：
+     * 在工具图标**下方**当"工作台"示意 —— 风箱、灌注枪、指杆的配方都是对<b>置物台 / 传送带上
+     * 的物品</b>动手，这就是 Create 各页里那块底座的等价物。
+     *
+     * <p>数值照抄 Create 的 {@code AnimatedDeployer#draw}：折线 {@code XP(-15.5)·YP(22.5)}、
+     * {@code atLocal(0, 2, 0)}、{@code scale} 20，<b>锚点 y 必须是 22、z 必须是 100</b>。
+     * 置物台模型只有 1/8 格高，`atLocal(0,2,0)` 在 y 上再推 2×20=40 像素 —— 锚点给 22 时落点
+     * 在 y≈62（正好压在 {@code JEI_SHADOW.render(62, 57)} 上）；之前锚点给了 26 就落到 66，
+     * 超出 177×70 的背景、看起来"被砍了一半"。</p>
+     *
+     * @param x,y 置物台场景的锚点（与 Create 的 {@code deployer.draw(graphics, width/2-13, 22)} 同坐标）
+     */
+    public static void drawDepot(GuiGraphics graphics, float x, float y, float z) {
+        PoseStack ms = graphics.pose();
+        ms.pushPose();
+        ms.translate(x, y, z);
+        ms.mulPose(Axis.XP.rotationDegrees(-15.5f));
+        ms.mulPose(Axis.YP.rotationDegrees(22.5f));
+        GuiGameElement.of(AllBlocks.DEPOT.getDefaultState())
+                .lighting(AnimatedKinetics.DEFAULT_LIGHTING)
+                .atLocal(0, 2, 0)
+                .scale(20)
+                .render(graphics);
+        ms.popPose();
     }
 
     /** 回归各工具最早的那套"上下轻浮"：`sin(t * 0.4) * amplitude`。 */

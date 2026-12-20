@@ -140,7 +140,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.PRESS_HAMMER.get()),
                         () -> new ItemStack(AllItems.IRON_SHEET.get())),
                 CreateHandMadeJEI::collectPressingRecipes,
-                List.of(() -> new ItemStack(ModItems.PRESS_HAMMER.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.PRESS_HAMMER.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new HandPressDepotCategory(handPressDepotInfo));
 
@@ -153,7 +156,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.PRESS_HAMMER.get()),
                         () -> new ItemStack(AllBlocks.BASIN.get())),
                 CreateHandMadeJEI::collectCompactingRecipes,
-                List.of(() -> new ItemStack(ModItems.PRESS_HAMMER.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.PRESS_HAMMER.get()),
+                        () -> new ItemStack(AllBlocks.BASIN.get()))
         );
         allCategories.add(HandPressBasinCategory.standard(handPressBasinInfo));
 
@@ -166,7 +171,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.PRESS_HAMMER.get()),
                         () -> new ItemStack(Items.CRAFTING_TABLE)),
                 CreateHandMadeJEI::collectAutoSquareRecipes,
-                List.of(() -> new ItemStack(ModItems.PRESS_HAMMER.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.PRESS_HAMMER.get()),
+                        () -> new ItemStack(AllBlocks.BASIN.get()))
         );
         allCategories.add(HandPressBasinCategory.autoSquare(handPressBasinAutoSquareInfo));
 
@@ -179,7 +186,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.INFUSION_GUN.get()),
                         () -> new ItemStack(Items.WATER_BUCKET)),
                 this::collectInfusionGunRecipes,
-                List.of(() -> new ItemStack(ModItems.INFUSION_GUN.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.INFUSION_GUN.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new HandInfusionGunCategory(handInfusionGunInfo));
 
@@ -220,7 +230,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.STIRRING_STAFF.get()),
                         () -> new ItemStack(AllBlocks.BASIN.get())),
                 CreateHandMadeJEI::collectMixingRecipes,
-                List.of(() -> new ItemStack(ModItems.STIRRING_STAFF.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.STIRRING_STAFF.get()),
+                        () -> new ItemStack(AllBlocks.BASIN.get()))
         );
         allCategories.add(StirringStaffMixingCategory.standard(stirringStaffInfo));
 
@@ -233,7 +245,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.STIRRING_STAFF.get()),
                         () -> new ItemStack(Items.CRAFTING_TABLE)),
                 CreateHandMadeJEI::collectAutoShapelessRecipes,
-                List.of(() -> new ItemStack(ModItems.STIRRING_STAFF.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.STIRRING_STAFF.get()),
+                        () -> new ItemStack(AllBlocks.BASIN.get()))
         );
         allCategories.add(StirringStaffMixingCategory.autoShapeless(stirringStaffAutoShapelessInfo));
 
@@ -246,7 +260,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.STIRRING_STAFF.get()),
                         () -> new ItemStack(Items.BREWING_STAND)),
                 CreateHandMadeJEI::collectAutoBrewingRecipes,
-                List.of(() -> new ItemStack(ModItems.STIRRING_STAFF.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.STIRRING_STAFF.get()),
+                        () -> new ItemStack(AllBlocks.BASIN.get()))
         );
         allCategories.add(StirringStaffMixingCategory.autoBrewing(stirringStaffAutoBrewingInfo));
 
@@ -259,7 +275,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.POINTER.get()),
                         () -> new ItemStack(AllBlocks.DEPOT.get())),
                 CreateHandMadeJEI::collectPointerRecipes,
-                List.of(() -> new ItemStack(ModItems.POINTER.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.POINTER.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new PointerApplicationCategory(pointerApplicationInfo));
 
@@ -272,7 +291,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.BELLOWS.get()),
                         () -> new ItemStack(Items.LAVA_BUCKET)),
                 CreateHandMadeJEI::collectBellowsBlastingRecipes,
-                List.of(() -> new ItemStack(ModItems.BELLOWS.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.BELLOWS.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new BellowsCookingCategory(bellowsBlastingInfo,
                 () -> BellowsMediaRegistry.getMediaFor(fanTypeId(AllFanProcessingTypes.BLASTING))));
@@ -286,7 +308,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.BELLOWS.get()),
                         () -> new ItemStack(Items.CAMPFIRE)),
                 CreateHandMadeJEI::collectBellowsSmokingRecipes,
-                List.of(() -> new ItemStack(ModItems.BELLOWS.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.BELLOWS.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new BellowsCookingCategory(bellowsSmokingInfo,
                 () -> BellowsMediaRegistry.getMediaFor(fanTypeId(AllFanProcessingTypes.SMOKING))));
@@ -300,7 +325,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.BELLOWS.get()),
                         () -> new ItemStack(Items.SOUL_CAMPFIRE)),
                 CreateHandMadeJEI::collectBellowsHauntingRecipes,
-                List.of(() -> new ItemStack(ModItems.BELLOWS.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.BELLOWS.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new BellowsHauntingCategory(bellowsHauntingInfo,
                 () -> BellowsMediaRegistry.getMediaFor(fanTypeId(AllFanProcessingTypes.HAUNTING))));
@@ -314,7 +342,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.BELLOWS.get()),
                         () -> new ItemStack(Items.WATER_BUCKET)),
                 CreateHandMadeJEI::collectBellowsSplashingRecipes,
-                List.of(() -> new ItemStack(ModItems.BELLOWS.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.BELLOWS.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new BellowsSplashingCategory(bellowsSplashingInfo,
                 () -> BellowsMediaRegistry.getMediaFor(fanTypeId(AllFanProcessingTypes.SPLASHING))));
@@ -332,7 +363,10 @@ public class CreateHandMadeJEI implements IModPlugin {
                         () -> new ItemStack(ModItems.BELLOWS.get()),
                         () -> new ItemStack(Items.DRAGON_HEAD)),
                 CreateHandMadeJEI::collectThirdPartyBellowsExclusive,
-                List.of(() -> new ItemStack(ModItems.BELLOWS.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.BELLOWS.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()),
+                        () -> new ItemStack(AllItems.BELT_CONNECTOR.get()))
         );
         allCategories.add(new BellowsExclusiveCategory(bellowsExclusiveInfo));
 
@@ -355,7 +389,8 @@ public class CreateHandMadeJEI implements IModPlugin {
                                 () -> new ItemStack(ModItems.INFUSION_GUN.get()),
                                 () -> new ItemStack(ModItems.POINTER.get()),
                                 () -> new ItemStack(ModItems.MORTAR.get()),
-                                () -> new ItemStack(ModItems.CRUSHER_MORTAR.get()))
+                                () -> new ItemStack(ModItems.CRUSHER_MORTAR.get()),
+                                () -> new ItemStack(AllBlocks.DEPOT.get()))
                 );
         allCategories.add(new HandSequencedAssemblyCategory(handSequencedAssemblyInfo));
 
@@ -371,7 +406,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                                 () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()),
                                 () -> new ItemStack(AllBlocks.DEPOT.get())),
                         CreateHandMadeJEI::collectCraftingGloveManualRecipes,
-                        List.of(() -> new ItemStack(ModItems.CRAFTING_GLOVE.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()))
                 );
         allCategories.add(new HandCraftingGloveCategory(handCraftingGloveManualInfo));
 
@@ -390,7 +427,9 @@ public class CreateHandMadeJEI implements IModPlugin {
                                 //   手动合成那页（原版 crafting 配方）角标仍是置物台。
                                 () -> new ItemStack(AllBlocks.MECHANICAL_CRAFTER.get())),
                         CreateHandMadeJEI::collectCraftingGloveMotorlessRecipes,
-                        List.of(() -> new ItemStack(ModItems.CRAFTING_GLOVE.get()))
+                List.of(
+                        () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()),
+                        () -> new ItemStack(AllBlocks.DEPOT.get()))
                 );
         allCategories.add(new HandCraftingGloveCategory(handCraftingGloveMotorlessInfo));
 

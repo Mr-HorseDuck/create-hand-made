@@ -95,9 +95,11 @@ public class HandPressBasinCategory extends BasinCategory {
             AllGuiTextures.JEI_SHADOW.render(graphics, 81, 68);
         }
 
-        // 锤子：绕握把末端抡起空敲（平贴图版；尺寸 ×0.9）。
-        // 画在盆【之前】：物品渲染内部会关掉深度测试，先画它、后画盆，盆才会盖住砸进盆里的那段。
-        AnimatedHandTool.drawPressHammerInBasin(graphics, getBackground().getWidth() / 2f + 28, 28, 90, 1.8f, 44f);
+        // 锤子：绕握把末端抡起空敲。
+        // 注意：这里【不】画锤子 —— 锤子走真 3D（AnimatedHandTool#drawPressHammer3DInBasin），
+        // 必须排在盆之后，盆的几何才会挡住插进去的部分。平贴图版（drawPressHammerInBasin）
+        // 会在 buffer.endBatch() 时关掉深度测试，导致后面画的盆 / 燃烧室按顶点顺序贴上去、
+        // 燃烧室盖在工作盆前面 —— 所以盆之前这一处已删除。
 
         // 工作盆
         PoseStack ms = graphics.pose();
@@ -128,5 +130,12 @@ public class HandPressBasinCategory extends BasinCategory {
                     .draw(graphics, getBackground().getWidth() / 2 + 3, 55);
             ms.popPose();
         }
+
+        // 冲压锤（真 3D）：先画盆、再画锤子 —— 深度测试正常，盆的几何会挡住砸进盆里的那段。
+        // 位置：centerY=40 与搅拌杖同高（原来给 30 偏上）；centerX 从 +28 左移到 +12 又回撤
+        // 一半步长 → +20（+12 太左）；z=100.5 比盆的 100 略靠前一点点，避开与盆几何共面的深度冲突
+        // （薄片贴图挨着盆面时会出现"阶梯裂纹"）。摆动面垂直地面见 AnimatedHandTool#drawPressHammer3DInBasin。
+        AnimatedHandTool.drawPressHammer3DInBasin(graphics,
+                getBackground().getWidth() / 2f + 20, 40, 100.5f, 32f, 44f);
     }
 }
