@@ -107,16 +107,6 @@ public final class ServerConfig {
     public final BoolValue infusionGunClearOnSneak =
             new BoolValue("tools.infusion_gun.clear_on_sneak", true);
 
-    // ===================== 手册 =====================
-    /**
-     * 0.8.0 新增：首次登录（每个存档每人一次）是否赠送一本 Patchouli 手册《手搓学手册》。
-     *
-     * <p>默认 false —— 由整合包作者决定是否开启；不开启时玩家靠「冲压锤砸书」的配方拿手册。
-     * 需要装 Patchouli，没装时无感（连赠送逻辑都跳过）。</p>
-     */
-    public final BoolValue giveGuideBookOnFirstJoin =
-            new BoolValue("guidebook.give_on_first_join", false);
-
     private ServerConfig() {
         // 字段初始化时已把各值登记进 ALL_VALUES
     }

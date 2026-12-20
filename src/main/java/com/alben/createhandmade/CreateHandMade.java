@@ -1,8 +1,6 @@
 package com.alben.createhandmade;
 
 import com.alben.createhandmade.bellows.BellowsMediaEvents;
-import com.alben.createhandmade.command.HandMadeCommands;
-import com.alben.createhandmade.guidebook.GuideBookGiver;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.HandSawItem;
 import com.alben.createhandmade.item.InfusionGunItem;
@@ -56,10 +54,6 @@ public class CreateHandMade implements ModInitializer {
 
         ModNetwork.register();
         registerEvents();
-
-        // 手册：首登赠送 + /chm 命令
-        GuideBookGiver.register();
-        HandMadeCommands.register();
 
         LOGGER.info("Create: Hand Made (Fabric port) initialised");
     }
