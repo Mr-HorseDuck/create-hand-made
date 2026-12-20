@@ -25,6 +25,7 @@
 ## 致谢的功能提议者
 
 - **LoneToze**（GitHub）—— 提出了[手锯配置文件的建议](https://github.com/Mr-HorseDuck/create-hand-made/issues/1)
+- - **脉冲星与太阳风** —— 提出了**合成手套**的建议
 - **B站、MC百科、curseforge和Modrinth上的诸多评论者** —— 提供了宝贵反馈和建议
 
 ---
