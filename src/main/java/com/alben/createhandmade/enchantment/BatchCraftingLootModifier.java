@@ -52,6 +52,9 @@ public final class BatchCraftingLootModifier implements IGlobalLootModifier {
     @NotNull
     @Override
     public ObjectArrayList<ItemStack> apply(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
+        // batch_crafting.chest_loot 关闭时直接放行原战利品表（不改概率、不追加）
+        if (!BatchCraftingSources.chestLootEnabled()) return generatedLoot;
+
         ResourceLocation queried = context.getQueriedLootTableId();
         if (queried == null || !tables.contains(queried.toString())) return generatedLoot;
 

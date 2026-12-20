@@ -24,6 +24,7 @@
 | **灌注枪** | 抽取 / 注入流体，支持物品填充配方 |
 | **风箱** | 用副手介质施加鼓风加工（熔炼 / 烟熏 / 缠魂 / 洗涤） |
 | **手锯** | 切削、砍树、剥皮、刮铜 |
+| **合成手套**（新） | 把原料按配方摆在水平相连的置物台上，蓄力右键合成（原版 + 机械合成）；产物给玩家 |
 
 ## 功能列表
 - 有附魔「批量加工」可以一次性加工多个物品 一级2个 二级 4个 三级8个
@@ -72,7 +73,7 @@ KubeJS 既能在 `HandMadeEvents.toolFilter` 里按 id / mod 禁用配方，也�
 
 ## 游戏内手册
 
-安装 [Patchouli](https://www.curseforge.com/minecraft/mc-mods/patchouli) 后，首次进入世界会自动获得《手搓学：从入门到入土》（中英双语）。内容涵盖 8 件工具、三层配方系统与配置说明。
+安装 [Patchouli](https://www.curseforge.com/minecraft/mc-mods/patchouli) 后，首次进入世界会自动获得《手搓学：从入门到入土》（中英双语）。内容涵盖 9 件工具、三层配方系统与配置说明。
 
 不想要自动送书，可以在存档的 `serverconfig/create_hand_made-server.toml` 里把 `[guidebook]` 的 `give_on_first_join` 设为 `false`。书丢了也能再弄一本：把**书**放在置物台 / 传送带上，用**冲压锤**砸（九成出手册，小概率砸成皮革或纸）；或者用 `/chm book`（权限 2）直接补发，`/chm book @a` 可以给全服补。手动补一本：
 
@@ -82,6 +83,10 @@ KubeJS 既能在 `HandMadeEvents.toolFilter` 里按 id / mod 禁用配方，也�
 
 ## 未来展望
 - 暂无
+
+## 鸣谢
+
+模组与社区贡献者的完整名单见 [CREDITS.md](CREDITS.md)。
 
 ## 构建（开发者）
 

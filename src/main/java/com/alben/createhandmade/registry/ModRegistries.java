@@ -4,6 +4,7 @@ import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.enchantment.BatchCraftingLootModifier;
 import com.alben.createhandmade.item.BellowsItem;
+import com.alben.createhandmade.item.CraftingGloveItem;
 import com.alben.createhandmade.item.CrusherMortarItem;
 import com.alben.createhandmade.item.HandSawItem;
 import com.alben.createhandmade.item.InfusionGunItem;
@@ -130,6 +131,7 @@ public final class ModRegistries {
                             output.accept(ModItems.INFUSION_GUN.get());
                             output.accept(ModItems.BELLOWS.get());
                             output.accept(ModItems.HAND_SAW.get());
+                            output.accept(ModItems.CRAFTING_GLOVE.get());
 
                             // 批量加工附魔书：三个等级各摆一本，方便整合包与测试取用
                             Enchantment batch = Enchantments.BATCH_CRAFTING.get();

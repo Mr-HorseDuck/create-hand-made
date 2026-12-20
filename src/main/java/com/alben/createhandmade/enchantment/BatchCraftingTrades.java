@@ -37,6 +37,7 @@ public final class BatchCraftingTrades {
 
     @SubscribeEvent
     public static void onVillagerTrades(VillagerTradesEvent event) {
+        if (!BatchCraftingSources.villagerTradesEnabled()) return;   // batch_crafting.villager_trades 关闭：不加固定交易
         if (event.getType() != VillagerProfession.LIBRARIAN) return;
 
         Int2ObjectMap<List<VillagerTrades.ItemListing>> trades = event.getTrades();

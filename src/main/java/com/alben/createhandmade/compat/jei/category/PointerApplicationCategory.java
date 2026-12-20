@@ -73,6 +73,8 @@ public class PointerApplicationCategory extends CreateRecipeCategory<ItemApplica
                 126, 29 + (recipe.getRollableResults().size() > 2 ? -19 : 0));
 
         // 指杆：轻轻上下摇晃
-        AnimatedHandTool.drawPointer(graphics, getBackground().getWidth() / 2f - 16, 22, 100, 2);
+        // 图标上移，下面给置物台让位（指杆是对置物台 / 传送带上的物品动手）
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 16, 22, 100);
+        AnimatedHandTool.drawPointer(graphics, getBackground().getWidth() / 2f - 16, 10, 100, 2);
     }
 }

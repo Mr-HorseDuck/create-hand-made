@@ -58,6 +58,8 @@ public class BellowsCookingCategory extends CreateRecipeCategory<AbstractCooking
 
         // 风箱图标 + 抖动
         // 风箱：压扁 → 鼓起来（曲线见 AnimatedHandTool）
-        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
+        // 工具图标上移，下面给置物台让位（风箱吹的是置物台 / 传送带上的物品）
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 13, 22, 100);
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 10, 0, 2);
     }
 }

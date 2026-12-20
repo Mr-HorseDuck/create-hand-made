@@ -10,6 +10,7 @@ import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.item.renderer.BellowsItemRenderer;
 import com.alben.createhandmade.network.BellowsBlastPacket;
 import com.alben.createhandmade.network.ModNetwork;
+import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.ToolType;
@@ -892,6 +893,9 @@ private static void applyDyeColor(Entity entity, DyeColor color, Level level) {
      */
     @Nullable
     private static List<ItemStack> findL3Results(Level level, ItemStack single, FanProcessingType type) {
+        // 禁用三层配方系统：L3 风箱配方一律不参与（调用方回落到 L1）
+        if (HandMadeRecipePool.isL3RecipesDisabled()) return null;
+
         ResourceLocation typeId = BellowsMediaRegistry.getTypeId(type);
         if (typeId == null) return null;
 

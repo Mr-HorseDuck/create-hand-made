@@ -42,6 +42,10 @@
               }
             ]
           }
+        },
+        {
+          "item": "minecraft:paper",
+          "chance": 0.05
         }
       ]
     },

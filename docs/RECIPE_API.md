@@ -40,6 +40,7 @@
 | `infusion_gun` | `create:filling` | |
 | `pointer` | `create:deploying` + `create:item_application` | 只收 `ItemApplicationRecipe` |
 | `bellows` | （无） | 风箱只有 L3 + 副手介质 → 鼓风类型 |
+| `crafting_glove` | `minecraft:crafting` + `create:mechanical_crafting` | 另有 L3 `create_hand_made:crafting_glove_recipe`，见「合成手套独占配方」 |
 
 > `PRESS_HAMMER_BASIN` / `PRESS_HAMMER_DEPOT` 是同一个物品（冲压锤）的两条独立路径，拆成两个 id 才能分别写 L2 / L3。
 
@@ -222,6 +223,130 @@ HandMadeEvents.toolFilter(event => {
 
 ---
 
+## 合成手套独占配方（`create_hand_made:crafting_glove_recipe`）
+
+合成手套的 **L3** 类型：
+
+```
+create_hand_made:crafting_glove_recipe
+```
+
+Create 的**动力合成器**（`create:mechanical_crafting`）与**工作台**（`minecraft:crafting`）都**永远看不到**这个类型下的配方 —— 只有合成手套会读到它们。
+
+### 覆盖范围
+
+| | 说明 |
+| --- | --- |
+| ✅ 支持 | 合成手套（唯一使用者）。整个 type 就是手套专用，所以**没有 `tool` 字段** |
+| ❌ 不涉及 | 其它手搓工具；`tool_recipe` 家族（本类型**不在** `supportsExclusiveRecipes` / `familyOf` 里） |
+
+### 字段
+
+JSON 形状与**原版有序配方 `minecraft:crafting_shaped` 完全一致**（本模组直接复用原版的 `ShapedRecipe.Serializer` 编解码），额外多两个可选字段：
+
+| 字段 | 必填 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `pattern` | ✅ | 字符串数组 | 同原版，最多 3×3 行的形状（如 `["ABA", "BBB"]`） |
+| `key` | ✅ | 对象 | 同原版，把 `pattern` 里的字符映射到原料（`{ "item": ... }` / `{ "tag": ... }`） |
+| `result` | ✅ | 物品栈 | 1.20.1 写法 `{ "item": ..., "count": ... }`，`count` 缺省 1 |
+| `group` | ❌ | 字符串 | 同原版，可选分组字段 |
+| `category` | ❌ | 字符串 | 同原版，`building` / `redstone` / `equipment` / `misc`（缺省 `misc`） |
+| `accept_mirrored` | ❌ | 布尔 | **默认 false**。true 时允许左右镜像匹配（与 Create 的 `accept_mirrored` 同义） |
+| `mode` | ❌ | 字符串 | **默认 `manual`**。`manual` = 手动合成 / `motorless` = 无动力合成 —— 决定这条配方出现在 JEI 的哪一页（见下「两个页」） |
+
+**没有** `tool` 字段（归属由 type 隐含），**没有** `processing_time` / `heat_requirement`。
+
+### 两个页：`manual` / `motorless`
+
+| `mode` | JEI 页 | 对应原版 tier |
+| --- | --- | --- |
+| `manual`（缺省） | **手动合成** | 原版 `minecraft:crafting`（有序 / 无序） |
+| `motorless` | **无动力合成** | `create:mechanical_crafting` |
+
+JEI 的两个页本身也是照 Create 的「自动合成」/「动力合成」两页抄的
+（布局沿用 Create 的网格类别，把页面右侧的**动力合成器**小图换成**置物台**，
+上面的数字表示要摆几个置物台 = 配方里非空原料的格数）。
+
+> **「手动合成」页只列 shaped + 单原料 shapeless。** 这是照抄 Create「自动合成」页
+> （`automatic_shaped`）的过滤规则 —— 多槽无序配方没有"摆法"可画，Create 也不列。
+> **但游戏里手套照样能做出多槽无序配方**（`CraftingRecipe#matches` 认 shapeless）。
+> 所以「JEI 看不到、但做得出来」是预期行为。L3 的 `manual` 配方（`ShapedRecipe` 子类）不受影响。
+
+### 数据包方式
+
+- 目录：`data/<你的命名空间>/recipes/<任意文件名>.json`（1.20.1 是复数 `recipes`）
+- 示例，`data/mypack/recipes/handmade_my_recipe.json`：
+
+```json
+{
+  "type": "create_hand_made:crafting_glove_recipe",
+  "pattern": [
+    "ABA",
+    "BBB"
+  ],
+  "key": {
+    "A": { "item": "minecraft:stick" },
+    "B": { "item": "create:andesite_alloy" }
+  },
+  "result": { "item": "minecraft:diamond", "count": 1 },
+  "mode": "manual"
+}
+```
+
+### KubeJS 方式
+
+本模组**没有**为这个类型提供 KubeJS schema（`pattern` / `key` 是二维结构，现成的 schema 组件表达不了）。
+想在 KubeJS 里写，用通用的 `event.custom(...)` 即可：
+
+```js
+ServerEvents.recipes(event => {
+    event.custom({
+        type: 'create_hand_made:crafting_glove_recipe',
+        pattern: ['ABA', 'BBB'],
+        key: {
+            A: { item: 'minecraft:stick' },
+            B: { item: 'create:andesite_alloy' }
+        },
+        result: { item: 'minecraft:diamond', count: 1 },
+        mode: 'motorless'   // 省略 = 'manual'
+    }).id('mypack:handmade_my_recipe')
+})
+```
+
+> 想写「原版有序 / Create 的 mechanical_crafting」配方，照常用 `event.recipes.minecraft.crafting_shaped(...)`
+> 或 `event.recipes.create.mechanical_crafting(...)` —— 手套的候选集本来就包含这两类，不需要单独的 type。
+
+### 与 L1 / L2 的关系
+
+| | 说明 |
+| --- | --- |
+| **L1 优先** | 候选集顺序是「原版 crafting → `create:mechanical_crafting` → 本 type」三者都在同一份列表里，按**宽×高面积降序**试，第一条命中的就用（同面积按上述顺序先到先得）。同一形状已经有原版 / Create 配方时，想让 L3 生效必须先**用 L2 把那几条让开** |
+| **L2 可过滤** | 候选集由 `HandMadeRecipePool.collectCraftingGlove(level)` 给出（也即 `getBaseRecipes(ToolType.CRAFTING_GLOVE, level)`），在 `handmade/filter/crafting_glove.json` 的 `remove` 里写 L3 的 recipe id 即可单独禁用它 |
+| **不做 automation 过滤** | 与冲压锤一致：候选集**不**做 `shouldIgnoreInAutomation` 过滤，**不**做烟花原料数限制。**JEI 的「手动合成」页照抄 Create 的「自动合成」页**（只列 shaped + 单原料 shapeless），所以**页面上看不到的多槽无序配方，游戏里依然做得出来** |
+| **`disable.l3_recipes`** | 关掉后 `crafting_glove_recipe` 不参与收集（原版 crafting 与 `create:mechanical_crafting` 仍可用） |
+
+### 手套是怎么读网格的（写给整合包作者）
+
+- 原料摆在**水平相连的置物台**（同 Y、四向相邻）上；**空置物台也算连通**（BFS 会穿过它），但不贡献物品
+- **斜角不连通**：只认正交四向，对角相邻的两个置物台属于两个独立连通块
+- **每个置物台只算一件**：置物台里那一摞（`ItemStack`）只顶**一个配方格**，堆了 5 个铁锭仍然只算 1 格
+  —— 只是扣掉 1 个后还剩 4 个、可以连着合成 4 轮。混堆时以占主导的那件为准，**杂物会直接让配方失效**
+- 网格的**朝向**取玩家人物的面朝方向：`facing = player.getDirection()`、`right = facing.getClockWise()`；
+  `gx = right·pos`、`gy = -(facing·pos)`
+- 只拿**有物品**的格子定包围盒（所以空置物台不会把网格撑大）
+- **最大配方优先**：候选按「宽×高」降序试，第一条命中的就用 —— **不做小配方退化**
+  （任何多余的杂物都会使得包围盒变大、从而一条都匹配不上，这是预期行为）
+- 连通置物台数量上限读 `tools.crafting_glove.max_depots`（**默认 256**，范围 1..4096）；
+  撞上限时**只取已经连到的那一片**去查配方（BFS 层序的前 N 个），超出的置物台不参与匹配也不扣料
+- 匹配到的配方 `assemble` 后：**产物直接进玩家背包**（背包满了掉脚下）、**每个非空格扣 1 个**、
+  播冲压锤的 PRESS 粒子（每个有物品的格子各一次）+ 拾取音效（`ITEM_PICKUP`，不弹提示文字）
+- 成功才扣 1 点耐久（失败不扣）；成功音 = 皮革穿戴（pitch 1.3）+ Create 的 `CRAFTER_CRAFT`（1.15），
+  失败音 = 只有皮革低音（0.7）
+- 支持「批量加工」附魔：1 / 2 / 3 级 = 2 / 4 / 8 轮，每轮重新收集网格、重新匹配
+- 配置：`tools.crafting_glove.charge_ticks`（默认 16 tick）、`tools.crafting_glove.max_depots`（默认 256）
+
+---
+
 ## 纯手搓序列组装（`create_hand_made:hand_sequenced_assembly`）
 
 只有本模组的手搓工具能推进的流水线；**原版机器连读都读不到**。字段与 `create:sequenced_assembly`
@@ -339,3 +464,32 @@ boolean fell = HandMadeConfig.isTreeFellingEnabled();
 3. **`findRecipeFor` 只覆盖"看一件物品就能判"的工具**：工作盆 / 搅拌杖 / 灌注枪 / 指杆 / 风箱返回 `null`，各自有专门入口（`pressBasin` / `findStirringRecipe` / `bellowsCanProcess` 等）。
 4. **动态配方（`SequencedAssemblyRecipe`）没有稳定 id**，L2 与按 id 查找都管不到它。
 5. **改 L1 是改不了的**：想"取消某个 Create 配方对手搓工具可见"，只能 L2 禁用；想"多出一条手搓专属配方"，写 L3。
+
+## 6. 禁用分区（服务端开关）
+
+`create_hand_made-common.toml` 的 `[create_hand_made.disable]` 有三个开关（默认全 `false`），以服务端为权威，并在登录 / 配置重载时同步给客户端；JEI / EMI 的显示也跟着服务端走。
+
+| 键 | 关掉什么 |
+|---|---|
+| `kubejs` | KubeJS Create 支持：不向 KubeJS 注册 `tool_recipe` / `bellows_recipe` 的配方 schema；`HandMadeEvents.toolFilter` 不再派发；KubeJS 写入的过滤表在读侧一并忽略。**只在启动时读取一次**，改了要重启。 |
+| `l3_recipes` | 单独的三层配方系统：`stonecutting_recipe` / `tool_recipe` / `bellows_recipe` / `hand_sequenced_assembly` / `crafting_glove_recipe` 五类配方全部忽略（配方文件照常加载，只是不参与任何加工与显示）；JEI / EMI 的独占分类页（含「手搓流水线」「风箱 · 第三方兼容」）不再注册。 |
+| `bellows_third_party` | 风箱第三方兼容：只认 Create 原生的 blasting / smoking / haunting / splashing，不扫描第三方 `fan_type` 与触媒标签，JEI / EMI 的「风箱 · 第三方兼容」页不注册。`bellows.type_overrides` 对原生类型的覆盖仍生效。 |
+
+`create_hand_made-client.toml` 的 `[create_hand_made.disable]` 是本机查看器开关（默认 `false`，不同步）：`jei`、`emi`。
+
+### 组合语义
+
+- `l3_recipes` 生效时：`isAvailable()`、`collectExclusiveRecipes()`、`collectBaseRecipes()` 的 L3 部分、`getStepRecipe()`、`isHandMadeAssemblyItem()`、`findSequencedExclusive()`、风箱 `findL3Results()` 全部短路，L3 与 L1 行为无交集。
+- `kubejs` 生效时：L2 只剩数据包过滤器。
+
+## 7. 批量加工附魔的来源开关（服务端开关）
+
+`serverconfig/create_hand_made-server.toml` 的 `[create_hand_made.batch_crafting]` 有三个开关（默认全 `true`），以服务端为权威并随配置同步给客户端：
+
+| 键 | 控制什么 |
+|---|---|
+| `enchanting_table` | 附魔台与随机附魔战利品（`Enchantment#isDiscoverable`）：关闭后本附魔不再出现在附魔台、也不再被 `enchant_randomly` 抽到 |
+| `chest_loot` | 宝箱战利品：关闭后战利品修饰器 `create_hand_made:batch_crafting_book` 直接跳过（`BatchCraftingLootModifier` 入口早退） |
+| `villager_trades` | 图书管理员交易（`Enchantment#isTradeable`）：关闭后随机交易不再带本附魔，同时控制图书管理员的固定批量附魔书交易 |
+
+> 1.20.1 没有附魔数据标签，来源由 `BatchCrafting` 覆写的 `isDiscoverable()` / `isTradeable()` 决定；`isTreasureOnly()` 恒为 `false`。三个开关都是**每次调用时读配置**，改完 `/reload` 或配置重载即生效（已生成的村民交易不回溯）。

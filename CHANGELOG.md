@@ -5,6 +5,97 @@
 
 ---
 
+## 0.8.1-beta — 2026-12-20
+
+基准：`0.8.0-beta`。这一版首次交付 **合成手套**（把原料按配方摆在水平相连的置物台上、蓄力右键合成），
+批量加工附魔补上宝箱战利品来源与三个来源开关，JEI / EMI 加上手套两页，手搓流水线 JEI 按 Create 版式重做
+（每列副产物格 + 悬停清单），并带上此前 0.8.0-beta 尚未发布的「禁用分区」等改动。
+同版还调整了 JEI 配方页的呈现：各工具页的催化剂补上配套设施，工具图标移到置物台上方，冲压锤改成真 3D 动画，
+工作盆类页的层序也对齐了游戏内。**协议版本仍是 3**，配方格式与 API 签名都没变。
+
+### 新增
+
+- **合成手套**（`create_hand_made:crafting_glove`，耐久 256）：把原料按配方摆在**水平相连的置物台**上，
+  对着其中任意一块长按右键蓄力（`tools.crafting_glove.charge_ticks`，默认 16 tick）松手即可合成。
+  候选集 = 原版 `crafting` + Create `mechanical_crafting` + 本模组的 `create_hand_made:crafting_glove_recipe`
+  （L3，带 `mode` 字段分「手动 / 无动力」两档）；产物直接进背包（满了掉脚下），每个非空格扣 1 个，
+  成功才扣 1 点耐久；支持「批量加工」附魔（1 / 2 / 3 级 = 2 / 4 / 8 轮）。
+  连通置物台上限 `tools.crafting_glove.max_depots`（默认 256，范围 1..4096）。
+- **配置「禁用分区」**：
+  - 服务端权威：`create_hand_made-common.toml` → `[create_hand_made.disable]`
+    - `kubejs`：关闭 KubeJS 联动——不再向 KubeJS 注册本模组的配方 schema（脚本里用
+      `create_hand_made.tool_recipe` / `bellows_recipe` 的配方会被 KubeJS 报成未知配方类型），
+      不再派发 `HandMadeEvents.toolFilter`，KubeJS 写进配方池的过滤表全部忽略。只在启动时读一次，改了要重启。
+    - `l3_recipes`：关闭三层配方系统——`stonecutting_recipe` / `tool_recipe` / `bellows_recipe` /
+      `crafting_glove_recipe` / `hand_sequenced_assembly` 五类自有配方全部忽略（含工具里的手搓流水线查找），
+      工具退回 Create 原生配方与二层过滤；JEI / EMI 的独占分类页（含「手搓流水线」）不再注册。
+    - `bellows_third_party`：关闭风箱第三方兼容——只保留 Create 原生四种鼓风类型与触媒，不扫描第三方
+      `fan_type` / 触媒标签；JEI / EMI 的「风箱 · 第三方兼容」页不再注册。`bellows.type_overrides`
+      对原生类型的覆盖照旧生效。
+  - 仅本机：`create_hand_made-client.toml` → `[create_hand_made.disable]` 的 `jei` / `emi`——不向对应
+    配方查看器注册本模组的分类与配方，只影响本机显示。
+  - 服务端三项在登录与配置重载时同步给客户端，JEI / EMI 的显示跟随服务端；游戏内配置界面新增
+    「禁用」与「禁用 · 本机查看器」两页（联机时前者只读、后者可改）。
+- **批量加工附魔改回普通附魔**：不再是宝藏附魔，附魔台可以刷出（稀有度 UNCOMMON，最大成本公式对齐
+  1.21 的 non_treasure 版本）；图书管理员交易与宝箱来源照旧。手册文案同步更新。
+- **批量加工附魔来源开关**（服务端 `[batch_crafting]`，默认全开）：`enchanting_table`（附魔台，同时控制
+  随机附魔战利品）、`chest_loot`（宝箱战利品，走 `create_hand_made:batch_crafting_book` 战利品修饰器）、
+  `villager_trades`（图书管理员随机交易与村民附魔台产物，同时控制图书管理员的固定批量附魔书交易）。
+  关闭后该来源不再出现本附魔。
+- **JEI / EMI 合成手套两页**：「手动合成」（原版 crafting + L3 manual）/「无动力合成」
+  （`create:mechanical_crafting` + L3 motorless）。JEI 版式照抄 Create 的网格类别（网格 + 置物台小图 +
+  所需置物台数）；「手动合成」页只列 shaped + 单原料 shapeless（多槽无序配方游戏里仍可做）。
+  EMI 侧是简化版「输入槽 → 箭头 → 输出槽」。
+- **JEI 手搓流水线版式重做**（对齐 Create 版式）：每列一个工具 / 风箱图标 + 附加物槽，罗马数字编号；
+  每列多出**副产物格**（显示第一个副产物的概率），悬停列出全部副产物与概率；
+  超过 5 步显示 `+N`（悬停列出被折叠的步骤）。
+- **手抄书流水线第一步 5% 掉纸**：`batch_crafting_1/2/3.json` 第一步 `results` 末尾各多一条
+  `{"item":"minecraft:paper","chance":0.05}`。
+
+### 修复
+
+- **灌注枪右键方块交互**（对齐 1.21 分支）：
+  - 右键方块与长按交互统一走 `canInteractAt` 判定（流体源 / 流体容器 / 可替换方块），不满足时直接放行。
+  - 长按顺序：潜行时「放流体方块 → 注入 → 存容器」；不潜行时「注入 → 存容器 → 放流体方块」。
+  - 目标格是流体容器时不会再把枪里的流体方块放到它旁边（目格守卫）；枪内液体不足 1000 mB 时不放
+    流体方块；放置流体方块不再要求潜行。
+- **手搓流水线步骤 results 上限 WARN 前移**：解析每一步时就检查产物数是否超过该家族的上限
+  （压印 2、切削 / 注液 / 应用 4、粉碎 7、风箱 12），超了立刻打一条 warning 并说明 `results[0]` 是过渡物品；
+  1.20.1 上配方仍会加载（Create 的 `validate` 只打 WARN），1.21 会直接拒绝加载。
+- **`HandMadeRecipes.Filling` 产物上限补齐为 4**（此前继承 Create 的 1），JEI 副产物格与流水线 WARN 口径一致。
+- **JEI 催化剂补齐配套设施**：冲压锤置物台页补 置物台 / 传送带连接器，冲压锤工作盆两页补 工作盆，
+  搅拌杖三页补 工作盆，灌注枪 / 指杆页补 置物台 / 传送带连接器，风箱四页与风箱独占页补 置物台 / 传送带连接器，
+  合成手套两页补 置物台，手搓序列组装页补 传送带连接器。
+- **风箱 / 灌注枪 / 指杆 JEI**：工具图标上移，下方画一个置物台作示意，不再是工具悬空贴在方块旁。
+- **冲压锤 JEI**：改成真 3D 动画（朝向补 180°、位置对齐、z 坐标、额外的 X 倾斜，砸下曲线换成新的 `hammerStrike`），
+  不再是平面贴图。
+- **工作盆类 JEI 层序**：工作盆画到 z=250，烈焰燃烧器（实际 z=50）与第三方变种燃烧室不再盖在盆前面；
+  冲压锤与搅拌杖的 3D 模型 z=250.5，略靠前避开与盆几何共面的深度冲突。
+
+### 文档
+
+- `docs/RECIPE_API.md` 新增 3.5 节「合成手套独占配方」，第 6 节「禁用分区」补上 `crafting_glove_recipe`
+  与手套两页。
+- `docs/TOOL_REFERENCE.md` 新增合成手套一节与快速对照表行。
+- `README.md` 工具列表加合成手套，手册说明改九件工具。
+- 手册新增「合成手套」词条（中英各 5 页），「批量加工」词条补上三个来源开关，工具分类改九件。
+- 新增 `CREDITS.md`（致谢名单，中英双语）。
+
+### 内部
+
+- `HandMadeRecipePool` 新增 `collectCraftingGlove` 并把 `crafting_glove_recipe` 算进 L3（`disable.l3_recipes` 对它同样生效）。
+- `HandMadeAssembly` 新增 `stepByproducts` / `stepOutputLimit`；`HandMadeRecipes` 新增 `maxOutputCount`。
+- `SyncedServerConfig` 槽位扩到 18（新增手套蓄力时长；旧 14 / 17 槽的同步包仍兼容）。
+- 新增 `compat/emi/CraftingGloveEmi.java`，EMI 分类加 `hand_crafting_glove_manual` / `hand_crafting_glove_motorless`。
+
+### 迁移提示
+
+- 旧的服务端 `[compat] enable_jei / enable_emi` 已移除；之前把它设为 `false` 的，请改到客户端的
+  `[create_hand_made.disable]` 设 `jei = true` / `emi = true`。
+- 批量加工附魔的三个来源开关在服务端 `[batch_crafting]`；需要恢复旧行为（附魔台 / 交易 / 宝箱都能出）保持默认全开即可。
+
+---
+
 ## 0.8.0-beta — 2026-12-16
 
 基准：`0.7.4.2`。把 1.21.1 分支 0.8.0-beta 的玩法同步过来：批量加工附魔补齐到 8 件工具并配上

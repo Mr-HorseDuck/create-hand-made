@@ -130,4 +130,19 @@ public static final RecipeType<HandMadeRecipes.Bellows> BELLOWS_EXCLUSIVE =
             HAND_SEQUENCED_ASSEMBLY = RecipeType.create(
                     "create_hand_made", "hand_sequenced_assembly",
                     com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe.class);
+
+    /**
+     * 合成手套 · 手动合成（原版 crafting + L3 {@code mode = manual}）。
+     *
+     * <p>泛型绑原版 {@code CraftingRecipe}：这一页收的是原版有序/无序配方与
+     * {@code crafting_glove_recipe}，两者都实现了它，类别里按配方类分派绘制。</p>
+     */
+    public static final RecipeType<net.minecraft.world.item.crafting.CraftingRecipe> HAND_CRAFTING_GLOVE_MANUAL =
+            RecipeType.create("create_hand_made", "hand_crafting_glove_manual",
+                    net.minecraft.world.item.crafting.CraftingRecipe.class);
+
+    /** 合成手套 · 无动力合成（{@code create:mechanical_crafting} + L3 {@code mode = motorless}）。 */
+    public static final RecipeType<net.minecraft.world.item.crafting.CraftingRecipe> HAND_CRAFTING_GLOVE_MOTORLESS =
+            RecipeType.create("create_hand_made", "hand_crafting_glove_motorless",
+                    net.minecraft.world.item.crafting.CraftingRecipe.class);
 }

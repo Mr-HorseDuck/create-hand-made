@@ -60,9 +60,13 @@ public class StirringStaffMixingCategory extends BasinCategory {
         super.draw(recipe, slotsView, graphics, mouseX, mouseY);
 
         // 工作盆
+        // ★ z = 250（原来 100）：流体包裹的 BasinCategoryMixin 在 Create 的 BasinCategory#draw
+        //   TAIL 注入，对冷却类配方额外画它的变种燃烧室（雪傀儡冷冻器，内部固定 z = 200）。
+        //   我们继承 BasinCategory 并调 super.draw(...) ⇒ 它也会画到本页，200 > 100 会盖在盆前面。
+        //   盆抬到 250（比它「近」）就压住了；原来的燃烧室（50）与搅拌杖跟着抬。
         PoseStack ms = graphics.pose();
         ms.pushPose();
-        ms.translate(getBackground().getWidth() / 2f + 3, 34, 100);
+        ms.translate(getBackground().getWidth() / 2f + 3, 34, 250);
         ms.mulPose(Axis.XP.rotationDegrees(-15.5f));
         ms.mulPose(Axis.YP.rotationDegrees(22.5f));
 
@@ -77,7 +81,7 @@ public class StirringStaffMixingCategory extends BasinCategory {
         // 烈焰燃烧器
         HeatCondition requiredHeat = recipe.getRequiredHeat();
         if (requiredHeat != HeatCondition.NONE) {
-            // ★ 图层修复：AnimatedBlazeBurner#draw 内部固定 z = 200，而工作盆画在 z = 100
+            // ★ 图层修复：AnimatedBlazeBurner#draw 内部固定 z = 200，而工作盆现在画在 z = 250
             //   ⇒ 燃烧室会盖住工作盆。先往屏幕内部推 -150（有效 z = 50）即可排到工作盆后面。
             //   （GUI 里 3D 元素的前后由 z 决定，调换调用顺序无效。）
             PoseStack hms = graphics.pose();
@@ -90,7 +94,8 @@ public class StirringStaffMixingCategory extends BasinCategory {
 
         // 搅拌杖（真 3D）：先画盆、再画工具 —— 深度测试正常，盆的几何会挡住插进去的部分。
         // (center 是杖的中心；32 ≈ 32 像素长的杖，item 的 FIXED 变换自带 0.5 缩放)
+        // z 跟着盆一起抬到 250 + 0.5（原来 100）。
         AnimatedHandTool.drawStirringStaff3DInBasin(graphics,
-                getBackground().getWidth() / 2f + 19, 40, 100, 32f);
+                getBackground().getWidth() / 2f + 19, 40, 250.5f, 32f);
     }
 }

@@ -1,5 +1,7 @@
 package com.alben.createhandmade;
 
+import com.alben.createhandmade.config.ClientConfig;
+import com.alben.createhandmade.config.CommonConfig;
 import com.alben.createhandmade.registry.ModRegistries;
 import com.alben.createhandmade.registry.ModItems;
 import com.alben.createhandmade.network.ModNetwork;
@@ -62,6 +64,9 @@ public class CreateHandMade {
 
         // 使用 ModLoadingContext 注册配置
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, Config.SPEC);
+        // 禁用分区：COMMON（服务端权威，需在 CONFIG_LOAD 阶段可读）+ CLIENT（本机 JEI/EMI 开关）
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, CommonConfig.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
     }
 
     /**

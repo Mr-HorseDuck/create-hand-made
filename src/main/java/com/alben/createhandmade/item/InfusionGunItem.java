@@ -124,13 +124,12 @@ public class InfusionGunItem extends Item {
         ItemStack gun = player.getMainHandItem();
 
         if (face == null) return;
-        if (!canInteractAt(level, pos, face, player, gun)) return;
+        if (!canInteractAt(level, pos, face, gun)) return;
 
         event.setUseBlock(Event.Result.DENY);
     }
 
-    private static boolean canInteractAt(Level level, BlockPos pos, Direction face,
-                                          Player player, ItemStack gun) {
+    private static boolean canInteractAt(Level level, BlockPos pos, Direction face, ItemStack gun) {
         if (isFluidSource(level, pos)) return true;
 
         IFluidHandler fluidHandler = getFluidHandler(level, pos);
@@ -147,7 +146,7 @@ public class InfusionGunItem extends Item {
             return true;
         }
 
-        if (player.isShiftKeyDown() && !contents.isEmpty()) {
+        if (!contents.isEmpty() && contents.amount() >= FLUID_BLOCK_AMOUNT) {
             if (canReplaceWithSource(level.getBlockState(pos.relative(face)))) return true;
         }
 
@@ -182,34 +181,28 @@ public class InfusionGunItem extends Item {
         BlockPos pos = hit.getBlockPos();
         Direction face = hit.getDirection();
 
-        if (isFluidSource(level, pos)) {
-            if (!level.isClientSide) {
-                PRESSING.put(player.getUUID(),
-                        new PressInfo(pos, PressInfo.InteractionMode.FLUID_BLOCK, face));
-            }
-            player.startUsingItem(hand);
-            return InteractionResultHolder.consume(gun);
-        }
-
-        InfusionGunContents contents = getContents(gun);
-        if (player.isShiftKeyDown() && !contents.isEmpty()
-                && canReplaceWithSource(level.getBlockState(pos.relative(face)))) {
-            if (!level.isClientSide) {
-                PRESSING.put(player.getUUID(),
-                        new PressInfo(pos, PressInfo.InteractionMode.FLUID_BLOCK, face));
-            }
-            player.startUsingItem(hand);
-            return InteractionResultHolder.consume(gun);
-        }
-
-        if (!canInteractAt(level, pos, face, player, gun)) {
+        if (!canInteractAt(level, pos, face, gun)) {
             return InteractionResultHolder.pass(gun);
         }
 
         if (!level.isClientSide) {
-            PRESSING.put(player.getUUID(),
-                    new PressInfo(pos, PressInfo.InteractionMode.CONTAINER, face));
+            // ★ 长按分支判定（与 1.21 一致）：潜行时优先流体方块；不潜行时优先容器
+            PressInfo.InteractionMode mode;
+            if (player.isShiftKeyDown()) {
+                mode = isFluidSource(level, pos)
+                        ? PressInfo.InteractionMode.FLUID_BLOCK
+                        : PressInfo.InteractionMode.CONTAINER;
+            } else if (getFluidHandler(level, pos) != null) {
+                mode = PressInfo.InteractionMode.CONTAINER;
+            } else if (isFluidSource(level, pos)) {
+                mode = PressInfo.InteractionMode.FLUID_BLOCK;
+            } else {
+                mode = PressInfo.InteractionMode.CONTAINER;   // 兜底
+            }
+
+            PRESSING.put(player.getUUID(), new PressInfo(pos, mode, face));
         }
+
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(gun);
     }
@@ -318,14 +311,24 @@ public class InfusionGunItem extends Item {
         int usedTicks = getUseDuration(stack) - timeLeft;
         if (usedTicks >= LONG_PRESS_THRESHOLD) return;
 
-        if (info.mode() == PressInfo.InteractionMode.FLUID_BLOCK
-                && !isFluidSource(level, info.pos())) {
-            if (tryPlaceFluidBlock(level, info.pos(), info.face(), player, stack)) return;
-        }
+        // ★ 目格守卫（与 1.21 一致）：点击位置是容器（有 IFluidHandler）时不放流体方块，
+        //   避免洒到容器旁边；非容器（空气、石头、流体等）则不论潜行与否都可放。
+        boolean isContainer = getFluidHandler(level, info.pos()) != null;
+        boolean canPlaceFluid = !isContainer;
 
-        // ★ 玩家手动触发时不用过滤器
-        if (!tryInjectItems(level, info.pos(), player, stack, null)) {
+        if (player.isShiftKeyDown()) {
+            // 潜行：放流体方块 → 注入 → 存容器
+            if (canPlaceFluid && !isFluidSource(level, info.pos())
+                    && tryPlaceFluidBlock(level, info.pos(), info.face(), player, stack)) return;
+            if (tryInjectItems(level, info.pos(), player, stack, null)) return;
             tryStoreFluid(level, info.pos(), player, stack);
+        } else {
+            // 不潜行：注入 → 存容器 → 放流体方块
+            if (tryInjectItems(level, info.pos(), player, stack, null)) return;
+            if (tryStoreFluid(level, info.pos(), player, stack)) return;
+            if (canPlaceFluid && !isFluidSource(level, info.pos())) {
+                tryPlaceFluidBlock(level, info.pos(), info.face(), player, stack);
+            }
         }
     }
 
@@ -781,8 +784,8 @@ public class InfusionGunItem extends Item {
             return handSequenced.get();
         }
         // ---- L3 独占配方作为序列组装的一步（type = tool_recipe，机器读不到） ----
-        Optional<HandMadeRecipes.Filling> sequencedExclusive = SequencedAssemblyRecipe.getRecipe(
-                level, target, HandMadeAssembly.toolRecipeType(), HandMadeRecipes.Filling.class);
+        Optional<HandMadeRecipes.Filling> sequencedExclusive =
+                HandMadeAssembly.findSequencedExclusive(level, target, HandMadeRecipes.Filling.class);
         if (sequencedExclusive.isPresent() && sequencedExclusive.get().getTool() == ToolType.INFUSION_GUN) {
             return sequencedExclusive.get();
         }

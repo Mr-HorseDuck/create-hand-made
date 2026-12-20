@@ -46,6 +46,15 @@ public class Config {
     public final ForgeConfigSpec.IntValue stirringStaffWindupTicks;
     public final ForgeConfigSpec.IntValue stirringStaffProcessingTicks;
 
+    // ==================== 合成手套 ====================
+    public final ForgeConfigSpec.IntValue craftingGloveChargeTicks;
+    public final ForgeConfigSpec.IntValue craftingGloveMaxDepots;
+
+    // ==================== 批量附魔来源开关 ====================
+    public final ForgeConfigSpec.BooleanValue batchCraftingEnchantingTable;
+    public final ForgeConfigSpec.BooleanValue batchCraftingChestLoot;
+    public final ForgeConfigSpec.BooleanValue batchCraftingVillagerTrades;
+
     // ==================== 手册 ====================
     public final ForgeConfigSpec.BooleanValue giveGuideBookOnFirstJoin;
 
@@ -55,10 +64,6 @@ public class Config {
 
     // ==================== API ====================
     public final ForgeConfigSpec.BooleanValue apiFireToolUsedEvents;
-
-    // ==================== 兼容显示 ====================
-    public final ForgeConfigSpec.BooleanValue compatEnableJei;
-    public final ForgeConfigSpec.BooleanValue compatEnableEmi;
 
     static {
         Pair<Config, ForgeConfigSpec> pair = new ForgeConfigSpec.Builder().configure(Config::new);
@@ -242,7 +247,43 @@ public class Config {
 
         builder.pop(); // stirring_staff
 
+        // ---- 合成手套 ----
+        builder.comment("合成手套设置").push("crafting_glove");
+
+        craftingGloveChargeTicks = builder
+                .comment("蓄力时长：按住右键多久后松手才算一次合成（单位：tick）",
+                         "默认: 16")
+                .defineInRange("charge_ticks", 16, 1, 200);
+
+        craftingGloveMaxDepots = builder
+                .comment("连通置物台上限：从被点中的置物台出发，最多收集多少个相连的置物台",
+                         "默认: 256")
+                .defineInRange("max_depots", 256, 1, 4096);
+
+        builder.pop(); // crafting_glove
+
         builder.pop(); // tools
+
+        // ==================== 批量附魔来源开关 ====================
+        builder.comment("批量加工附魔的来源开关（关闭后该来源不再出现本附魔）").push("batch_crafting");
+
+        batchCraftingEnchantingTable = builder
+                .comment("开启后，批量附魔可在附魔台刷出",
+                         "默认: true")
+                .define("enchanting_table", true);
+
+        batchCraftingChestLoot = builder
+                .comment("开启后，批量附魔书可出现在宝箱战利品中（战利品修饰器 create_hand_made:batch_crafting_book）",
+                         "默认: true")
+                .define("chest_loot", true);
+
+        batchCraftingVillagerTrades = builder
+                .comment("开启后，批量附魔算「可交易」的附魔（影响图书管理员交易与村民附魔台产物），",
+                         "同时控制图书管理员的固定批量附魔书交易",
+                         "默认: true")
+                .define("villager_trades", true);
+
+        builder.pop(); // batch_crafting
 
         // ==================== 手册 ====================
         builder.comment("帕秋莉手册（需要安装 Patchouli 模组）").push("guidebook");
@@ -288,24 +329,6 @@ public class Config {
                 .define("fire_tool_used_events", true);
 
         builder.pop(); // api
-
-        // ==================== 兼容显示 ====================
-        builder.comment("第三方配方查看器（JEI / EMI）的页面显示",
-                        "只影响配方页是否注册，不影响任何加工逻辑与玩法").push("compat");
-
-        compatEnableJei = builder
-                .comment("是否向 JEI 注册本模组的配方分类与配方",
-                         "false = JEI 里看不到本模组配方（玩法照旧，工具照样能用）",
-                         "默认: true")
-                .define("enable_jei", true);
-
-        compatEnableEmi = builder
-                .comment("是否向 EMI 注册本模组的配方分类与配方",
-                         "false = EMI 里看不到本模组配方（玩法照旧）",
-                         "默认: true")
-                .define("enable_emi", true);
-
-        builder.pop(); // compat
 
         builder.pop(); // create_hand_made
     }

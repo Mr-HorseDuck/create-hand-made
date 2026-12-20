@@ -47,6 +47,11 @@ public class ModItems {
             .properties(p -> p.stacksTo(1).durability(512))
             .register();
 
+    public static final ItemEntry<CraftingGloveItem> CRAFTING_GLOVE = REGISTRATE
+            .item("crafting_glove", CraftingGloveItem::new)
+            .properties(p -> p.stacksTo(1).durability(256))
+            .register();
+
     public static void register() {
     }
 }

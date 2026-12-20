@@ -1,6 +1,8 @@
 package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.bellows.BellowsMediaRegistry;
+import com.alben.createhandmade.config.SyncedServerConfig;
+import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
 import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.alben.createhandmade.compat.jei.category.animations.AnimatedHandTool;
@@ -103,7 +105,8 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
                 LABEL_X, LABEL_Y, LABEL_COLOR, false);
 
         // 风箱：压扁 → 鼓起来（曲线见 AnimatedHandTool）
-        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 13, 22, 100);
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 10, 0, 2);
     }
 
     private static String fitToWidth(Font font, String text, int maxWidth) {
@@ -116,6 +119,9 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
     /** 收集所有 fan_type 属于第三方模组的 bellows_recipe。 */
     public static List<HandMadeRecipes.Bellows> collectThirdPartyRecipes() {
         List<HandMadeRecipes.Bellows> result = new ArrayList<>();
+        // 禁用三层配方：整页不展示；禁用第三方兼容：不展示第三方类型配方
+        if (HandMadeRecipePool.isL3RecipesDisabled()) return result;
+        if (SyncedServerConfig.isBellowsThirdPartyDisabled()) return result;
         var level = Minecraft.getInstance().level;
         if (level == null) return result;
 
@@ -125,6 +131,7 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
             ResourceLocation fanType = recipe.getFanType();
             if (fanType == null) continue;
             if ("create".equals(fanType.getNamespace())) continue;
+            if (HandMadeRecipePool.isL3Blocked(recipe)) continue;
             result.add(recipe);
         }
         return result;

@@ -357,8 +357,8 @@ public class PointerItem extends Item {
             return handSequenced.get();
         }
         // ---- L3 独占配方作为序列组装的一步（type = tool_recipe，机器读不到） ----
-        Optional<HandMadeRecipes.Application> sequencedExclusive = SequencedAssemblyRecipe.getRecipe(
-                level, target, HandMadeAssembly.toolRecipeType(), HandMadeRecipes.Application.class);
+        Optional<HandMadeRecipes.Application> sequencedExclusive =
+                HandMadeAssembly.findSequencedExclusive(level, target, HandMadeRecipes.Application.class);
         if (sequencedExclusive.isPresent() && sequencedExclusive.get().getTool() == ToolType.POINTER) {
             return sequencedExclusive.get();
         }

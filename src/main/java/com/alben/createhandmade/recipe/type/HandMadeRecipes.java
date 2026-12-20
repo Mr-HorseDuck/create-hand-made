@@ -58,6 +58,34 @@ public final class HandMadeRecipes {
     private HandMadeRecipes() {}
 
     /**
+     * 该配方类型允许声明的 {@code results} 条数上限（Create 的 {@code ProcessingRecipe#validate}
+     * 会用这个上限拒绝超标的配方）。
+     *
+     * <p>Create 1.20.1 的父类各自有一个 {@code protected getMaxOutputCount()}：
+     * 压印 2、切削/注液/应用 4、粉碎 7；风箱是本模组自己的子类，给 12。
+     * 序列组装解析步骤时拿不到子类的 protected 方法，所以在这里按 {@code instanceof} 兜一个
+     * 公开版本 —— {@code HandMadeAssembly#stepOutputLimit(ProcessingRecipe)} 就是它的转发。</p>
+     *
+     * @param recipe 任意 {@code ProcessingRecipe}（可能是本模组 L3 子类，也可能是 Create 原生的）
+     * @return 允许的最大 {@code results} 条数；未知类型退回 {@code getRollableResults().size()}
+     */
+    public static int maxOutputCount(ProcessingRecipe<?> recipe) {
+        if (recipe instanceof Pressing) {
+            return 2;
+        }
+        if (recipe instanceof Cutting || recipe instanceof Filling || recipe instanceof Application) {
+            return 4;
+        }
+        if (recipe instanceof Crushing) {
+            return 7;
+        }
+        if (recipe instanceof Bellows) {
+            return 12;
+        }
+        return recipe.getRollableResults().size();
+    }
+
+    /**
      * 风箱独占配方（{@code create_hand_made:bellows_recipe}）的 {@code fan_type} 取值。
      *
      * <p>四种鼓风与 Create 的四个 {@code FanProcessingType} 一一对应，但这里<b>刻意不引用</b>
@@ -440,6 +468,25 @@ public final class HandMadeRecipes {
 
         public Filling(ProcessingRecipeParams params) {
             super(params);
+        }
+
+        /**
+         * 上限<b>不照抄</b> {@code FillingRecipe.getMaxOutputCount()}（Create 1.20.1 那个是 1）。
+         *
+         * <p><b>为什么放宽到 4</b>：本类也会作为序列组装（{@code hand_sequenced_assembly}）的一步被引用
+         * （{@code infusion_gun} 工具 + {@code tool_recipe} 类型）。序列组装推进时，步骤配方的
+         * {@code results[0]} 会被强制替换成「推进后的过渡物品」，<b>之后的结果才是副产物</b>
+         * （{@code results[1..]}，带 {@code chance} 的概率掉落）。上限若是 1，就一条副产物都写不了：
+         * {@code ProcessingRecipe#validate} 会报 {@code "has more item outputs (2) than supported (1)"}，
+         * 与本模组自己的 {@code HandMadeAssembly.stepOutputLimit}（注液 = 4）口径也对不上。</p>
+         *
+         * <p>选 4：与同家族的 {@link Application} / {@link Cutting} 同档，够写「过渡物品 + 3 条副产物」。
+         * 这个值只用于 {@code validate()} 的加载期校验，不影响任何运行期行为 —— 消费走
+         * {@code rollResults}，不做数量校验。</p>
+         */
+        @Override
+        protected int getMaxOutputCount() {
+            return 4;
         }
 
         @Override

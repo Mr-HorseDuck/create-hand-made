@@ -539,8 +539,8 @@ public class PressHammerItem extends Item {
             return handSequenced.get();
         }
         // ---- L3 独占配方作为序列组装的一步（type = tool_recipe，机器读不到） ----
-        Optional<HandMadeRecipes.Pressing> sequencedExclusive = SequencedAssemblyRecipe.getRecipe(
-                level, stack, HandMadeAssembly.toolRecipeType(), HandMadeRecipes.Pressing.class);
+        Optional<HandMadeRecipes.Pressing> sequencedExclusive =
+                HandMadeAssembly.findSequencedExclusive(level, stack, HandMadeRecipes.Pressing.class);
         if (sequencedExclusive.isPresent() && sequencedExclusive.get().getTool() == ToolType.PRESS_HAMMER_DEPOT) {
             return sequencedExclusive.get();
         }

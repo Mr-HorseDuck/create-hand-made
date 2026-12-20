@@ -111,6 +111,8 @@ final class BellowsEmi {
      * </ol>
      */
     private static void registerExclusive(EmiRegistry registry, Level level) {
+        // 禁用第三方风箱兼容：分类页与配方都不注册
+        if (com.alben.createhandmade.config.SyncedServerConfig.isBellowsThirdPartyDisabled()) return;
         int index = 0;
         int total = 0;
         int typed = 0;
@@ -123,6 +125,10 @@ final class BellowsEmi {
             typed++;
             ResourceLocation fanType = bellows.getFanType();
             if (fanType == null || "create".equals(fanType.getNamespace())) {
+                continue;
+            }
+            // 禁用三层配方 或 该配方被 KubeJS 命名空间屏蔽：不收录
+            if (com.alben.createhandmade.recipe.HandMadeRecipePool.isL3Blocked(recipe)) {
                 continue;
             }
             thirdParty++;

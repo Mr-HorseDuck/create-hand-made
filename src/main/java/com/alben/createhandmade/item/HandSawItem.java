@@ -686,8 +686,8 @@ public class HandSawItem extends Item {
             return List.<Recipe<?>>of(handSequenced.get());
         }
         // ---- L3 独占配方作为序列组装的一步（type = tool_recipe，机器读不到） ----
-        Optional<HandMadeRecipes.Cutting> sequencedExclusive = SequencedAssemblyRecipe.getRecipe(
-                level, input, HandMadeAssembly.toolRecipeType(), HandMadeRecipes.Cutting.class);
+        Optional<HandMadeRecipes.Cutting> sequencedExclusive =
+                HandMadeAssembly.findSequencedExclusive(level, input, HandMadeRecipes.Cutting.class);
         if (sequencedExclusive.isPresent() && sequencedExclusive.get().getTool() == ToolType.HAND_SAW) {
             return List.<Recipe<?>>of(sequencedExclusive.get());
         }

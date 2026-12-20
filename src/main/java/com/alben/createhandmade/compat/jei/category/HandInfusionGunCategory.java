@@ -41,6 +41,8 @@ public class HandInfusionGunCategory extends CreateRecipeCategory<FillingRecipe>
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
         // 灌注枪：与风箱同一套"上下轻浮"的动作
-        AnimatedHandTool.drawInfusionGun(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
+        // 图标上移，下面给置物台让位（灌注枪是对置物台 / 传送带上的物品动手）
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 13, 22, 100);
+        AnimatedHandTool.drawInfusionGun(graphics, getBackground().getWidth() / 2f - 13, 10, 0, 2);
     }
 }

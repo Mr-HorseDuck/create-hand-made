@@ -115,6 +115,21 @@
 
 ---
 
+## 合成手套 Crafting Glove
+
+- **操作**：把原料按配方摆在**水平相连的置物台**上，对着其中任意一块**长按右键**蓄力（`crafting_glove.charge_ticks`，默认 16 tick）→ 松手；射线命中的那个方块就是网格锚点（连通上限见下）。
+- **配方来源**：候选 = 原版 `minecraft:crafting` → `create:mechanical_crafting` → L3 `create_hand_made:crafting_glove_recipe`，经 L2 过滤表 `crafting_glove`；按**宽×高面积降序**取第一条命中的（不做小配方退化）。**不做** `shouldIgnoreInAutomation` 过滤，**不做**烟花原料限制。
+- **摆法**：同 Y、四向 BFS 连通（**空置物台也算连通**、**斜角不连通**）；**每个置物台只算一件**（那一摞归成 1 个配方格，混堆时杂物直接让配方失效）；`facing = player.getDirection()` 决定网格的 +x / -y，所以**同一个摆法站在不同方向看会得到不同网格**。
+- **连通上限**：`tools.crafting_glove.max_depots`（**默认 256**，范围 1..4096）。撞上限时**只取已经连到的那一片**继续查配方（BFS 层序前 N 个），超出的不参与匹配也不扣料；查不到配方时给一行 actionbar 提示（`message.create_hand_made.crafting_glove.depot_limit`）。
+- **得失**：成功 → 产物直接进背包（背包满了掉脚下）+ 拾取音（`ITEM_PICKUP`）、每个非空格扣 1 个、每格播 PRESS 粒子、**只扣 1 点耐久**；失败 → 什么都不扣、不扣耐久，只一声低音皮革声。音效：成功 = `ARMOR_EQUIP_LEATHER`（pitch 1.3）+ `CRAFTER_CRAFT`（pitch 1.15）叠放。
+- **批量**：可附 **批量加工**。1 / 2 / 3 级 = 2 / 4 / 8 轮，每轮重新收集网格、重新匹配。
+- **JEI / EMI**：两个页「手动合成」（`mode: manual`）/「无动力合成」（`mode: motorless`）；**「手动合成」页照抄 Create「自动合成」页的过滤**（只列 shaped + 单原料 shapeless），页上看不到的多槽无序配方**游戏里仍能做**。EMI 侧只有简化的两页。
+- **禁用连带**：`crafting_glove` 表作用于手套的全部候选（L1 原版 crafting / `create:mechanical_crafting` + L3）；`disable.l3_recipes` 关掉后 L3 不参与收集（L1 仍可用）。
+- **配置**：`crafting_glove.charge_ticks`(16) / `crafting_glove.max_depots`(256)。
+- **不改 Create 的置物台**：只读 `getHeldItem()` / 写 `setHeldItem()`（写完 `notifyUpdate()`）。
+
+---
+
 ## 快速对照表
 
 | 工具 | L1 | L2 表 | L3 `tool` | 匹配顺序 | 主要配置 |
@@ -129,6 +144,7 @@
 | 手锯 · 切削 | `create:cutting` | `hand_saw` | `hand_saw` | **L3（短路）→ L1** | `hand_saw.*` |
 | 手锯 · 切石 | `minecraft:stonecutting` + `stonecutting_recipe` | `hand_saw_stonecutting` | — | 切削全空时回退 | `hand_saw.enable_tree_felling` |
 | 风箱 | 无 | 无 | `bellows_recipe`（`fan_type`） | L3 → Create 鼓风类型 | `bellows.*` |
+| 合成手套 | `minecraft:crafting` + `create:mechanical_crafting` | `crafting_glove` | `crafting_glove_recipe` | 面积降序（原版 crafting → mechanical_crafting → L3） | `crafting_glove.charge_ticks` / `max_depots` |
 
 ## 序列组装（手搓流水线）
 
@@ -144,3 +160,15 @@
 | 研钵 / 碾钵 | 过渡物品拿在副手，主手研磨/碾磨 |
 
 过渡物品的物品提示里会显示进度（第 N / M 步）和「下一步要做什么」——形如 `指杆 · 燧石`。
+
+## 批量加工附魔的来源开关
+
+`serverconfig/create_hand_made-server.toml` 的 `[create_hand_made.batch_crafting]`（默认全 `true`，服务端权威并同步客户端）：
+
+| 键 | 控制什么 |
+|---|---|
+| `enchanting_table` | 附魔台与随机附魔战利品（`Enchantment#isDiscoverable`） |
+| `chest_loot` | 宝箱战利品（战利品修饰器 `create_hand_made:batch_crafting_book` 入口早退） |
+| `villager_trades` | 图书管理员随机交易（`Enchantment#isTradeable`）与固定批量附魔书交易 |
+
+1.20.1 没有附魔数据标签；三个开关都是每次调用时读配置，改完 `/reload` 或配置重载即生效（已生成的村民交易不回溯）。

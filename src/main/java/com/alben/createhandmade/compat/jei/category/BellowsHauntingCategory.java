@@ -62,6 +62,7 @@ public class BellowsHauntingCategory extends CreateRecipeCategory<HauntingRecipe
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 126, 29);
 
         // 风箱：压扁 → 鼓起来（曲线见 AnimatedHandTool）
-        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 22, 0, 2);
+        AnimatedHandTool.drawDepot(graphics, getBackground().getWidth() / 2f - 13, 22, 100);
+        AnimatedHandTool.drawBellows(graphics, getBackground().getWidth() / 2f - 13, 10, 0, 2);
     }
 }
