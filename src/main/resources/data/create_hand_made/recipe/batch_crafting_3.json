@@ -2,9 +2,7 @@
   "type": "create_hand_made:hand_sequenced_assembly",
   "ingredient": {
     "fabric:type": "fabric:components",
-    "base": {
-      "item": "minecraft:enchanted_book"
-    },
+    "base": "minecraft:enchanted_book",
     "components": {
       "minecraft:stored_enchantments": {
         "create_hand_made:batch_crafting": 2
@@ -25,9 +23,7 @@
       "type": "create_hand_made:tool_recipe",
       "tool": "pointer",
       "target": "$ingredient",
-      "ingredient": {
-        "item": "minecraft:lapis_lazuli"
-      },
+      "ingredient": "minecraft:lapis_lazuli",
       "results": [
         "$result"
       ]
