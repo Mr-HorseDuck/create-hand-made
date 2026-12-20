@@ -3,14 +3,26 @@
 > 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.161.0+26.2 · Create Fly 26.2-6.0.9-2 · Java 25
 > 可选：JEI 30.48.0.244（`jei-26.2-fabric`）· Mod Menu 20.0.4
 
-**Hotfix。** Patchouli 目前没有 Minecraft 26.2 的构建，本版本直接移除 Patchouli 手册支持：
+**Hotfix。** 两处修复：
+
+1. Patchouli 目前没有 Minecraft 26.2 的构建，本版本直接移除 Patchouli 手册支持：
 手册物品、配方、`/chm book` 命令、`guidebook.give_on_first_join` 配置项以及整套
 `patchouli_books` 书资源都不再随包发布，`fabric.mod.json` 的 `suggests` 也去掉了 `patchouli`。
+2. 修复 `batch_crafting_1/2/3` 附魔配方在 26.x 上无法解码、导致进入世界时报
+`Failed to load level data or datapacks`（存档无损坏，只是配方加载中止）的问题。
+
 其余内容与 `0.8.0-beta` 相同；`0.8.0-beta` 的说明见 `RELEASE-v0.8.0-beta-26.2.md`。
 
 **下载** `create_hand_made-mc26.2-0.8.0-hotfix.jar`
 
 ---
+
+## 🩹 修复：批量加工附魔配方导致世界无法加载
+
+`batch_crafting_1/2/3` 的 `minecraft:stored_enchantments` 组件值仍用 1.21.1 的
+`{"levels": {...}}` 包装，而 26.x 的 `ItemEnchantments.CODEC` 是附魔 → 等级的平铺映射。
+解码失败会中断整个配方加载（`Failed to load level data or datapacks`），世界无法进入。
+现已改为平铺映射，存档本身没有受损。
 
 ## 🔧 移除 Patchouli 手册
 
@@ -25,19 +37,28 @@
 - 批量加工附魔（1~3 级，2/4/8 份，耐久只扣 1 点）；
 - 手搓流水线里的风箱步骤、JEI 工具动画与新版式；
 - 指杆 / 风箱 / 灌注枪 / 附魔修复；
-- 26.1.2 线不受影响，仍带 Patchouli 手册支持。
+- 26.1.2 线不受本版本影响，仍带 Patchouli 手册支持。
 
 ---
 
 # Create: Hand Made Fly 0.8.0-hotfix (26.2 / Fabric)
 
-**Hotfix.** Patchouli has no Minecraft 26.2 build, so this release drops Patchouli handbook
+**Hotfix.** Two fixes:
+
+1. Patchouli has no Minecraft 26.2 build, so this release drops Patchouli handbook
 support entirely: the handbook item, recipe, `/chm book` command, `guidebook.give_on_first_join`
 config option and the whole `patchouli_books` data set are gone, and `suggests` no longer lists
-`patchouli`. Everything else matches `0.8.0-beta` (see `RELEASE-v0.8.0-beta-26.2.md`).
+`patchouli`.
+2. Fixed the `batch_crafting_1/2/3` enchanted-book recipes failing to decode on 26.x, which
+aborted world loading with `Failed to load level data or datapacks` (the save itself is intact).
+
+Everything else matches `0.8.0-beta` (see `RELEASE-v0.8.0-beta-26.2.md`).
 
 **Download** `create_hand_made-mc26.2-0.8.0-hotfix.jar`
 
+- Fixed: `minecraft:stored_enchantments` in `batch_crafting_1/2/3` now uses the flat
+  enchantment → level map that 26.x `ItemEnchantments.CODEC` expects (the 1.21.1 `{"levels": {...}}`
+  wrapper was rejected, breaking world load);
 - Removed `create_hand_made:handbook`, the `handbook_press` recipe, models and textures;
 - Removed `HandbookItem`, `GuideBookGiver` and the `/chm book` command tree;
 - Removed the `guidebook.give_on_first_join` config key (stale keys in old config files are ignored);

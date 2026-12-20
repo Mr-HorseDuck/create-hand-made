@@ -7,9 +7,7 @@
     },
     "components": {
       "minecraft:stored_enchantments": {
-        "levels": {
-          "create_hand_made:batch_crafting": 1
-        }
+        "create_hand_made:batch_crafting": 1
       }
     }
   },
@@ -17,9 +15,7 @@
     "id": "minecraft:enchanted_book",
     "components": {
       "minecraft:stored_enchantments": {
-        "levels": {
-          "create_hand_made:batch_crafting": 1
-        }
+        "create_hand_made:batch_crafting": 1
       }
     }
   },
@@ -46,9 +42,7 @@
     "id": "minecraft:enchanted_book",
     "components": {
       "minecraft:stored_enchantments": {
-        "levels": {
-          "create_hand_made:batch_crafting": 2
-        }
+        "create_hand_made:batch_crafting": 2
       }
     }
   }
