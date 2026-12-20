@@ -1,8 +1,6 @@
 {
   "type": "create_hand_made:hand_sequenced_assembly",
-  "ingredient": {
-    "item": "minecraft:book"
-  },
+  "ingredient": "minecraft:book",
   "transitional_item": {
     "id": "minecraft:book"
   },
