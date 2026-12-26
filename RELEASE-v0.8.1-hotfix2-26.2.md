@@ -1,25 +1,17 @@
-# Create: Hand Made Fly 0.8.1-hotfix2?26.2 / Fabric?
+# Create: Hand Made Fly 0.8.1-hotfix2（26.2 / Fabric）
 
-> ???Minecraft 26.2 ? Fabric Loader 0.20.1 ? Fabric API 0.161.0+26.2 ? Create Fly 26.2-6.0.9-2 ? Java 25
-> ???JEI 30.48.0.244?`jei-26.2-fabric`?? Mod Menu 20.0.4
+> 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.161.0+26.2 · Create Fly 26.2-6.0.9-2 · Java 25
+> 可选：JEI 30.48.0.244（`jei-26.2-fabric`）· Mod Menu 20.0.4
 
-**Hotfix2?** ??? JEI ???? `0.8.1-beta` ???????
+**Hotfix2。** 在 `0.8.1-beta` 之上修了三个 JEI 问题：
 
-1. **JEI ?????????/???????**?`CreateHandMadeJEI` ?????????????
-   `new ItemStack(...)`?? Fabric ? JEI ????????????????? ? ?
-   `ExceptionInInitializerError`?`Components not bound yet`??JEI ??? `create_hand_made`
-   ???????????????????????????**??**???????? ItemStack ????
-2. **???/?????? Create ? `GuiGameElement` builder ??**????????????????
-   ???????????? / ???????????????
-3. **JEI ?????? Create ?? 3D ???**??????????????? Create ??????????
-   ?? Create ? `ManualBlockRenderState`?? `BasinBlazeBurnerRenderer` / `PressBasinRenderer`
-   ??????`rotateX(-15.5?)` / `rotateY(22.5?)`?full-bright ????
-   ??? `GuiGraphicsExtractor.guiRenderState` ???? mixin accessor?26.x ???? `private final`??
+1. **JEI 插件完全没能初始化（图标全部消失，有时直接崩溃）**：`CreateHandMadeJEI` 的静态初始化在分类构造函数里构造了 `new ItemStack(...)`，而 Fabric 下 JEI 会在物品组件绑定之前实例化插件 → 抛 `ExceptionInInitializerError`（`Components not bound yet`），JEI 随后丢掉整个 `create_hand_made` 插件入口。依赖 ItemStack 的图标（工作盆等）改为惰性解析。
+2. **工作盆/工具动画改用 Create 的 `GuiGameElement` builder 缓存**，并修正了手工合成手套（manual / motorless）分类里置物台的缩放。
+3. **JEI 工作盆改用 Create 原生 3D 方块状态绘制**，不再用等轴测物品模型（它的镜头角度始终对不上 Create 自己的分类页）：用 `ManualBlockRenderState`，与 `BasinBlazeBurnerRenderer` / `PressBasinRenderer` 同一套变换（`rotateX(-15.5°)` / `rotateY(22.5°)`，full-bright）。为此给 `GuiGraphicsExtractor.guiRenderState` 加了 mixin accessor（26.x 里它是 `private final` 字段）。
 
-????? `0.8.1-beta` ???????????????API v3 ??? `RELEASE-v0.8.1-beta-26.2.md`
-??? 0.8.1 ????
+其余内容与 `0.8.1-beta` 相同（合成手套、批量加工附魔、API v3 等）。
 
-**??** `create_hand_made-mc26.2-0.8.1-hotfix2.jar`
+**下载** `create_hand_made-mc26.2-0.8.1-hotfix2.jar`
 
 ---
 
@@ -29,14 +21,14 @@
 
 - **JEI plugin failed to initialise at all** (everything vanished, sometimes a crash): the static init of
   `CreateHandMadeJEI` constructed `new ItemStack(...)` inside category constructors, while Fabric's JEI
-  instantiates the plugin before item components are bound ? `ExceptionInInitializerError`
+  instantiates the plugin before item components are bound → `ExceptionInInitializerError`
   (`Components not bound yet`); JEI then dropped the whole `create_hand_made` plugin entry point.
   ItemStack-dependent icons (basin, etc.) are now resolved lazily.
 - **Reuse Create's `GuiGameElement` builder cache** for the basin/tool animations, and fixed the crafting
   glove (manual / motorless) category's depot scale.
 - **The JEI basin is now drawn with Create's native 3D block state** instead of the isometric item model
-  (whose camera never matched Create's tam categories): `ManualBlockRenderState`, the same transform as
-  `BasinBlazeBurnerRenderer` / `PressBasinRenderer` (`rotateX(-15.5?)` / `rotateY(22.5?)`, full-bright).
+  (whose camera never matched Create's own categories): `ManualBlockRenderState`, the same transform as
+  `BasinBlazeBurnerRenderer` / `PressBasinRenderer` (`rotateX(-15.5°)` / `rotateY(22.5°)`, full-bright).
   This needed a mixin accessor for `GuiGraphicsExtractor.guiRenderState` (a `private final` field in 26.x).
 
 Everything else matches `0.8.1-beta` (crafting glove, batch crafting enchantment, API v3, ...).
