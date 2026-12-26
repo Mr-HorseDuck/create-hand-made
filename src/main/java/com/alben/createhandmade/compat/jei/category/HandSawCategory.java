@@ -2,6 +2,7 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.GuiItemCache;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeCuttingRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
@@ -140,9 +141,8 @@ public class HandSawCategory extends CreateCategory<RecipeHolder<CreateSingleSta
         float dy = shake * 0.7071f;
 
         ItemStack sawStack = new ItemStack(ModItems.HAND_SAW);
-        GuiGameElement.of(sawStack)
+        GuiItemCache.builder(sawStack, 2)
                 .<GuiGameElement.GuiItemRenderBuilder>at(66 + dx, 16 + dy, 100)
-                .scale(2)
                 .render(graphics);
     }
 }

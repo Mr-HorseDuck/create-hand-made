@@ -23,15 +23,21 @@ import net.minecraft.world.item.ItemStack;
  *   <li>物品路径有 GUI 光照（方块状态路径没有），所以用
  *       {@code GuiGameElement.of(new ItemStack(AllBlocks.DEPOT))} 的物品图标而不是
  *       {@code of(BlockState)}；代价是没有上游那 3D 倾角/自转（26.1 的 2D 矩阵做不到），
- *       置物台以"物品图标放大 22 倍"出现，阴影位置与上游一致。</li>
+ *       置物台以 22 px 的物品图标出现（{@code scale = 22 / 16}），阴影位置与上游一致。</li>
  * </ul>
  *
  * <p>没有动画（上游也没有）：置物台是静止的，只有手套类别里那根下箭头和数量是固定的。</p>
  */
 public final class AnimatedCraftingGloveDepot {
 
-    /** 上游 {@code AnimatedKinetics} 的方块缩放（像素因子）：22。 */
-    private static final float SCALE = 22f;
+    /**
+     * 置物台图标的边长（像素）：22，对齐上游 {@code AnimatedKinetics} 的 {@code scale(22)}。
+     *
+     * <p>{@code GuiGameElement} 的 {@code scale} 是 16 px 的倍数
+     * （{@code ItemTransformRenderKey} 里 {@code size = scale * 16 + padding}），
+     * 直接写 22 会被当成 352 px 的贴图 —— 置物台就整个跑出配方页了。</p>
+     */
+    private static final float SCALE = 22f / 16f;
 
     private AnimatedCraftingGloveDepot() {
     }
@@ -43,9 +49,8 @@ public final class AnimatedCraftingGloveDepot {
     public static void draw(GuiGraphicsExtractor graphics, float x, float y) {
         AllGuiTextures.JEI_SHADOW.render(graphics, (int) (x - 16), (int) (y + 13));
 
-        GuiGameElement.of(new ItemStack(AllBlocks.DEPOT))
+        GuiItemCache.builder(new ItemStack(AllBlocks.DEPOT), SCALE)
                 .<GuiGameElement.GuiItemRenderBuilder>at(x + 3, y + 16, 100)
-                .scale(SCALE)
                 .render(graphics);
     }
 }
