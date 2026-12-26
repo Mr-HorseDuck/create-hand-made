@@ -196,7 +196,10 @@ public final class AnimatedHandTool {
         pose.scale(scale, scale);
 
         // 钵（静态）
-        graphics.blit(crusher ? CRUSHER_MORTAR_TEX : MORTAR_TEX, 0, 0, 16, 16, 0f, 0f, 1f, 1f);
+        // 26.1 的 blit(Identifier, x0, y0, x1, y1, u0, u1, v0, v1) 是「整张归一化 UV」：
+        // 顺序是 (u0, u1, v0, v1)，不是 1.21 的 (x, y, u, v, w, h, texW, texH)。
+        // 传成 (0, 0, 1, 1) 会得到 u1-u0 = 0、v1-v0 = 0 的退化四边形 —— 钵和杵整块画不出来。
+        graphics.blit(crusher ? CRUSHER_MORTAR_TEX : MORTAR_TEX, 0, 0, 16, 16, 0f, 1f, 0f, 1f);
 
         // 杵：抬起 3 像素（× scale）+ 绕自身中心小幅翻转
         pose.pushMatrix();
@@ -204,7 +207,7 @@ public final class AnimatedHandTool {
         pose.rotate((float) Math.toRadians(-7f * pound));
         pose.translate(-8f, -9f);
         pose.translate(0f, -3f * pound);
-        graphics.blit(crusher ? CRUSHER_PESTLE_TEX : MORTAR_PESTLE_TEX, 0, 0, 16, 16, 0f, 0f, 1f, 1f);
+        graphics.blit(crusher ? CRUSHER_PESTLE_TEX : MORTAR_PESTLE_TEX, 0, 0, 16, 16, 0f, 1f, 0f, 1f);
         pose.popMatrix();
 
         pose.popMatrix();
