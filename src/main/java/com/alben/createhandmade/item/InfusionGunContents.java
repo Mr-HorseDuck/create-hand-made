@@ -1,5 +1,6 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.ServerConfig;
 import com.mojang.serialization.Codec;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,11 +22,28 @@ public record InfusionGunContents(FluidStack fluid) {
      */
     public static final int DROPLETS_PER_MB = 81;
 
-    /** 枪内容量（mB）—— 与原 NeoForge 版一致：1 桶。 */
-    public static final int CAPACITY_MB = 1000;
+    /** 配置未加载 / 读取失败时的兜底容量（mB）—— 与原 NeoForge 版一致：1 桶。 */
+    public static final int DEFAULT_CAPACITY = 1000;
 
-    /** 枪内容量（droplets）—— 内部实际比较用的量。 */
-    public static final int CAPACITY = CAPACITY_MB * DROPLETS_PER_MB;
+    /** 枪内容量（mB）—— 兼容旧常量，等同 {@link #DEFAULT_CAPACITY}。 */
+    public static final int CAPACITY_MB = DEFAULT_CAPACITY;
+
+    /**
+     * 当前容量（mB）。随配置 {@code tools.infusion_gun.capacity} 变化；
+     * 配置尚未加载时回落到 {@link #DEFAULT_CAPACITY}。
+     */
+    public static int capacityMb() {
+        try {
+            return ServerConfig.INSTANCE.infusionGunCapacity.get();
+        } catch (Throwable t) {
+            return DEFAULT_CAPACITY;
+        }
+    }
+
+    /** 当前容量（droplets）—— 内部实际比较用的量。 */
+    public static int capacity() {
+        return capacityMb() * DROPLETS_PER_MB;
+    }
 
     public static final Codec<InfusionGunContents> CODEC =
             FluidStack.OPTIONAL_CODEC.xmap(InfusionGunContents::new, InfusionGunContents::fluid);
@@ -70,7 +88,7 @@ public record InfusionGunContents(FluidStack fluid) {
     }
 
     public int remaining() {
-        return CAPACITY - fluid.getAmount();
+        return capacity() - fluid.getAmount();
     }
 
     public InfusionGunContents withFill(FluidStack added) {
@@ -81,7 +99,7 @@ public record InfusionGunContents(FluidStack fluid) {
         }
 
         int current = fluid.isEmpty() ? 0 : fluid.getAmount();
-        int space = CAPACITY - current;
+        int space = capacity() - current;
         if (space <= 0) return this;
 
         int toAdd = Math.min(space, added.getAmount());

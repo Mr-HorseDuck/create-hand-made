@@ -3,11 +3,11 @@ package com.alben.createhandmade.compat.jei.category;
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
 import com.alben.createhandmade.compat.jei.category.sequenced.BellowsAssemblySubCategory;
-import com.alben.createhandmade.recipe.HandMadeApplicationRecipe;
+import com.alben.createhandmade.compat.jei.category.sequenced.HandMadeAssemblySubCategory;
 import com.alben.createhandmade.recipe.HandMadeAssembly;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
-import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
+import com.alben.createhandmade.recipe.HandMadeTool;
 import com.alben.createhandmade.recipe.HandMadeToolRecipeLike;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.client.compat.jei.CreateCategory;
@@ -21,94 +21,105 @@ import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.IFocusGroup;
-import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.types.IRecipeType;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import org.joml.Matrix3x2fStack;
 
 import java.util.List;
 
 /**
- * 手工组装（{@code create_hand_made:hand_sequenced_assembly}）的 JEI 类别，177×106。
+ * 手工组装（{@code create_hand_made:hand_sequenced_assembly}）的 JEI 类别，180×115（0.8.1 版式）。
  *
- * <p><b>布局</b>（照抄上游 0.8.0 的 {@code HandSequencedAssemblyCategory}，把 1.21 的
- * {@code results} 列表换成 26.x 的单 {@code result} 槽 + 可选 junk 槽）：</p>
- * <pre>
- *  y=4   ↻ x3（圈数）                                            [+N]
- *  y=14  [附加物/流体/触媒] [附加物/流体/触媒] …
- *  y=38  [工具1] [工具2] [工具3] …（风箱步骤画风箱）   ← 中线以上 22px
- *  y=60  [起始原料] ─────────── 长箭头 ───────────      [产物1]
- *  y=82                        [副产物1]                 [junk]
- * </pre>
+ * <h3>版式（照抄上游 0.8.1 的 {@code HandSequencedAssemblyCategory}）</h3>
+ * <ul>
+ *   <li><b>长箭头</b>在 {@code (52, 94)}（{@code JEI_LONG_ARROW}，先 {@code translate(0,15)} 再画在
+ *       {@code (52,79)}）。</li>
+ *   <li><b>起始原料</b> {@code (27,91)}、<b>产物</b> {@code (132,91)} —— 都压在箭头同一行上。</li>
+ *   <li><b>步骤列</b>：25px 宽、3px 间隙，整块在 180 宽里居中（{@code (180 - blockWidth) / 2}），
+ *       顶部 y=5 到 y=88。每列：罗马数字（I..V）在最上方，附加物在 y=15、工具/风箱图标在 y=50、
+ *       副产物在 y=68（见 {@link HandMadeAssemblySubCategory} / {@link BellowsAssemblySubCategory}）。</li>
+ *   <li><b>圈数徽标</b>：箭头下方 {@code (65,99)} 画 {@code I_SEQ_REPEAT} + {@code xN}
+ *       （上游把 0.8.0 的左上角徽标移到箭头下方，坐标与 Create Fly 自己的序列组装页一致）。</li>
+ *   <li><b>{@code +N}</b>：步骤多于 {@link #MAX_STEPS} 时在右上角 {@code (162,2)} 显示，
+ *       悬停列出被折叠的步骤。</li>
+ * </ul>
  *
- * <p><b>纵向基准是箭头中线</b>（{@code ARROW_CENTER_Y}）：起始原料与产物槽的<b>中心</b>压在中线上，
- * 工具 / 风箱图标与步骤副产物以<b>相同</b>的中心距（{@code STEP_CENTER_OFFSET}）分居中线上下，
- * 附加物 / 触媒再往上。步骤副产物<b>只画一行</b>（第二行起进悬停提示），好让一个 JEI 页面放下两条流水线。</p>
- *
- * <p><b>与上游的差异</b>：26.1 Create Fly 没有 {@code SequencedRecipe} 包装，步骤就是普通
- * {@link Recipe}；工具归属来自 {@link HandMadeToolRecipeLike#getTool()}。产物概率在 26.x
- * 是单个 {@link ProcessingOutput} 的 {@code chance}（junk 概率 = 1 − chance），而不再是上游
- * 的权重池，所以不再做归一化。步骤副产物取各步骤配方的 {@code results[1..]}（{@code results[0]}
- * 是过渡物品占位）。</p>
+ * <h3>26.1 适配</h3>
+ * <ul>
+ *   <li>上游 0.8.1 用「结果池」{@code resultPool}：确定性时池里只有一件产物；非确定性时在
+ *       {@code x-7} 处画概率槽并画一个「?」背景槽。26.x 的 Create Fly 是<b>单产物 + 可选
+ *       junk 槽</b>（{@code ProcessingOutput result} 的 {@code chance} 就是「成功推进」的概率，
+ *       失败出 junk）：这里照 Create Fly 自己的 {@code SequencedAssemblyCategory} ——
+ *       概率 &lt; 1 时整体左移 7px（与上游相同的 {@link #RANDOM_OFFSET}），产物槽用
+ *       {@link CreateCategory#addChanceSlot}（自动画 {@code JEI_CHANCE_SLOT} 底图 + 概率提示），
+ *       右侧 19px 处用 {@link CreateCategory#addJunkSlot} 画「?」槽（它的
+ *       {@code JunkSlotRenderer} 自己会画 {@code JEI_CHANCE_SLOT} 底图 + 粗体「?」），
+ *       并挂 {@link JunkChanceTooltip}(1 − chance)。因为「?」槽是真正的 JEI 槽位，所以
+ *       {@code draw} 里不再手画「?」。</li>
+ *   <li>步骤就是 26.1 的已解析配方（没有 Create 的 {@code SequencedRecipe} 包装），
+ *       除风箱外统一交给 {@link HandMadeAssemblySubCategory}，风箱交给
+ *       {@link BellowsAssemblySubCategory}。</li>
+ *   <li>{@code graphics.drawString} → {@code graphics.text}；tooltip 走 JEI 26.1 的
+ *       {@link #getTooltip(ITooltipBuilder, RecipeHolder, IRecipeSlotsView, double, double)}
+ *       （没有 {@code getTooltipStrings(mouseX, mouseY)}）。</li>
+ * </ul>
  */
 public class HandSequencedAssemblyCategory
         extends CreateCategory<RecipeHolder<HandMadeSequencedAssemblyRecipe>> {
 
     private static final String TITLE_KEY = "jei.create_hand_made.hand_sequenced_assembly";
 
-    /** 一行最多画几步（再多的部分在右上角显示 {@code +N}）。 */
-    private static final int MAX_STEPS = 6;
-    /** 列间距：18（槽宽）+ 1 间隙，6 列正好塞进可用区间。 */
-    private static final int STEP_DX = 19;
-    /** 槽尺寸（像素）；与 CreateCategory 的静态 SLOT（槽底图）同名，故用此名避免遮蔽。 */
-    private static final int SLOT_SIZE = 18;
+    /** 面板尺寸（0.8.1：177×106 → 180×115）。 */
+    private static final int WIDTH = 180;
+    private static final int HEIGHT = 115;
 
-    /** 步骤附加物 / 流体 / 触媒所在横带（在工具图标上方）。 */
-    private static final int EXTRA_Y = 14;
-    /** 长箭头（Create 的 {@code JEI_LONG_ARROW} 纹理是 71×10）。 */
+    /** 一行最多画几步（再多的部分在右上角显示 {@code +N}，悬停列出）。 */
+    private static final int MAX_STEPS = 5;
+    /** 列间距里的间隙。 */
+    private static final int MARGIN = 3;
+    /** 一列宽（见 HandMadeAssemblySubCategory.WIDTH）。 */
+    private static final int STEP_WIDTH = HandMadeAssemblySubCategory.WIDTH;
+    /** 罗马数字（列顶的步骤序号）。 */
+    private static final String[] ROMAN_NUMERALS = {"I", "II", "III", "IV", "V", "VI"};
+
+    /** 原料 / 产物 / 箭头所在行。 */
+    private static final int MAIN_Y = 91;
+    private static final int INPUT_X = 27;
+    private static final int OUTPUT_X = 132;
+    /** junk（「?」）槽相对产物槽的 x 偏移（与 Create Fly 的 127→146 一致）。 */
+    private static final int JUNK_DX = 19;
+    /** 非确定性（{@code chance < 1}）时原料 / 产物 / 箭头整体左移，与 Create Fly 一致。 */
+    private static final int RANDOM_OFFSET = -7;
+
+    /** 长箭头与圈数徽标（画之前统一 {@code translate(0, 15)}）。 */
     private static final int ARROW_X = 52;
-    private static final int ARROW_Y = 64;
-    private static final int ARROW_H = 10;
+    private static final int ARROW_Y = 79;
+    private static final int BAND_Y = 75;
+    private static final int LOOP_ICON_X = 50;
+    private static final int LOOP_TEXT_X = 66;
+    private static final int BAND_SHIFT_Y = 15;
 
-    /** 箭头中线（槽位坐标都是「中心对齐」推出来的，别写死像素）。 */
-    private static final int ARROW_CENTER_Y = ARROW_Y + ARROW_H / 2;
+    /** 步骤列的悬停纵向范围。 */
+    private static final int STEP_HIT_Y0 = 5;
+    private static final int STEP_HIT_Y1 = 88;
+    /** 圈数徽标的悬停范围。 */
+    private static final int REPEAT_HIT_X0 = 55;
+    private static final int REPEAT_HIT_W = 65;
+    private static final int REPEAT_HIT_Y0 = 92;
+    private static final int REPEAT_HIT_Y1 = 116;
 
-    /** 步骤图标 / 步骤副产物<b>中心</b>到箭头中线的距离（上下取同一个值，视觉才对称）。 */
-    private static final int STEP_CENTER_OFFSET = SLOT_SIZE + 4;
-
-    /** 起始原料 / 产物横带：槽位中心落在箭头中线上。 */
-    private static final int MAIN_Y = ARROW_CENTER_Y - SLOT_SIZE / 2;
-    /** 步骤图标（工具 / 风箱）横带：在箭头中线上方 {@link #STEP_CENTER_OFFSET}。 */
-    private static final int TOOL_Y = ARROW_CENTER_Y - STEP_CENTER_OFFSET - SLOT_SIZE / 2;
-
-    /** 步骤副产物槽：在<b>同一列</b>里向下延申，中心距与工具图标一致（只画一行，其余进悬停提示）。 */
-    private static final int BYPRODUCT_Y = ARROW_CENTER_Y + STEP_CENTER_OFFSET - SLOT_SIZE / 2;
-    private static final int BYPRODUCT_DY = 19;
-    private static final int MAX_BYPRODUCT_ROWS = 1;
-
-    /** {@code +N} 文字的位置与鼠标热区（躲开产物槽）。 */
-    private static final int MORE_TEXT_Y = 4;
+    /** {@code +N} 的位置与悬停范围。 */
+    private static final int MORE_X = 162;
+    private static final int MORE_Y = 2;
+    private static final int MORE_HIT_X0 = 158;
+    private static final int MORE_HIT_X1 = 180;
     private static final int MORE_HIT_Y0 = 0;
-    private static final int MORE_HIT_Y1 = 20;
-    /** 圈数徽标（箭头下方让给步骤副产物，改到左上角，与右上角的 {@code +N} 对称）。 */
-    private static final int LOOP_X = 9;
-    private static final int LOOP_Y = 4;
-    /** {@code I_SEQ_REPEAT} 图标宽度（Create 的 16×16 图标）。 */
-    private static final int LOOP_ICON = 16;
-
-    private static final int INPUT_X = 9;
-    private static final int OUTPUT_X = 150;
-    private static final int OUTPUT_DY = 18;
-
-    /** 步骤块可用的横向区间：[起始原料槽右缘 + 4, 产物槽左缘 - 4]。 */
-    private static final int STEP_SPAN_START = INPUT_X + SLOT_SIZE + 4;
-    private static final int STEP_SPAN_END = OUTPUT_X - 4;
+    private static final int MORE_HIT_Y1 = 14;
 
     public static List<RecipeHolder<HandMadeSequencedAssemblyRecipe>> getRecipes() {
         return JeiRecipeSource.handSequencedAssembly();
@@ -130,125 +141,111 @@ public class HandSequencedAssemblyCategory
     }
 
     @Override
+    public int getWidth() {
+        return WIDTH;
+    }
+
+    @Override
     public int getHeight() {
-        return 106;
+        return HEIGHT;
     }
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, RecipeHolder<HandMadeSequencedAssemblyRecipe> holder,
                           IFocusGroup focuses) {
         HandMadeSequencedAssemblyRecipe recipe = holder.value();
+        ProcessingOutput result = recipe.result();
+        boolean deterministic = result.chance() >= 1F;
+        int xOffset = deterministic ? 0 : RANDOM_OFFSET;
 
         // 起始原料
-        builder.addInputSlot(INPUT_X, MAIN_Y)
+        builder.addInputSlot(INPUT_X + xOffset, MAIN_Y)
                 .setBackground(SLOT, -1, -1)
                 .add(recipe.ingredient());
 
-        // 步骤块居中
+        // 步骤列（居中，25px + 3px 间隙）
         int steps = Math.min(recipe.baseStepCount(), MAX_STEPS);
         int startX = stepStartX(steps);
         for (int i = 0; i < steps; i++) {
-            addStep(builder, recipe.sequence().get(i), startX + i * STEP_DX);
-        }
-
-        // 产物（26.x：单产物 + chance；概率 < 1 时旁边画垃圾槽）
-        ProcessingOutput result = recipe.result();
-        addChanceSlot(builder, OUTPUT_X, MAIN_Y, result);
-        float chance = result.chance();
-        if (chance != 1f) {
-            addJunkSlot(builder, OUTPUT_X, MAIN_Y + OUTPUT_DY)
-                    .addRichTooltipCallback(new JunkChanceTooltip(1f - chance));
-        }
-    }
-
-    /** 步骤块居中：按步数算整块宽度，再在可用区间里居中。 */
-    private static int stepStartX(int steps) {
-        if (steps <= 0) {
-            return STEP_SPAN_START;
-        }
-        int blockWidth = (steps - 1) * STEP_DX + SLOT_SIZE;
-        int center = (STEP_SPAN_START + STEP_SPAN_END) / 2;
-        int startX = center - blockWidth / 2;
-        return Math.max(STEP_SPAN_START, Math.min(startX, STEP_SPAN_END - blockWidth));
-    }
-
-    /**
-     * 一步：中间画「工具 / 风箱」图标（{@code RENDER_ONLY}，带 tooltip），上方画附加物、流体或触媒，
-     * 箭头下方画这一步的副产物。
-     *
-     * <p>风箱步骤排在前面判断：它不是 {@link HandMadeApplicationRecipe}，没有 {@code tool} 字段，
-     * 图标与「额外需求」的形状都不一样，交给 {@link BellowsAssemblySubCategory#addStep}。</p>
-     */
-    private static void addStep(IRecipeLayoutBuilder builder, Recipe<?> step, int x) {
-        if (step instanceof HandMadeBellowsRecipe bellows) {
-            BellowsAssemblySubCategory.addStep(builder, bellows, x);
-            addStepByproducts(builder, bellows.results(), x);
-            return;
-        }
-
-        if (step instanceof HandMadeToolRecipeLike like) {
-            Item tool = HandMadeAssembly.toolItem(like.getTool());
-            if (tool != null) {
-                builder.addSlot(RecipeIngredientRole.RENDER_ONLY, x, TOOL_Y)
-                        .setBackground(SLOT, -1, -1)
-                        .add(new ItemStack(tool));
+            int x = startX + i * (STEP_WIDTH + MARGIN);
+            Recipe<?> step = recipe.sequence().get(i);
+            if (step instanceof HandMadeBellowsRecipe bellows) {
+                BellowsAssemblySubCategory.addStep(builder, bellows, x);
+            } else {
+                HandMadeAssemblySubCategory.addStep(builder, step, x);
             }
         }
 
-        // 一步只有一个附加槽位：应用家族的手持物 / 注液家族的流体。
-        if (step instanceof HandMadeApplicationRecipe application) {
-            builder.addInputSlot(x, EXTRA_Y)
-                    .setBackground(SLOT, -1, -1)
-                    .add(application.ingredient());
-            addStepByproducts(builder, application.results(), x);
-        } else if (step instanceof HandMadeFillingRecipe filling) {
-            addFluidSlot(builder, x, EXTRA_Y, filling.fluidIngredient());
+        // 产物（26.x：单产物 + chance；概率 < 1 时旁边画 junk「?」槽）
+        addChanceSlot(builder, OUTPUT_X + xOffset, MAIN_Y, result);
+        if (!deterministic) {
+            addJunkSlot(builder, OUTPUT_X + JUNK_DX + xOffset, MAIN_Y)
+                    .addRichTooltipCallback(new JunkChanceTooltip(1f - result.chance()));
         }
     }
 
-    /**
-     * 一步的副产物：画在箭头<b>下方</b>、该步自己的那一列里。
-     *
-     * <p>{@code results[0]} 是「推进后的过渡物品」（由 Create 顶替、不掷），所以真正的副产物从
-     * {@code results[1]} 开始；每次独立掷，底纹与悬停百分比都用它自己的 {@code chance}（由
-     * {@link CreateCategory#addChanceSlot} 负责）。高度有限，最多画 {@link #MAX_BYPRODUCT_ROWS} 个，
-     * 其余的在步骤悬停提示里列出来。</p>
-     */
-    private static void addStepByproducts(IRecipeLayoutBuilder builder, List<ProcessingOutput> results, int x) {
-        int shown = 0;
-        for (int i = 1; i < results.size() && shown < MAX_BYPRODUCT_ROWS; i++) {
-            addChanceSlot(builder, x, BYPRODUCT_Y + shown * BYPRODUCT_DY, results.get(i));
-            shown++;
+    /** 步骤列居中：按步数算整块宽度，再在 {@link #WIDTH} 里居中（与上游一致）。 */
+    private static int stepStartX(int steps) {
+        if (steps <= 0) {
+            return WIDTH / 2;
         }
+        int blockWidth = steps * STEP_WIDTH + (steps - 1) * MARGIN;
+        return (WIDTH - blockWidth) / 2;
     }
 
     @Override
     public void draw(RecipeHolder<HandMadeSequencedAssemblyRecipe> holder, IRecipeSlotsView slotsView,
                      GuiGraphicsExtractor graphics, double mouseX, double mouseY) {
         HandMadeSequencedAssemblyRecipe recipe = holder.value();
-        AllGuiTextures.JEI_LONG_ARROW.render(graphics, ARROW_X, ARROW_Y);
-
-        Minecraft minecraft = Minecraft.getInstance();
-        var font = minecraft.font;
+        var font = Minecraft.getInstance().font;
+        boolean deterministic = recipe.result().chance() >= 1F;
+        int xOffset = deterministic ? 0 : RANDOM_OFFSET;
         int seqSize = recipe.baseStepCount();
+        int steps = Math.min(seqSize, MAX_STEPS);
 
-        // 圈数：Create 的「序列循环」图标 + xN（改画在左上角，与右上角的 +N 对称）
+        Matrix3x2fStack pose = graphics.pose();
+
+        // ---- 箭头带：长箭头 + 圈数徽标（整体下移 15px，与上游一致）----
+        pose.pushMatrix();
+        pose.translate(0, BAND_SHIFT_Y);
+        AllGuiTextures.JEI_LONG_ARROW.render(graphics, ARROW_X + xOffset, ARROW_Y);
         if (recipe.loops() > 1) {
-            Component loops = Component.literal("x" + recipe.loops());
-            AllIcons.I_SEQ_REPEAT.render(graphics, LOOP_X, LOOP_Y - 2);
-            graphics.text(font, loops, LOOP_X + LOOP_ICON + 2, LOOP_Y + 3, 0x888888, false);
+            pose.pushMatrix();
+            pose.translate(15, 9);
+            AllIcons.I_SEQ_REPEAT.render(graphics, LOOP_ICON_X + xOffset, BAND_Y);
+            graphics.text(font, Component.literal("x" + recipe.loops()),
+                    LOOP_TEXT_X + xOffset, BAND_Y + 5, 0x888888, false);
+            pose.popMatrix();
         }
+        pose.popMatrix();
 
-        // 步骤多于上限：右上角 +N（悬停看剩余步骤，见 getTooltip）
+        // ---- 步骤列：罗马数字 + 连接箭头/工具图标 + 风箱图标 ----
+        int startX = stepStartX(steps);
+        pose.pushMatrix();
+        pose.translate(startX, 0);
+        for (int i = 0; i < steps; i++) {
+            String numeral = ROMAN_NUMERALS[i];
+            graphics.text(font, numeral, (STEP_WIDTH - font.width(numeral)) / 2, 2, 0x888888, false);
+            Recipe<?> step = recipe.sequence().get(i);
+            if (step instanceof HandMadeBellowsRecipe) {
+                BellowsAssemblySubCategory.draw(graphics, 0);
+            } else {
+                HandMadeAssemblySubCategory.draw(graphics, step, 0);
+            }
+            pose.translate(STEP_WIDTH + MARGIN, 0);
+        }
+        pose.popMatrix();
+
+        // ---- 步骤多于上限：右上角 +N ----
         if (seqSize > MAX_STEPS) {
             graphics.text(font, Component.literal("+" + (seqSize - MAX_STEPS)),
-                    OUTPUT_X + 6, MORE_TEXT_Y, 0x888888, false);
+                    MORE_X, MORE_Y, 0x888888, false);
         }
     }
 
     /**
-     * 悬停提示：{@code +N}（被折叠的步骤）与<b>步骤列</b>（这一步怎么加工，含风箱的鼓风类型），
-     * 并把「画不下」的副产物补进提示。
+     * 悬停提示：{@code +N}（被折叠的步骤）、圈数徽标（{@code xN}）、以及<b>步骤列</b>
+     * （第几步、怎么加工、这一步的副产物）。
      */
     @Override
     public void getTooltip(ITooltipBuilder tooltip, RecipeHolder<HandMadeSequencedAssemblyRecipe> holder,
@@ -256,105 +253,74 @@ public class HandSequencedAssemblyCategory
         HandMadeSequencedAssemblyRecipe recipe = holder.value();
         int seqSize = recipe.baseStepCount();
 
-        // ①「+N」：把被折叠掉的步骤逐条列出来，避免「看不到 = 不知道」
+        // ①「+N」：把被折叠掉的步骤逐条列出来
         if (seqSize > MAX_STEPS
-                && mouseX >= OUTPUT_X - 2 && mouseX <= OUTPUT_X + 20
+                && mouseX >= MORE_HIT_X0 && mouseX <= MORE_HIT_X1
                 && mouseY >= MORE_HIT_Y0 && mouseY <= MORE_HIT_Y1) {
             tooltip.add(Component.translatable("create_hand_made.recipe.assembly.more_steps",
                             seqSize - MAX_STEPS)
                     .withStyle(ChatFormatting.GRAY));
             for (int i = MAX_STEPS; i < seqSize; i++) {
                 Recipe<?> step = recipe.sequence().get(i);
-                Component line = Component.literal("#" + (i + 1) + " ").append(stepName(step));
-                Component detail = stepDetail(step);
-                if (detail != null) {
-                    line = line.copy()
-                            .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
-                            .append(detail);
-                }
-                tooltip.add(line);
+                tooltip.add(Component.literal("#" + (i + 1) + " ").append(stepDescription(step)));
+                addByproductLines(tooltip, step);
             }
             return;
         }
 
-        // ② 步骤列：悬停工具 / 风箱图标时说明「这一步怎么加工」
-        if (mouseY >= TOOL_Y - 1 && mouseY <= TOOL_Y + SLOT_SIZE + 1) {
+        // ② 圈数徽标
+        if (recipe.loops() > 1
+                && mouseX >= REPEAT_HIT_X0 && mouseX <= REPEAT_HIT_X0 + REPEAT_HIT_W
+                && mouseY >= REPEAT_HIT_Y0 && mouseY <= REPEAT_HIT_Y1) {
+            tooltip.add(Component.translatable("create.recipe.assembly.repeat", recipe.loops())
+                    .withStyle(ChatFormatting.GRAY));
+            return;
+        }
+
+        // ③ 步骤列
+        if (mouseY >= STEP_HIT_Y0 && mouseY <= STEP_HIT_Y1) {
             int steps = Math.min(seqSize, MAX_STEPS);
-            int startX = stepStartX(steps);
+            int relativeX = (int) mouseX - stepStartX(steps);
             for (int i = 0; i < steps; i++) {
-                int x = startX + i * STEP_DX;
-                if (mouseX >= x - 1 && mouseX <= x + SLOT_SIZE + 1) {
+                if (relativeX >= 0 && relativeX < STEP_WIDTH) {
                     Recipe<?> step = recipe.sequence().get(i);
-                    tooltip.add(Component.literal("#" + (i + 1) + " ")
-                            .withStyle(ChatFormatting.GRAY)
-                            .append(stepDescription(step)));
-                    addHiddenByproductLines(tooltip, step);
+                    tooltip.add(Component.translatable("create.recipe.assembly.step", i + 1)
+                            .withStyle(ChatFormatting.GRAY));
+                    tooltip.add(stepDescription(step).copy().withStyle(ChatFormatting.DARK_GREEN));
+                    addByproductLines(tooltip, step);
                     return;
                 }
+                relativeX -= STEP_WIDTH + MARGIN;
             }
         }
     }
 
-    /** 步骤副产物超过 {@link #MAX_BYPRODUCT_ROWS} 时，把剩下的补进悬停提示。 */
-    private static void addHiddenByproductLines(ITooltipBuilder tooltip, Recipe<?> step) {
-        List<ProcessingOutput> results = rollableResults(step);
-        int firstHidden = 1 + MAX_BYPRODUCT_ROWS;
-        if (results.size() <= firstHidden) {
+    /**
+     * 一步的副产物说明：只在这一步有<b>不止一件</b>副产物（{@code results[1..]}）时列出 ——
+     * 第一件已经画在该列的副产物槽里，其余在槽外看不到，靠这里补全概率。
+     */
+    private static void addByproductLines(ITooltipBuilder tooltip, Recipe<?> step) {
+        List<ProcessingOutput> byproducts = HandMadeAssembly.stepByproducts(step);
+        if (byproducts.size() < 2) {
             return;
         }
-
-        tooltip.add(Component.translatable("create_hand_made.recipe.assembly.more_byproducts",
-                        results.size() - firstHidden)
+        tooltip.add(Component.translatable("create_hand_made.recipe.assembly.byproducts")
                 .withStyle(ChatFormatting.GRAY));
-        for (int i = firstHidden; i < results.size(); i++) {
-            ProcessingOutput output = results.get(i);
-            Component line = Component.literal("  · ")
-                    .withStyle(ChatFormatting.DARK_GRAY)
-                    .append(output.create().getHoverName());
-            if (output.chance() < 1F) {
-                line = line.copy()
-                        .append(Component.literal(" " + Math.round(output.chance() * 100) + "%")
-                                .withStyle(ChatFormatting.GOLD));
-            }
-            tooltip.add(line);
+        for (ProcessingOutput output : byproducts) {
+            tooltip.add(Component.empty()
+                    .append(output.create().getHoverName())
+                    .append(Component.literal(" " + Math.round(output.chance() * 100f) + "%")
+                            .withStyle(ChatFormatting.GOLD)));
         }
     }
 
-    /** 一步可掷的产物列表（{@code results[0]} 是过渡物品占位）；没有产物列表的步骤返回空。 */
-    private static List<ProcessingOutput> rollableResults(Recipe<?> step) {
-        if (step instanceof HandMadeApplicationRecipe application) {
-            return application.results();
-        }
-        if (step instanceof HandMadeBellowsRecipe bellows) {
-            return bellows.results();
-        }
-        return List.of();
-    }
-
-    /** 步骤的「怎么加工」描述：风箱用 {@code displayName()}，其余用工具名。 */
+    /** 步骤的「怎么加工」描述：风箱用 {@code displayName()}，其余用工具名（含附加物/流体）。 */
     private static Component stepDescription(Recipe<?> step) {
         if (step instanceof HandMadeBellowsRecipe bellows) {
             return Component.translatable("create_hand_made.recipe.assembly.bellows", bellows.displayName());
         }
-        return stepName(step);
-    }
-
-    /** 「这一步还需要什么」的简短说明：风箱给 {@code displayName()}，其余沿用 {@link HandMadeAssembly#stepDetail}。 */
-    private static Component stepDetail(Recipe<?> step) {
-        if (step instanceof HandMadeBellowsRecipe bellows) {
-            return bellows.displayName();
-        }
-        return HandMadeAssembly.stepDetail(step, Minecraft.getInstance().level);
-    }
-
-    /** 折叠步骤的名字：风箱 / 工具名，机器步骤则退回配方类名。 */
-    private static Component stepName(Recipe<?> step) {
-        if (step instanceof HandMadeBellowsRecipe) {
-            return Component.translatable("item.create_hand_made.bellows");
-        }
-        if (step instanceof HandMadeToolRecipeLike like) {
-            return Component.translatable(HandMadeAssembly.toolItemKey(like.getTool()));
-        }
-        return Component.literal(step.getClass().getSimpleName());
+        HandMadeTool tool = step instanceof HandMadeToolRecipeLike like ? like.getTool() : null;
+        return HandMadeAssembly.stepDescription(tool,
+                HandMadeAssembly.stepDetail(step, Minecraft.getInstance().level));
     }
 }

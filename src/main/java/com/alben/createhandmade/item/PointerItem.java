@@ -1,5 +1,6 @@
 package com.alben.createhandmade.item;
 
+import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.network.HighlightBlockPacket;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
@@ -101,9 +102,9 @@ public class PointerItem extends Item {
 
     // ================= 置物台加工 =================
 
-    private static void executeDepotProcess(Player player, Level level, BlockPos pos,
-                                            ItemStack tool, ItemStack held, RecipeHolder<?> recipe,
-                                            DepotBlockEntity depot) {
+    public static void executeDepotProcess(Player player, Level level, BlockPos pos,
+                                           ItemStack tool, ItemStack held, RecipeHolder<?> recipe,
+                                           DepotBlockEntity depot) {
         TransportedItemStackHandlerBehaviour handler =
                 BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
         if (handler == null) {
@@ -178,6 +179,8 @@ public class PointerItem extends Item {
             }
 
             playProcessEffects(level, pos, particleItem);
+            ToolUseEvents.post(HandMadeTool.POINTER, level, pos,
+                    pointer.getItem() instanceof PointerItem ? pointer : ItemStack.EMPTY, particleItem);
         }
     }
 
@@ -306,13 +309,17 @@ public class PointerItem extends Item {
             return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
+        if (success[0]) {
+            ToolUseEvents.post(HandMadeTool.POINTER, level, pos,
+                    player.getMainHandItem(), particleItem[0]);
+        }
         return success[0];
     }
 
     // ================= 配方查找 =================
 
     @Nullable
-    private static RecipeHolder<?> findRecipe(Level level, ItemStack target, ItemStack tool) {
+    public static RecipeHolder<?> findRecipe(Level level, ItemStack target, ItemStack tool) {
         ItemApplicationInput input = new ItemApplicationInput(target, tool);
 
         // 候选集由统一配方池提供。
@@ -363,6 +370,13 @@ public class PointerItem extends Item {
     }
 
     // ================= 辅助 =================
+
+    /** 判断是否是应用家族的配方——同时接受 Create 的 ItemApplicationRecipe 和本模组的 L3 类。 */
+    public static boolean isApplicationRecipe(@Nullable RecipeHolder<?> recipe) {
+        if (recipe == null) return false;
+        return recipe.value() instanceof ItemApplicationRecipe
+                || recipe.value() instanceof HandMadeApplicationRecipe;
+    }
 
     /**
      * 配方要求的「手持物品」是否就是副手这件。

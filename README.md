@@ -48,7 +48,7 @@ Gradle 自身跑在哪个 JVM 上由 `gradle/gradle-daemon-jvm.properties` 的 `
 
 ## 3. 已移植的内容
 
-### 3.1 八个工具（行为完整）
+### 3.1 九个工具（行为完整）
 
 | 工具 | 功能 |
 | --- | --- |
@@ -60,6 +60,7 @@ Gradle 自身跑在哪个 JVM 上由 `gradle/gradle-daemon-jvm.properties` 的 `
 | 灌注枪 `infusion_gun` | 抽液 / 注液 / 存液 / 放流体源 / 吸走整格流体，1000 mB 容量 |
 | 风箱 `bellows` | 副手介质鼓风（熔炼 / 烟熏 / 缠魂 / 洗涤）+ 气流推生物 |
 | 手锯 `hand_saw` | 副手供料连续切削、潜行整树砍伐、去皮 / 刮铜 / 去蜡 |
+| 合成手套 `crafting_glove` | 右侧四向连通的置物台网格当作合成台：原版 crafting / `create:mechanical_crafting` / L3 独占配方，蓄力 16 tick 触发 |
 
 ### 3.2 配方体系（L1 / L2 / L3 三层）
 
@@ -83,11 +84,12 @@ Gradle 自身跑在哪个 JVM 上由 `gradle/gradle-daemon-jvm.properties` 的 `
   - `create_hand_made:tool_recipe`（六个家族共用，按 `tool` 字段分派）
   - `create_hand_made:stonecutting_recipe`（手锯切石）
   - `create_hand_made:bellows_recipe`（风箱）
+  - `create_hand_made:crafting_glove_recipe`（合成手套：有形状配方 + `accept_mirrored` / `mode`）
 
   对应的 record 类：`HandMadeBasinRecipe`、`HandMadeMillingRecipe`、
   `HandMadeCrushingRecipe`、`HandMadePressingRecipe`、`HandMadeCuttingRecipe`、
   `HandMadeFillingRecipe`、`HandMadeApplicationRecipe`、`HandMadeBellowsRecipe`、
-  `HandMadeStonecuttingRecipe`。
+  `HandMadeStonecuttingRecipe`、`HandMadeCraftingGloveRecipe`。
 
 ### 3.3 配置
 
@@ -205,7 +207,7 @@ Fabric 26.1 没有那套 API，改用 26.1 自己的扩展点：
 **灌注枪**：旧渲染器的旋转是注释掉的（只有 `pushPose` → 画原模型 → `popPose`），
 等价于普通 JSON 模型，所以不需要自定义 `ItemModel`，现状与上游一致。
 
-### 3.7 JEI 支持（`compat/jei/`，17 个类型里注册了 15 个）
+### 3.7 JEI 支持（`compat/jei/`，19 个类型里注册了 17 个）
 
 JEI 插件走 Fabric 的 `jei_mod_plugin` entrypoint（键名与 Create Fly 自己的 `fabric.mod.json` 一致），
 `depends` 里**故意不**声明 `jei`：没装 JEI 时插件类根本不会被加载，装了就自动出现配方页。
@@ -362,6 +364,28 @@ Create 的 `ItemStackMixin#appendTooltip` 随后就能按物品在 `TooltipModif
 
 ---
 
+### 3.11 上游 0.8.1 的移植
+
+- **合成手套** `create_hand_made:crafting_glove`（耐久 256）：右侧水平相连的置物台网格整体当工作台网格，
+  蓄力 `tools.crafting_glove.charge_ticks`（默认 16 tick）后合成；支持原版 `minecraft:crafting`、
+  `create:mechanical_crafting` 与本模组 L3 `create_hand_made:crafting_glove_recipe`；受**批量附魔**
+  `create_hand_made:batch_crafting` 影响一次合成 2/4/8 份；JEI 有「手动合成」「无动力合成」两个类别。
+- **批量附魔 `batch_crafting`**：`data/create_hand_made/enchantment/batch_crafting.json`（1~3 级，等级每级翻倍）。
+  三条获取来源各有开关：附魔台（`batch_crafting.enchanting_table`）、图书管理员交易（`batch_crafting.villager_trades`）、
+  宝箱战利品（`batch_crafting.chest_loot`，Fabric 侧用 `LootTableEvents.MODIFY_DROPS` 实现 `enchantment/BatchCraftingLoot`）。
+- **配置新增键**（`ServerConfig`）：`tools.hand_saw.process_full_stack`、`tools.press_hammer.crit_damage_percent`（默认 150）、
+  `tools.press_hammer.process_full_stack`、`tools.crafting_glove.{charge_ticks,max_depots}`、
+  `tools.bellows.{push_strength,blast_ignite_seconds,smoke_ignite_seconds,haunting_seconds,vanilla_fan_only}`、
+  `tools.infusion_gun.capacity`（默认 1000）、`debug.{enable_debug,verbose_recipe}`、`api.fire_tool_used_events`、
+  `compat.enable_jei`、`batch_crafting.{enchanting_table,chest_loot,villager_trades}`。
+- **Java API 升到 v3**：`api/HandMadeResult`、`api/ToolUseEvents`（工具使用事件）、`api/ToolDamage`、`api/RecipeMatch`，
+  `CreateHandMadeApi` 新增 `findRecipeFor` / `toolTypeOf` / `pressBasin` / `cutWithSaw` / `grindMortarOnce` 等带 `simulate`
+  的写操作（Fabric 侧事件用 `Event<Listener>`，没有 NeoForge 的 capability）。
+- **JEI**：新增 `HandCraftingGloveCategory`（两个手套类别）、`AnimatedCraftingGloveDepot`；各风箱 / 合成类别
+  改为先判 `getIngredients().isEmpty()`；合成手套与精压机同套动画。
+- **未移植**（NeoForge 专用）：`ClientConfig`、`ModLootModifiers` / `BatchCraftingSources`（反射改 `HolderSet.Named#bind`）、
+  `network/UpdateServerConfigListPayload`、`kubejs/*` 与 `HandMadeConfigScreen`（我方用 `compat/modmenu/CreateHandMadeConfigScreen`）。
+
 ## 4. NeoForge → Fabric 的等价替换
 
 | NeoForge | Fabric |
@@ -489,7 +513,7 @@ fabric/
 │  ├─ client/                             客户端状态 + 5 个自定义 ItemModel + 手锯 HUD
 │  ├─ compat/jei/                         JEI 插件：15 个类别 + 唯一配方来源 + 2 个 display record
 │  ├─ compat/modmenu/                     Mod Menu 入口 + 原生配置界面
-│  ├─ item/                               8 个工具 + 注册 + 手锯配方缓存
+│  ├─ item/                               9 个工具 + 注册 + 手锯配方缓存
 │  ├─ mixin/BasinBlockEntityMixin.java
 │  ├─ mixin/client/ItemInHandRendererMixin.java
 │  ├─ network/                            6 个 S2C 包

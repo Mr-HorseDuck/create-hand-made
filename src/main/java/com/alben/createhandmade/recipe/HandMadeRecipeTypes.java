@@ -34,7 +34,20 @@ public enum HandMadeRecipeTypes {
      * 只有本模组的 6 个手工具会推进它。JSON 形状与 {@code create:sequenced_assembly} 一致
      * （步骤在解码期被 Create 的编解码器展开成普通配方，见 {@link HandMadeSequencedAssemblyRecipe}）。</p>
      */
-    HAND_SEQUENCED_ASSEMBLY;
+    HAND_SEQUENCED_ASSEMBLY,
+
+    /**
+     * 合成手套独占配方（{@code create_hand_made:crafting_glove_recipe}）。
+     *
+     * <p>和 {@link #STONECUTTING_RECIPE} 一样属于「原版配方格式 + 独立 type」的 L3：
+     * 合成手套的网格语义需要每行里有空格位置，塞不进 {@link #TOOL_RECIPE} 的线性
+     * {@code ingredients} 表，所以单独给一个 type + serializer。</p>
+     *
+     * <p><b>独占性：</b>Create 的动力合成器查的是 {@code minecraft:crafting} 与
+     * {@code create:mechanical_crafting}，永远看不到本 type 下的配方 —— 只有
+     * 合成手套（{@link HandMadeTool#CRAFTING_GLOVE} 的候选集）会读到。</p>
+     */
+    CRAFTING_GLOVE_RECIPE;
 
     private final Identifier id;
     private RecipeSerializer<?> serializer;
@@ -80,6 +93,7 @@ public enum HandMadeRecipeTypes {
         STONECUTTING_RECIPE.serializer = HandMadeRecipeSerializers.stonecutting();
         BELLOWS_RECIPE.serializer = HandMadeRecipeSerializers.bellows();
         HAND_SEQUENCED_ASSEMBLY.serializer = HandMadeRecipeSerializers.handSequencedAssembly();
+        CRAFTING_GLOVE_RECIPE.serializer = HandMadeRecipeSerializers.craftingGlove();
 
         for (HandMadeRecipeTypes entry : values()) {
             Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, entry.id, entry.serializer);

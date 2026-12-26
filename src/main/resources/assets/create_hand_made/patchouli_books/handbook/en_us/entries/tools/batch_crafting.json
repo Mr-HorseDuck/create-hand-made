@@ -11,8 +11,8 @@
     },
     {
       "type": "patchouli:text",
-      "title": "Three ways to get it",
-      "text": "$(l)Copy the book yourself$(): one plain book, written into an enchanted one.$(br)$(li)Level 1: $(c)Infusion Gun, 100 mB water$() + $(c)press$(), three times$(li)Level 2: level 1 book, $(c)haunting$() + $(c)press$(), three times$(li)Level 3: level 2 book, $(c)Pointer with lapis$() + $(c)press$(), three times$(br2)The other two: the $(l)enchanting table$() can roll it, and $(l)librarians$() sell it."
+      "title": "Four ways to get it",
+      "text": "$(l)Copy the book yourself$(): one plain book, written into an enchanted one.$(br)$(li)Level 1: $(c)Infusion Gun, 100 mB water$() + $(c)press$(), three times$(li)Level 2: level 1 book, $(c)haunting$() + $(c)press$(), three times$(li)Level 3: level 2 book, $(c)Pointer with lapis$() + $(c)press$(), three times$(br2)The other three: the $(l)enchanting table$() can roll it, $(l)librarians$() trade it, and chest loot can contain it.$(br2)Each source can be toggled in the server config under $(c)[batch_crafting]$()."
     },
     {
       "type": "patchouli:text",

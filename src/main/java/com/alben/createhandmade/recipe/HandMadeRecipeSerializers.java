@@ -42,6 +42,13 @@ public final class HandMadeRecipeSerializers {
         return new RecipeSerializer<>(HandMadeBellowsRecipe.MAP_CODEC, HandMadeBellowsRecipe.STREAM_CODEC);
     }
 
+    /** 合成手套 L3 独占配方（{@code create_hand_made:crafting_glove_recipe}）。 */
+    public static RecipeSerializer<HandMadeCraftingGloveRecipe> craftingGlove() {
+        return new RecipeSerializer<>(
+                HandMadeCraftingGloveRecipe.MAP_CODEC,
+                HandMadeCraftingGloveRecipe.STREAM_CODEC);
+    }
+
     /** 手工序列组装：编解码完全复用 Create 的 {@code create:sequenced_assembly}。 */
     public static RecipeSerializer<HandMadeSequencedAssemblyRecipe> handSequencedAssembly() {
         return new RecipeSerializer<>(

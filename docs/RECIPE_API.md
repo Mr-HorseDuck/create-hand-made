@@ -141,6 +141,7 @@ Create 的机器查询的是 `create:compacting` / `create:mixing` 等自己的�
 | --- | --- |
 | ✅ 支持（`tool_recipe`） | `press_hammer_basin`、`press_hammer_depot`、`stirring_staff`、`mortar`、`crusher_mortar`、`hand_saw`、`infusion_gun`、`pointer` —— 共 **8 个 id / 7 个工具**（`press_hammer_basin` 与 `press_hammer_depot` 属同一个物品：冲压锤） |
 | ✅ 支持（另一种 L3） | `hand_saw_stonecutting` —— 它**不用** `tool_recipe`，走自己的 `create_hand_made:stonecutting_recipe`（见「手锯切石独占配方」一节）。所以它不在下面那张 8 个 id 的家族分派表里 |
+| ✅ 支持（另一种 L3） | `crafting_glove` —— 合成手套，走自己的 `create_hand_made:crafting_glove_recipe`（有形状合成配方 + `accept_mirrored` / `mode` 字段，见「合成手套独占配方」一节） |
 | ❌ 不涉及 | 风箱（它有自己的 `create_hand_made:bellows_recipe`，见下一节）；`press_hammer_auto_square`、`stirring_staff_auto_shapeless`（这两类源自 `minecraft:crafting`）；`stirring_staff_auto_brewing`（运行时生成） |
 
 原因：
@@ -596,6 +597,47 @@ ServerEvents.recipes(event => {
 
 ---
 
+## 合成手套独占配方（`create_hand_made:crafting_glove_recipe`）
+
+合成手套（`create_hand_made:crafting_glove`）把**四向连通的置物台网格**（同一 Y 层水平相连，上限 `tools.crafting_glove.max_depots`，默认 256）当作工作台网格来合成。它的 L3 独占配方走自己的 `create_hand_made:crafting_glove_recipe`，形状是一份**有形状配方**（`pattern` / `key` / `result`）外加两个字段：
+
+```json
+{
+  "type": "create_hand_made:crafting_glove_recipe",
+  "pattern": ["AB", "CD"],
+  "key": {
+    "A": { "item": "minecraft:iron_ingot" },
+    "B": { "item": "minecraft:gold_ingot" },
+    "C": { "item": "minecraft:paper" },
+    "D": { "item": "minecraft:string" }
+  },
+  "result": { "id": "minecraft:diamond", "count": 1 },
+  "accept_mirrored": false,
+  "mode": "manual"
+}
+```
+
+| 字段 | 必填 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `type` | ✅ | 字符串 | 固定 `create_hand_made:crafting_glove_recipe` |
+| `pattern` / `key` | ✅ | — | 与原版有形状配方相同（`ShapedRecipePattern`） |
+| `result` | ✅ | 物品 | 单个产物 `{ "id": ..., "count": ... }` |
+| `accept_mirrored` | ❌ | 布尔 | 默认 `false`。`true` = 与原版有形状配方 / `create:mechanical_crafting` 一样接受镜像摆放（交给 `ShapedRecipePattern.matches`）；`false` = 按写死的方向严格匹配（逐位滑窗比对，网格里多出来的格必须为空） |
+| `mode` | ❌ | 字符串 | `manual`（默认）或 `motorless`。**只影响 JEI 显示归属**（「手动合成」/「无动力合成」页），游戏内匹配不看它 |
+
+### 与 L1 / L2 的关系
+
+- **候选集来自配方池**（`HandMadeRecipePool.collectCraftingGlove`）：原版 `minecraft:crafting`（排除 `MechanicalCraftingRecipe`）、`create:mechanical_crafting`、以及本类型的 L3 配方三者混在一起；手套按**面积（宽×高）降序**依次尝试，不区分 L1/L3 先后。想让某条 L3 生效，最稳的是先用 L2 把同输入里面积不小于它的 L1 禁掉。
+- **L2 可过滤**：在 `tool_filter/crafting_glove.json` 的 `disabled` 里写 L3 的 recipe id 即可；写原版 crafting 的 id 也能把那条 L1 让开。
+- **不做 `CAN_BE_AUTOMATED` 过滤** —— `_manual_only` 后缀的配方同样可被手套合成。
+- 批量附魔 `batch_crafting` 让一次合成出 2/4/8 份，与配方本身无关。
+
+### JEI 里怎么看
+
+两个类别：「合成手套 · 手动合成」（UID `create_hand_made:hand_crafting_glove_manual`）与「合成手套 · 无动力合成」（UID `create_hand_made:hand_crafting_glove_motorless`）。L3 配方按 `mode` 归入对应页；L1 里 `create:mechanical_crafting` 归「无动力合成」，其余 crafting 归「手动合成」。
+
+---
+
 ## 纯手搓序列组装（`create_hand_made:hand_sequenced_assembly`）
 
 只有本模组的手搓工具能推进的流水线；Create 的机器（置物台、传送带、工作盆、风箱）连读都读不到。
@@ -696,10 +738,11 @@ ServerEvents.recipes(event => {
 | `stirring_staff_auto_brewing` | 搅拌杖 · 自动酿造 | ❌ |
 | `pointer` | 指杆 · 应用 | ✅ |
 | `infusion_gun` | 灌注枪 · 注液 | ✅ |
+| `crafting_glove` | 合成手套 · 置物台网格合成（走 `crafting_glove_recipe`，不是 `tool_recipe`） | ✅ |
 
-> 上表共 12 个 tool_id，其中 **8 个支持 `tool_recipe` 独占配方（对应 7 个工具物品）**：
+> 上表共 13 个 tool_id，其中 **8 个支持 `tool_recipe` 独占配方（对应 7 个工具物品）**：
 > `press_hammer_basin` 与 `press_hammer_depot` 是同一个物品"冲压锤"的两个场景。
-> 另有 **`hand_saw_stonecutting` 支持 `create_hand_made:stonecutting_recipe`**（另一种 L3，见「手锯切石独占配方」）。
+> 另有 **`hand_saw_stonecutting` 支持 `create_hand_made:stonecutting_recipe`**（另一种 L3，见「手锯切石独占配方」），**`crafting_glove` 支持 `create_hand_made:crafting_glove_recipe`**（见「合成手套独占配方」）。
 > 风箱（鼓风熔炼 / 烟熏 / 缠魂 / 洗涤）**不在本表内** —— 它没有 tool_id，独占配方走 `create_hand_made:bellows_recipe`（`fan_type` 字段），
 > L2 的 `tool_filter/<tool_id>.json` 也对它无效。
 

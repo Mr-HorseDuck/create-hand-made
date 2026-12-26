@@ -102,6 +102,8 @@ public final class BellowsMediaRegistry {
     private static volatile Set<Identifier> DISABLED_TYPES = Set.of();
     /** 类型级优先级（{@code <type>=<int>}）。 */
     private static volatile Map<Identifier, Integer> TYPE_PRIORITY = Map.of();
+    /** 物品级规则索引（先到先得）：0.8.1 起从 O(n) 线性扫改成 O(1) 查表。 */
+    private static volatile Map<Identifier, OverrideRule> OVERRIDE_INDEX = Map.of();
     /** 冲突报告的签名，避免每次重载都刷同样的 WARN。 */
     private static volatile String CONFLICT_SIGNATURE = "";
 
@@ -403,6 +405,10 @@ public final class BellowsMediaRegistry {
         }
 
         ids.removeIf(typeId -> isSuppressed(item, typeId) || isTypeDisabled(typeId));
+        // 0.8.1：只认原版 4 种鼓风时，第三方类型一律剔除。
+        if (vanillaFanOnly()) {
+            ids.removeIf(id -> !isFanTypeAccepted(id));
+        }
         return List.copyOf(ids);
     }
 
@@ -411,6 +417,14 @@ public final class BellowsMediaRegistry {
      */
     public static List<ItemStack> getMediaFor(@Nullable Identifier typeId) {
         if (typeId == null) {
+            return List.of();
+        }
+        // 0.8.1：被关掉的类型（白名单外 / <type>=none）不该再给出任何介质
+        // （JEI 催化剂栏、客户端预览都走这里）。
+        if (!isFanTypeAccepted(typeId)) {
+            return List.of();
+        }
+        if (isTypeDisabled(typeId)) {
             return List.of();
         }
         ensureAutoDiscovered();
@@ -526,6 +540,39 @@ public final class BellowsMediaRegistry {
         return typeId == null ? List.of() : getFluidsFor(typeId);
     }
 
+    // ==================== 原版鼓风白名单（0.8.1） ====================
+
+    /**
+     * Create 原版 4 种鼓风类型的 id —— {@code tools.bellows.vanilla_fan_only = true} 时只放行这几个。
+     *
+     * <p>用字面量而不是去摸 Create 的注册表：这套过滤要在任何阶段都能算，id 本身是常量。</p>
+     */
+    private static final Set<Identifier> VANILLA_FAN_TYPES = Set.of(
+            Identifier.fromNamespaceAndPath("create", "blasting"),
+            Identifier.fromNamespaceAndPath("create", "smoking"),
+            Identifier.fromNamespaceAndPath("create", "haunting"),
+            Identifier.fromNamespaceAndPath("create", "splashing")
+    );
+
+    /** 当前是否「只认 Create 原版 4 种鼓风」（配置读不到时返回 false，即保持默认行为）。 */
+    private static boolean vanillaFanOnly() {
+        try {
+            return ServerConfig.INSTANCE.bellowsVanillaFanOnly.get();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 该鼓风类型 id 在当前配置下是否被接受（只认原版时为白名单判断，否则全收）。 */
+    public static boolean isFanTypeAccepted(@Nullable Identifier typeId) {
+        return typeId != null && (!vanillaFanOnly() || VANILLA_FAN_TYPES.contains(typeId));
+    }
+
+    /** 当前是否「只认 Create 原版 4 种鼓风」（给 JEI 等其它模块用）。 */
+    public static boolean isVanillaFanOnly() {
+        return vanillaFanOnly();
+    }
+
     /** 数据包/配置里给这个类型设的优先级（越小越靠后；默认 0）。 */
     public static int priorityOf(@Nullable Identifier typeId) {
         if (typeId == null) {
@@ -594,6 +641,11 @@ public final class BellowsMediaRegistry {
         if (rule.typeId() == null) {
             return EffectiveTypes.EMPTY;
         }
+        // 0.8.1：配置里的优先类型也要过白名单与禁用表，否则 override 会把第三方类型
+        // 重新注回候选表（resolveAll 的过滤就白做了），或绕过 <type>=none 的禁用。
+        if (!isFanTypeAccepted(rule.typeId()) || isTypeDisabled(rule.typeId())) {
+            return new EffectiveTypes(base, null);
+        }
         List<Identifier> ids = new ArrayList<>(base);
         if (!ids.contains(rule.typeId())) {
             ids.add(0, rule.typeId());
@@ -608,12 +660,10 @@ public final class BellowsMediaRegistry {
         if (itemId == null) {
             return null;
         }
-        for (OverrideRule rule : rules()) {
-            if (!rule.isTypeRule() && rule.key().equals(itemId)) {
-                return rule;
-            }
+        if (rules().isEmpty()) {
+            return null;
         }
-        return null;
+        return OVERRIDE_INDEX.get(itemId);
     }
 
     /**
@@ -695,6 +745,11 @@ public final class BellowsMediaRegistry {
 
         DISABLED_TYPES = Set.copyOf(disabled);
         TYPE_PRIORITY = Map.copyOf(priorities);
+        Map<Identifier, OverrideRule> index = new HashMap<>();
+        for (OverrideRule itemRule : itemRules) {
+            index.putIfAbsent(itemRule.key(), itemRule);
+        }
+        OVERRIDE_INDEX = Map.copyOf(index);
         RULE_CACHE = List.copyOf(itemRules);
         RULE_SOURCE = List.copyOf(source);
         return RULE_CACHE;

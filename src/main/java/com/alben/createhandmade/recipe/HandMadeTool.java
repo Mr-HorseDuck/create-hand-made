@@ -130,7 +130,29 @@ public enum HandMadeTool {
      * 那两个都是 {@code create_hand_made:tool_recipe}（L3 独占）的机制，而切石目前只有 L1，
      * 独占配方属于后续批次（走它自己的 type）。</p>
      */
-    HAND_SAW_STONECUTTING;
+    HAND_SAW_STONECUTTING,
+
+    // ==================== 合成手套 (CraftingGloveItem) ====================
+
+    /**
+     * 合成手套 · 动力合成器（原版 {@code crafting} 与 {@code create:mechanical_crafting}
+     * 两类配方，见 {@code HandMadeRecipePool#collectCraftingGlove}）。
+     *
+     * <p><b>为什么在这个枚举里：</b>手套和冲压锤一样是「替代 Create 一台机器」的手搓工具
+     * （替代动力合成器 Mechanical Crafter），配方来源仍然是世界配方管理器里的
+     * Create/原版配方，所以它和冲压锤一样需要一个条目前往配方池收集候选。</p>
+     *
+     * <p><b>放在最后：</b>{@link HandMadeToolRecipeSerializer} 的 streamCodec 用
+     * {@code buf.writeEnum/readEnum(HandMadeTool.class)} 同步归属工具，写的是
+     * <b>ordinal</b>，插在中间会让后面所有常量的序号漂移。所以只能追加在末尾。</p>
+     *
+     * <p><b>L3 独占：</b>走<b>独立的 RecipeType</b> {@code create_hand_made:crafting_glove_recipe}
+     * （{@link HandMadeCraftingGloveRecipe}），<b>不是</b> {@code tool_recipe} 的家族。
+     * 所以本常量<b>刻意不进</b> {@code HandMadeToolRecipeSerializer.familyOf} 的分派表，
+     * 也<b>刻意不进</b> {@link HandMadeRecipePool#supportsExclusiveRecipes} 白名单 —— 这是照
+     * {@code hand_saw_stonecutting} 与风箱 {@code bellows_recipe} 的先例。</p>
+     */
+    CRAFTING_GLOVE;
 
     /** 序列化：枚举名 ↔ 小写下划线 id。 */
     public static final Codec<HandMadeTool> CODEC = Codec.STRING.xmap(

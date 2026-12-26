@@ -25,6 +25,7 @@ An addon for [Create](https://www.curseforge.com/minecraft/mc-mods/create) that 
 | **Infusion Gun** | Extract / inject fluids, supports item filling recipes |
 | **Bellows** | Apply fan processing via an offhand medium (blasting / smoking / haunting / splashing) |
 | **Hand Saw** | Cutting, tree felling, stripping, scraping |
+| **Crafting Glove** | Right-click a 4-connected depot grid to craft (vanilla crafting / `create:mechanical_crafting` / L3 `crafting_glove_recipe`); batches with `batch_crafting` |
 
 ## Dependencies
 
