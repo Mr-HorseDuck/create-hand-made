@@ -1,0 +1,164 @@
+diff --git a/src/main/java/com/alben/createhandmade/bellows/BellowsMediaRegistry.java b/src/main/java/com/alben/createhandmade/bellows/BellowsMediaRegistry.java
+index 20f127a..0a602c3 100644
+--- a/src/main/java/com/alben/createhandmade/bellows/BellowsMediaRegistry.java
++++ b/src/main/java/com/alben/createhandmade/bellows/BellowsMediaRegistry.java
+@@ -2,6 +2,7 @@ package com.alben.createhandmade.bellows;
+ 
+ import com.alben.createhandmade.Config;
+ import com.alben.createhandmade.CreateHandMade;
++import com.alben.createhandmade.config.SyncedServerConfig;
+ import com.simibubi.create.AllBlocks;
+ import com.simibubi.create.AllTags;
+ import com.simibubi.create.api.registry.CreateBuiltInRegistries;
+@@ -88,6 +89,17 @@ public class BellowsMediaRegistry {
+         return !stack.hasTag() && stack.getDamageValue() == 0;
+     }
+ 
++    /**
++     * 强制作废解析缓存（配置 / 服务端同步值变化后调用）。
++     * 把快照 key 置空即可让下一轮 {@link #cachedResolve} 判定失配并重建。
++     */
++    public static void clearResolveCache() {
++        resolveCacheEntries = null;
++        resolveCacheAuto = null;
++        resolveCacheDisabled = null;
++        resolveCache = Map.of();
++    }
++
+     /** 命中返回缓存的列表；未命中返回 null（注册表换了表也会顺手把缓存清空）。 */
+     @Nullable
+     private static List<ResourceLocation> cachedResolve(ItemStack stack) {
+@@ -322,6 +334,7 @@ public class BellowsMediaRegistry {
+     ResourceLocation typeId = catalystTypeIdFor(tagId);
+     if (typeId == null) continue;
+     if (!isRegisteredFanType(typeId)) continue;
++    if (isThirdPartyBlocked(typeId)) continue;
+     tagCount++;
+ 
+     for (Holder<Block> h : BuiltInRegistries.BLOCK.getTagOrEmpty(tagKey)) {
+@@ -340,6 +353,7 @@ public class BellowsMediaRegistry {
+     ResourceLocation typeId = catalystTypeIdFor(tagId);
+     if (typeId == null) continue;
+     if (!isRegisteredFanType(typeId)) continue;
++    if (isThirdPartyBlocked(typeId)) continue;
+     tagCount++;
+ 
+     for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(tagKey)) {
+@@ -353,6 +367,7 @@ public class BellowsMediaRegistry {
+     ResourceLocation typeId = catalystTypeIdFor(tagId);
+     if (typeId == null) continue;
+     if (!isRegisteredFanType(typeId)) continue;
++    if (isThirdPartyBlocked(typeId)) continue;
+     tagCount++;
+ 
+     for (Holder<Fluid> h : BuiltInRegistries.FLUID.getTagOrEmpty(tagKey)) {
+@@ -389,13 +404,14 @@ public class BellowsMediaRegistry {
+             for (String prefix : DYE_TYPE_PREFIXES) {
+                 ResourceLocation typeId = new ResourceLocation(itemId.getNamespace(), prefix + variant);
+                 if (!isRegisteredFanType(typeId)) continue;
++                if (isThirdPartyBlocked(typeId)) continue;
+                 addTypeId(map, item, typeId);
+                 bound = true;
+                 break;
+             }
+             if (!bound) {
+                 ResourceLocation dpType = new ResourceLocation("create_dragons_plus", "coloring_" + variant);
+-                if (isRegisteredFanType(dpType)) {
++                if (isRegisteredFanType(dpType) && !isThirdPartyBlocked(dpType)) {
+                     addTypeId(map, item, dpType);
+                     bound = true;
+                 }
+@@ -469,7 +485,9 @@ public class BellowsMediaRegistry {
+                 }
+             }
+         }
++        // ①②③ 的发现结果按 typeId 逐条过滤：禁用第三方兼容时只保留 create 命名空间的类型
+         ids.removeIf(BellowsMediaRegistry::isTypeDisabled);
++        ids.removeIf(BellowsMediaRegistry::isThirdPartyBlocked);
+         return List.copyOf(ids);
+     }
+ 
+@@ -483,6 +501,8 @@ public class BellowsMediaRegistry {
+         if (override.disabled()) return new EffectiveTypes(List.of(), null);
+ 
+         ResourceLocation preferred = override.typeId();
++        // 偏好类型若是被禁用的第三方类型，退回普通候选集
++        if (isThirdPartyBlocked(preferred)) return new EffectiveTypes(base, null);
+         if (base.contains(preferred)) return new EffectiveTypes(base, preferred);
+ 
+         List<ResourceLocation> withPreferred = new ArrayList<>(base.size() + 1);
+@@ -500,6 +520,7 @@ public class BellowsMediaRegistry {
+ 
+     /** 新 API：按 typeId 反查介质。 */
+     public static List<ItemStack> getMediaFor(ResourceLocation typeId) {
++        if (isThirdPartyBlocked(typeId)) return List.of();
+         ensureAutoDiscovered();
+ 
+         List<ItemStack> result = new ArrayList<>();
+@@ -553,7 +574,7 @@ public class BellowsMediaRegistry {
+      * <p>★ 移植自 1.21.1 分支（0.7.1-beta）。</p>
+      */
+     public static List<ItemStack> mediaFor(@Nullable ResourceLocation typeId) {
+-        if (typeId == null) return List.of();
++        if (typeId == null || isThirdPartyBlocked(typeId)) return List.of();
+ 
+         List<ItemStack> base = getMediaFor(typeId);
+         List<ItemStack> out = null;
+@@ -581,7 +602,7 @@ public class BellowsMediaRegistry {
+ 
+     /** 空安全的流体触媒查询，语义同 {@link #mediaFor(ResourceLocation)}。 */
+     public static List<Fluid> fluidsFor(@Nullable ResourceLocation typeId) {
+-        return typeId == null ? List.of() : getFluidsFor(typeId);
++        return typeId == null || isThirdPartyBlocked(typeId) ? List.of() : getFluidsFor(typeId);
+     }
+ 
+     // ================= 优先级 / 配置 =================
+@@ -821,6 +842,7 @@ public class BellowsMediaRegistry {
+     private static List<Item> builtInMediaFor(ResourceLocation typeId) {
+         List<ResourceLocation> ids = BUILT_IN_TYPE_MEDIA.get(typeId);
+         if (ids == null) return List.of();
++        if (isThirdPartyBlocked(typeId)) return List.of();
+         // 写死映射里的类型全是第三方模组提供的：没装那个模组时类型不存在，
+         // 对应的物品也就不该被当成介质（否则会变成一个什么都不干的「介质」）。
+         if (!isRegisteredFanType(typeId)) return List.of();
+@@ -870,6 +892,13 @@ public class BellowsMediaRegistry {
+         return Item.BY_BLOCK.getOrDefault(block, Items.AIR);
+     }
+ 
++    /** 禁用开关生效时，第三方鼓风类型（id 命名空间不是 create）一律不参与风箱。 */
++    public static boolean isThirdPartyBlocked(@Nullable ResourceLocation typeId) {
++        return typeId != null
++                && SyncedServerConfig.isBellowsThirdPartyDisabled()
++                && !"create".equals(typeId.getNamespace());
++    }
++
+     /**
+      * 触媒标签 → 鼓风类型 id。
+      *
+@@ -919,6 +948,7 @@ public class BellowsMediaRegistry {
+ 
+     @Nullable
+     public static FanProcessingType getType(ResourceLocation id) {
++        if (isThirdPartyBlocked(id)) return null;
+         return CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id);
+     }
+ 
+@@ -926,7 +956,9 @@ public class BellowsMediaRegistry {
+     public static ResourceLocation getTypeId(FanProcessingType type) {
+         if (type == null) return null;
+         for (ResourceLocation id : CreateBuiltInRegistries.FAN_PROCESSING_TYPE.keySet()) {
+-            if (CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id) == type) return id;
++            if (CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id) == type) {
++                return isThirdPartyBlocked(id) ? null : id;
++            }
+         }
+         return null;
+     }
+@@ -936,6 +968,7 @@ public class BellowsMediaRegistry {
+     }
+ 
+     public static List<Fluid> getFluidsFor(ResourceLocation typeId) {
++        if (isThirdPartyBlocked(typeId)) return List.of();
+         Set<Fluid> out = new LinkedHashSet<>();
+         out.addAll(DATA_FLUID_MEDIA.getOrDefault(typeId, List.of()));
+         out.addAll(AUTO_FLUID_MEDIA.getOrDefault(typeId, List.of()));

@@ -46,9 +46,10 @@ public final class ConfigSyncEvents {
                 (handler, server) -> onPlayerDisconnect(handler.getPlayer()));
 
         // 配置重载：等价于 Forge 的 ModConfigEvent.Reloading（按 modId 过滤，
-        // 但仍要判 Type.SERVER —— CLIENT/COMMON 配置不需要下发给别人）。
+        // 但仍要判 Type —— CLIENT 配置不需要下发给别人；COMMON 里的禁用开关要清缓存）。
         ModConfigEvents.reloading(CreateHandMade.MODID).register(config -> {
-            if (config.getType() != ModConfig.Type.SERVER) return;
+            ModConfig.Type type = config.getType();
+            if (type != ModConfig.Type.SERVER && type != ModConfig.Type.COMMON) return;
             onConfigReload();
         });
     }
@@ -66,8 +67,11 @@ public final class ConfigSyncEvents {
         // 无需服务端动作：SyncPacket 只在登录与重载时推。
     }
 
-    /** SERVER 配置重载：广播给所有在线玩家。 */
+    /** SERVER / COMMON 配置重载：清缓存 + 广播给所有在线玩家。 */
     public static void onConfigReload() {
+        // COMMON 里的禁用开关同样是服务端权威，重载后也要让缓存失效并重新同步
+        com.alben.createhandmade.recipe.HandMadeRecipePool.invalidateIdCache();
+        com.alben.createhandmade.bellows.BellowsMediaRegistry.clearResolveCache();
         ModNetwork.broadcastConfigSync();
     }
 }

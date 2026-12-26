@@ -1,0 +1,39 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/entries/tools/crafting_glove.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/entries/tools/crafting_glove.json
+new file mode 100644
+index 0000000..b873fed
+--- /dev/null
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/entries/tools/crafting_glove.json
+@@ -0,0 +1,33 @@
++{
++  "name": "合成手套",
++  "category": "create_hand_made:tools",
++  "icon": "create_hand_made:crafting_glove",
++  "sortnum": 8,
++  "pages": [
++    {
++      "type": "patchouli:spotlight",
++      "item": "create_hand_made:crafting_glove",
++      "text": "手搓版$(l)动力合成器$()。$(br2)把原料按配方的样子摆在$(l)水平相连的置物台$()上，对着其中任意一块$(l)长按右键$()蓄力，松手即可合成。$(br2)置物台的连通只认$(l)四向相邻$()，$(l)斜角不算$()；$(l)空置物台也算连通$()，只是不贡献物品。"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "怎么摆",
++      "text": "$(li)$(l)一个置物台只算一件$()：置物台里那一摞只顶一个配方格；混进别的东西会让配方直接失效$(li)$(l)朝向看人$()：网格是「以你为准」的——站在不同方向看，摆法对应不同的格子$(li)$(l)空格要留着$()：包围盒只按有物品的格子定，中间的空位保留成空位$(li)$(l)最大配方优先$()：多条都像的时候取格子最多的那条，不会退到小配方"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "能做什么配方",
++      "text": "$(li)$(l)手动合成$()：原版的有序 / 无序配方$(li)$(l)无动力合成$()：机械动力自己的机械合成配方$(li)本模组的 $(l)crafting_glove_recipe$()（整合包作者可加，带 $(c)mode$() 字段分「手动 / 无动力」两档）$(br2)匹配时不看「能否自动化」标记，也不看烟花原料数限制。"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "连通上限",
++      "text": "连成一片的置物台太多时（比如一大片仓库），只取$(l)先扫到的那一片$()来查配方——也就是「能摆出来的配方就算数」。$(br2)上限在服务端配置 $(c)tools.crafting_glove.max_depots$() 里调，默认 $(c)256$() 个。$(br2)超出去的置物台既不参与匹配，也不会被扣料。"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "得失",
++      "text": "$(li)合成$(l)成功$()：产物进背包（带一声拾取音），每个有物品的格子扣 1 个，播冲压锤同款粒子，$(l)耐久 $-1$()$(li)合成$(l)失败$()：什么都不扣，也不扣耐久；只有一声「闷」的皮手套声$(br2)要是想一次做好几份，给它附上$(l)批量加工$()（等级 1 / 2 / 3 一次性做 2 / 4 / 8 轮）。$(br2)$(italic)不改动 CREATE 的置物台，也不给它加任何东西。$()"
++    }
++  ]
++}

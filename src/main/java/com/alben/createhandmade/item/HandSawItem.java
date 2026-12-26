@@ -506,7 +506,7 @@ public class HandSawItem extends Item implements VanillaToolActionItem, CustomEn
      * 批量逻辑：
      *   - 读手锯上的 Batch Crafting 等级 → 1/2/4/8 份
      *   - 受副手物品数量限制
-     *   - 一次消耗 N 份原料，产物 × N
+     *   - 一次消耗 N 份原料，然后**每份各结算一次**（单次结算外面套 N 次循环）
      *   - 耐久只扣 1 点（批量是附魔收益）
      *
      * 配方选择：优先按 NBT 里的配方 ID 查找，找不到再回退到索引。
@@ -526,23 +526,15 @@ public class HandSawItem extends Item implements VanillaToolActionItem, CustomEn
         int actual = BatchCrafting.clampToAvailable(batchSize, off.getCount());
         if (actual <= 0) return false;
 
-        // ---- 选配方（一次选，应用 N 次） ----
+        // ---- 选配方（一次选，结算 N 次） ----
         Recipe<?> recipe = null;
-        List<ItemStack> singleResults = new ArrayList<>();
 
         if (filter != null) {
+            // 过滤器只在"选配方"阶段判定：先按一次摇号结果挑出第一条能出目标产物的配方，
+            // 真正的产物仍由下面每份独立摇。
             for (Recipe<?> candidate : recipes) {
-                List<ItemStack> candidateResults = new ArrayList<>();
-                if (candidate instanceof CuttingRecipe cr) {
-                    candidateResults = cr.rollResults();
-                } else if (candidate instanceof ProcessingRecipe<?> pr) {
-                    candidateResults = pr.rollResults();
-                } else {
-                    candidateResults.add(candidate.getResultItem(level.registryAccess()).copy());
-                }
-                if (resultsPassFilter(level, candidateResults, filter)) {
+                if (resultsPassFilter(level, rollOnce(level, candidate), filter)) {
                     recipe = candidate;
-                    singleResults = candidateResults;
                     break;
                 }
             }
@@ -569,37 +561,19 @@ public class HandSawItem extends Item implements VanillaToolActionItem, CustomEn
                 if (index < 0 || index >= recipes.size()) index = 0;
                 recipe = recipes.get(index);
             }
-
-            if (recipe instanceof CuttingRecipe cr) {
-                singleResults = cr.rollResults();
-            } else if (recipe instanceof ProcessingRecipe<?> pr) {
-                singleResults = pr.rollResults();
-            } else {
-                singleResults.add(recipe.getResultItem(level.registryAccess()).copy());
-            }
         }
 
         // ★ 一次消耗 actual 份原料（消耗前留一份被切物的快照，事件里的 target 用它）
         ItemStack cutTarget = off.copyWithCount(actual);
         off.shrink(actual);
 
-        // ★ 产物 × actual，按 maxStackSize 拆分发放
-        for (ItemStack single : singleResults) {
-            if (single.isEmpty()) continue;
-            int total = single.getCount() * actual;
-            int max = single.getMaxStackSize();
-            while (total > 0) {
-                int give = Math.min(total, max);
-                ItemStack copy = single.copy();
-                copy.setCount(give);
-                if (entity instanceof Player player) {
-                    if (!player.getInventory().add(copy)) {
-                        player.drop(copy, false);
-                    }
-                } else {
-                    entity.spawnAtLocation(copy);
-                }
-                total -= give;
+        // ★ 批量 = 「单次结算」外面套 actual 次循环：每份都独立摇一次产物。
+        //   之前是摇一次再把数量乘 actual —— 概率/加权产物会 N 份同生共死，
+        //   而且过滤器只看到了一次摇号结果。摇空的那一份按"白切"处理：不退还原料。
+        for (int i = 0; i < actual; i++) {
+            for (ItemStack rolled : rollOnce(level, recipe)) {
+                if (rolled.isEmpty()) continue;
+                giveTo(entity, rolled);
             }
         }
 
@@ -621,6 +595,32 @@ public class HandSawItem extends Item implements VanillaToolActionItem, CustomEn
                 SoundSource.PLAYERS, 0.7f, 1.2f);
 
         return true;
+    }
+
+    /** 单次结算：摇一次这条配方的产物（不动输入，扣料由调用方负责）。 */
+    private static List<ItemStack> rollOnce(Level level, Recipe<?> recipe) {
+        if (recipe instanceof CuttingRecipe cr) return cr.rollResults();
+        if (recipe instanceof ProcessingRecipe<?> pr) return pr.rollResults();
+        return List.of(recipe.getResultItem(level.registryAccess()).copy());
+    }
+
+    /** 发放产物；超过一组上限就拆成多份，背包塞不下就丢地上。 */
+    private static void giveTo(LivingEntity entity, ItemStack stack) {
+        int total = stack.getCount();
+        int max = stack.getMaxStackSize();
+        while (total > 0) {
+            int give = Math.min(total, max);
+            ItemStack copy = stack.copy();
+            copy.setCount(give);
+            if (entity instanceof Player player) {
+                if (!player.getInventory().add(copy)) {
+                    player.drop(copy, false);
+                }
+            } else {
+                entity.spawnAtLocation(copy);
+            }
+            total -= give;
+        }
     }
 
     // ================= 过滤器辅助 =================
@@ -721,8 +721,8 @@ public class HandSawItem extends Item implements VanillaToolActionItem, CustomEn
             return List.<Recipe<?>>of(handSequenced.get());
         }
         // ---- L3 独占配方作为序列组装的一步（type = tool_recipe，机器读不到） ----
-        Optional<HandMadeRecipes.Cutting> sequencedExclusive = SequencedAssemblyRecipe.getRecipe(
-                level, input, HandMadeAssembly.toolRecipeType(), HandMadeRecipes.Cutting.class);
+        Optional<HandMadeRecipes.Cutting> sequencedExclusive =
+                HandMadeAssembly.findSequencedExclusive(level, input, HandMadeRecipes.Cutting.class);
         if (sequencedExclusive.isPresent() && sequencedExclusive.get().getTool() == ToolType.HAND_SAW) {
             return List.<Recipe<?>>of(sequencedExclusive.get());
         }

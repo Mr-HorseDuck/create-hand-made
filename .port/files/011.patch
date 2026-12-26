@@ -1,0 +1,24 @@
+diff --git a/src/main/java/com/alben/createhandmade/compat/emi/BellowsEmi.java b/src/main/java/com/alben/createhandmade/compat/emi/BellowsEmi.java
+index 4c1a402..aaa8d53 100644
+--- a/src/main/java/com/alben/createhandmade/compat/emi/BellowsEmi.java
++++ b/src/main/java/com/alben/createhandmade/compat/emi/BellowsEmi.java
+@@ -111,6 +111,8 @@ final class BellowsEmi {
+      * </ol>
+      */
+     private static void registerExclusive(EmiRegistry registry, Level level) {
++        // 禁用第三方风箱兼容：分类页与配方都不注册
++        if (com.alben.createhandmade.config.SyncedServerConfig.isBellowsThirdPartyDisabled()) return;
+         int index = 0;
+         int total = 0;
+         int typed = 0;
+@@ -125,6 +127,10 @@ final class BellowsEmi {
+             if (fanType == null || "create".equals(fanType.getNamespace())) {
+                 continue;
+             }
++            // 禁用三层配方 或 该配方被 KubeJS 命名空间屏蔽：不收录
++            if (com.alben.createhandmade.recipe.HandMadeRecipePool.isL3Blocked(recipe)) {
++                continue;
++            }
+             thirdParty++;
+             registry.addRecipe(withMedia(EmiCategories.BELLOWS_EXCLUSIVE,
+                     recipeIdOr(recipe, "bellows_exclusive", index), bellows, fanType));

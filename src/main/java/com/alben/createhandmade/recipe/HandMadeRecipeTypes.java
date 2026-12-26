@@ -2,6 +2,7 @@ package com.alben.createhandmade.recipe;
 
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.recipe.serializer.HandMadeBellowsRecipeSerializer;
+import com.alben.createhandmade.recipe.serializer.HandMadeCraftingGloveRecipeSerializer;
 import com.alben.createhandmade.recipe.serializer.HandMadeSequencedAssemblyRecipeSerializer;
 import com.alben.createhandmade.recipe.serializer.HandMadeStonecuttingRecipeSerializer;
 import com.alben.createhandmade.recipe.serializer.HandMadeToolRecipeSerializer;
@@ -162,6 +163,25 @@ public class HandMadeRecipeTypes {
     public static final Supplier<RecipeSerializer<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY_SERIALIZER =
             () -> HAND_SEQUENCED_ASSEMBLY_SERIALIZER_IMPL;
 
+    // ==================== crafting_glove_recipe（合成手套 L3 独占） ====================
+
+    private static final RecipeType<HandMadeCraftingGloveRecipe> CRAFTING_GLOVE_RECIPE_TYPE =
+            new RecipeType<HandMadeCraftingGloveRecipe>() {
+                @Override public String toString() { return MODID + ":crafting_glove_recipe"; }
+            };
+    private static final RecipeSerializer<HandMadeCraftingGloveRecipe> CRAFTING_GLOVE_SERIALIZER_IMPL =
+            new HandMadeCraftingGloveRecipeSerializer();
+
+    /**
+     * create_hand_made:crafting_glove_recipe —— 合成手套专属的有序配方（L3 独占）。
+     * 只有合成手套的网格检测会查询本类型；原版工作台 / Create 动力合成器看不到。
+     */
+    public static final Supplier<RecipeType<HandMadeCraftingGloveRecipe>> CRAFTING_GLOVE_RECIPE =
+            () -> CRAFTING_GLOVE_RECIPE_TYPE;
+
+    public static final Supplier<RecipeSerializer<HandMadeCraftingGloveRecipe>> CRAFTING_GLOVE_SERIALIZER =
+            () -> CRAFTING_GLOVE_SERIALIZER_IMPL;
+
     private HandMadeRecipeTypes() {
     }
 
@@ -191,5 +211,9 @@ public class HandMadeRecipeTypes {
         Registry.register(BuiltInRegistries.RECIPE_TYPE, id("hand_sequenced_assembly"), HAND_SEQUENCED_ASSEMBLY_TYPE);
         Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id("hand_sequenced_assembly"),
                 HAND_SEQUENCED_ASSEMBLY_SERIALIZER_IMPL);
+
+        Registry.register(BuiltInRegistries.RECIPE_TYPE, id("crafting_glove_recipe"), CRAFTING_GLOVE_RECIPE_TYPE);
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, id("crafting_glove_recipe"),
+                CRAFTING_GLOVE_SERIALIZER_IMPL);
     }
 }

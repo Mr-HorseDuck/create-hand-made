@@ -1,0 +1,33 @@
+{
+  "name": "Batch Crafting",
+  "category": "create_hand_made:tools",
+  "icon": "minecraft:enchanted_book",
+  "sortnum": 9,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "More than one per swing",
+      "text": "Put $(l)Batch Crafting$() on a hand tool and a single action processes several items in a row.$(br2)The higher the level, the more it does:$(br)$(li)Level 1 - 2 items$(li)Level 2 - 4 items$(li)Level 3 - 8 items$(br2)Without it you are back to one item at a time."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Four ways to get it",
+      "text": "$(l)Copy the book yourself$(): one plain book, written into an enchanted one.$(br)$(li)Level 1: $(c)Infusion Gun, 100 mB water$() + $(c)press$(), three times$(li)Level 2: level 1 book, $(c)haunting$() + $(c)press$(), three times$(li)Level 3: level 2 book, $(c)Pointer with lapis$() + $(c)press$(), three times$(br2)The other three: the $(l)enchanting table$() can roll it, $(l)librarians$() trade it, and chest loot can contain it.$(br2)Each source can be toggled in the server config under $(c)[batch_crafting]$()."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Copying, step by step",
+      "text": "$(l)Level 1$()$(br)$(li)Input: one plain book$(li)Steps: Infusion Gun adds $(c)100 mB of water$() -> press it$(li)Those two steps are one round; do three rounds$(br2)$(l)Level 2$()$(br)$(li)Input: a level 1 book$(li)Steps: $(c)haunting$() (soul fire blow) -> press, three rounds$(br2)$(l)Level 3$()$(br)$(li)Input: a level 2 book$(li)Steps: $(c)Pointer applies lapis$() -> press, three rounds$(br2)$(italic)The book itself is the transitional item: drop it on a depot or belt and work it with the step's tool.$()"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Two things about copying",
+      "text": "$(li)$(l)No skipping tiers$(): the recipes only accept the matching batch crafting book, so a Sharpness book dropped in does nothing.$(li)$(l)Haunting needs soul fire$(): soul soil, soul fire and soul campfires work; plain fire does not."
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Three things to know",
+      "text": "$(li)$(l)Only 1 durability$(): eight items still cost a single point.$(li)$(l)Same stack only$(): it uses whatever is in your offhand stack and never reaches into other slots.$(li)$(l)Every item rolls on its own$(): chance-based outputs are rolled per item, not multiplied in one go."
+    }
+  ]
+}

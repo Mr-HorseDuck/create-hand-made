@@ -1,5 +1,6 @@
 package com.alben.createhandmade.recipe;
 
+import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.recipe.serializer.HandMadeSequencedAssemblyRecipeSerializer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -65,7 +66,7 @@ import java.util.Optional;
  * 把「写了 Create 的步骤」这种错误在加载期就报出来，而不是运行时卡住。</p>
  *
  * <p>★ 本文件移植自 1.21.1 分支（0.7.0-beta），按 1.20.1 的 API 改写：
- * {@code RecipeHolder} 不存在（直接用配方实例）、进度用 NBT 而非 DataComponent、
+ * 1.21.1 的配方包装层在 1.20.1 不存在（直接用配方实例）、进度用 NBT 而非 DataComponent、
  * {@code ProcessingRecipe} 只有一个泛型参数、流体用 Create 的 {@code FluidIngredient}。</p>
  */
 public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
@@ -179,6 +180,13 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
                     + " Use a depot / belt / offhand tool such as press_hammer_depot instead.");
         }
 
+        // ★ 加载期预警（移植自 1.21.1 分支 0.8.1-beta 的 warnAboutOutputLimit）：
+        //   这一步声明的 results 超过该配方类的 getMaxOutputCount() 时，
+        //   Create 的 ProcessingRecipe#validate 会就这一步报出超限（1.20.1 的 validate 只打 WARN，
+        //   1.21 会直接拒绝该配方）。在这里先点名是哪一步、声明了几条、上限多少，
+        //   作者能把这条日志和随后的 validate 报告对上号。口径与 validate() 一致：总数含 results[0]。
+        warnAboutOutputLimit(index, recipe);
+
         // ★ 空守卫：纯流体步骤没有第 0 个物品槽，set(0, ...) 会抛 IndexOutOfBounds
         if (!recipe.getIngredients().isEmpty()) {
             Ingredient transit = Ingredient.of(parent.getTransitionalItem());
@@ -202,6 +210,30 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
     }
 
     /**
+     * 步骤的 {@code results} 是否超过了该配方类的 {@code getMaxOutputCount()}。
+     *
+     * <p><b>为什么在加载期就 WARN</b>：超限时 Create 的 {@code ProcessingRecipe#validate()} 会就这一步
+     * 报出 {@code "has more item outputs (N) than supported (M)"}（1.21 分支是拒绝加载该配方；
+     * 1.20.1 的 validate 只打 WARN，但同样说明上限口径对不上）。这里提前点名是哪一步，
+     * 和 validate 的报告并排出现在日志里好对上；真正的校验仍由 {@code validate()} 负责，不搬校验。</p>
+     *
+     * <p>口径与 {@code validate()} 一致：<b>总数含 {@code results[0]}（过渡物品）</b>。
+     * 提示里把「副产物格数 = 上限 − 1」也算出来，作者不用自己减。</p>
+     */
+    private static void warnAboutOutputLimit(int stepIndex, ProcessingRecipe<?> stepRecipe) {
+        int declared = stepRecipe.getRollableResults().size();
+        int limit = HandMadeAssembly.stepOutputLimit(stepRecipe);
+        if (declared <= limit) {
+            return;
+        }
+        CreateHandMade.LOGGER.warn(
+                "[hand_sequenced_assembly] step #{} declares {} results but {} only supports {} -- the whole recipe "
+                        + "will be DROPPED on load (ProcessingRecipe#validate). results[0] is the transitional item, "
+                        + "so at most {} byproduct(s) can be listed here.",
+                stepIndex + 1, declared, stepRecipe.getClass().getSimpleName(), limit, Math.max(limit - 1, 0));
+    }
+
+    /**
      * 这个工具在流水线上有没有「把过渡物品推进一格」的执行路径。
      *
      * <p>只有查过 {@link #getStepRecipe} 的六个工具算数 —— 冲压锤（置物台 / 传送带）、手锯、研钵、
@@ -214,7 +246,7 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
         return switch (tool) {
             case PRESS_HAMMER_DEPOT, HAND_SAW, HAND_SAW_STONECUTTING, MORTAR, CRUSHER_MORTAR,
                  POINTER, INFUSION_GUN -> true;
-            case PRESS_HAMMER_BASIN, STIRRING_STAFF, BELLOWS -> false;
+            case PRESS_HAMMER_BASIN, STIRRING_STAFF, BELLOWS, CRAFTING_GLOVE -> false;
         };
     }
 
@@ -307,6 +339,9 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
      */
     public static <R extends ProcessingRecipe<?>> Optional<R> getStepRecipe(
             Level level, ItemStack item, Class<R> recipeClass) {
+        // 禁用三层配方系统：整条手搓流水线不再推进（调用方回落到 Create 原生路径）
+        if (HandMadeRecipePool.isL3RecipesDisabled()) return Optional.empty();
+
         List<HandMadeSequencedAssemblyRecipe> all =
                 level.getRecipeManager().getAllRecipesFor(recipeType());
 
@@ -338,6 +373,7 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
 
     /** 该物品是否正处在我们的手搓流水线上（用于 tooltip / 调试）。 */
     public static boolean isHandMadeAssemblyItem(Level level, ItemStack item) {
+        if (HandMadeRecipePool.isL3RecipesDisabled()) return false;
         if (!item.hasTag() || !item.getTag().contains(NBT_ASSEMBLY)) {
             return false;
         }

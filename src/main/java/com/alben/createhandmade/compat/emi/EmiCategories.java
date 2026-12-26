@@ -80,6 +80,12 @@ public final class EmiCategories {
     public static final EmiRecipeCategory HAND_SEQUENCED_ASSEMBLY =
             category("hand_sequenced_assembly", () -> new ItemStack(AllItems.PRECISION_MECHANISM.get()));
 
+    public static final EmiRecipeCategory HAND_CRAFTING_GLOVE_MANUAL =
+            category("hand_crafting_glove_manual", () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()));
+
+    public static final EmiRecipeCategory HAND_CRAFTING_GLOVE_MOTORLESS =
+            category("hand_crafting_glove_motorless", () -> new ItemStack(ModItems.CRAFTING_GLOVE.get()));
+
     /** 工作盆相关的几个分类统一用工作盆当「简化图标」也行，先不折腾。 */
     private EmiCategories() {
     }

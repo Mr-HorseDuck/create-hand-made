@@ -6,6 +6,7 @@ import com.google.common.collect.Multimap;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.network.ModNetwork;
@@ -250,12 +251,21 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem, Cus
                 return;
             }
 
-            if (!BasinRecipe.apply(basin, recipe)) {
+            // ★ 批量加工附魔：一次搅拌周期按等级连搅 N 次（2/4/8）。
+            //   每轮都重新找配方 —— 盆内容在每轮 apply 后都会变，不能复用上一轮的匹配结果。
+            //   耐久仍只扣 1 点。
+            int batch = BatchCrafting.getBatchSize(stack);
+            boolean any = false;
+            for (int round = 0; round < batch; round++) {
+                Recipe<?> matched = round == 0 ? recipe : findMatchingRecipe(level, basin);
+                if (matched == null || !BasinRecipe.apply(basin, matched)) break;
+                basin.notifyChangeOfContents();
+                any = true;
+            }
+            if (!any) {
                 player.stopUsingItem();
                 return;
             }
-
-            basin.notifyChangeOfContents();
 
             // funnel：搅拌真的成了（配方已应用、盆内容已变）——玩家手搓 / 第三方 API 都走这里，
             // 工具使用事件在成功这一步发一次。pos 就是工作盆坐标。

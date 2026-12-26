@@ -223,8 +223,8 @@ public class MortarItem extends Item implements CustomUseEffectsItem {
             return handSequenced.get();
         }
         // ---- L3 独占配方作为序列组装的一步（type = tool_recipe，机器读不到） ----
-        Optional<HandMadeRecipes.Crushing> sequencedExclusive = SequencedAssemblyRecipe.getRecipe(
-                level, input, HandMadeAssembly.toolRecipeType(), HandMadeRecipes.Crushing.class);
+        Optional<HandMadeRecipes.Crushing> sequencedExclusive =
+                HandMadeAssembly.findSequencedExclusive(level, input, HandMadeRecipes.Crushing.class);
         if (sequencedExclusive.isPresent() && sequencedExclusive.get().getTool() == ToolType.MORTAR) {
             return sequencedExclusive.get();
         }

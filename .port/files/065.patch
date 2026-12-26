@@ -1,0 +1,12 @@
+diff --git a/src/main/resources/assets/create_hand_made/models/item/crafting_glove.json b/src/main/resources/assets/create_hand_made/models/item/crafting_glove.json
+new file mode 100644
+index 0000000..9999d65
+--- /dev/null
++++ b/src/main/resources/assets/create_hand_made/models/item/crafting_glove.json
+@@ -0,0 +1,6 @@
++{
++  "parent": "item/handheld",
++  "textures": {
++    "layer0": "create_hand_made:item/crafting_glove"
++  }
++}

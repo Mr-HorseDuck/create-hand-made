@@ -1,0 +1,12 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/tools.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/tools.json
+index a14a585..afb0c87 100644
+--- a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/tools.json
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/tools.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "Tools",
+-  "description": "Eight hand tools. Each one replaces a machine, one swing at a time.",
++  "description": "Nine hand tools. Each one replaces a machine, one swing at a time.",
+   "icon": "create_hand_made:hand_saw",
+   "sortnum": 0
+ }

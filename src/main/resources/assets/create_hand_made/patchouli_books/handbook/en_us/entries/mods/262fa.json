@@ -1,0 +1,18 @@
+{
+  "name": "26.2 Fabric",
+  "category": "create_hand_made:mods",
+  "icon": "minecraft:flower_banner_pattern",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Prerequisites",
+      "text": "$(l)Create$() 6.0.9+$(br)$(l)FabricAPI$() 0.169.0+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Optional Dependencies",
+      "text": "$(l)JEI$() 31.25+"
+    }
+  ]
+}

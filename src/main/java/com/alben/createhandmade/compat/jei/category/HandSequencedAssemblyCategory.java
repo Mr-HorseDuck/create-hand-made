@@ -94,7 +94,7 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
 
     /** 步骤横带的鼠标热区（罗马数字上方到工具图标下方）。 */
     private static final int STEP_HIT_Y0 = 5;
-    private static final int STEP_HIT_Y1 = 84;
+    private static final int STEP_HIT_Y1 = 88;
     /** 圈数热区（箭头所在的横向区间）。 */
     private static final int REPEAT_HIT_X0 = 55;
     private static final int REPEAT_HIT_W = 65;
@@ -215,9 +215,13 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         }
 
         if (recipe.getLoops() > 1) {
+            // 圈数块整体下移 9 像素、右移 15 像素：给第 4 步之后的副产物槽（y=68）让出空间
+            graphics.pose().pushPose();
+            graphics.pose().translate(15, 9, 0);
             AllIcons.I_SEQ_REPEAT.render(graphics, LOOP_ICON_X + xOffset, BAND_Y);
             graphics.drawString(font, Component.literal("x" + recipe.getLoops()),
                     LOOP_TEXT_X + xOffset, BAND_Y + 5, 0x888888, false);
+            graphics.pose().popPose();
         }
 
         graphics.pose().popPose();
@@ -288,9 +292,10 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
             for (int i = 0; i < visible; i++) {
                 int columnWidth = columnFor(sequence.get(i)).getWidth();
                 if (relativeX >= 0 && relativeX < columnWidth) {
-                    tooltip.add(Component.translatable("create.recipe.assembly.step", i + 1)
-                            .withStyle(ChatFormatting.GRAY));
-                    tooltip.add(stepDescription(sequence.get(i)));
+                    tooltip.add(Component.translatable("create.recipe.assembly.step", i + 1));
+                    tooltip.add(stepDescription(sequence.get(i)).copy()
+                            .withStyle(ChatFormatting.DARK_GREEN));
+                    addByproductLines(tooltip, sequence.get(i));
                     return tooltip;
                 }
                 relativeX -= columnWidth + MARGIN;
@@ -338,10 +343,31 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
                 .append(Component.literal(" " + percent + "%").withStyle(ChatFormatting.GOLD));
     }
 
+    /**
+     * 单步的副产物提示（悬停某一步时追加）：
+     * {@code 副产物：} + 每条 {@code <物品> <概率>%}。
+     *
+     * <p>「副产物」= 该步 {@code results} 里第 2 条起的结果（第 1 条是过渡物品）。
+     * 少于 2 条（即没有副产物）时不显示，避免每步都多一行空标题。</p>
+     */
+    private static void addByproductLines(List<Component> tooltip, SequencedRecipe<?> step) {
+        List<ProcessingOutput> byproducts = HandMadeAssembly.stepByproducts(step.getRecipe());
+        if (byproducts.size() < 2)
+            return;
+        tooltip.add(Component.translatable("create_hand_made.recipe.assembly.byproducts")
+                .withStyle(ChatFormatting.GRAY));
+        for (ProcessingOutput output : byproducts) {
+            tooltip.add(Component.empty()
+                    .append(output.getStack().getHoverName())
+                    .append(Component.literal(" " + Math.round(output.getChance() * 100f) + "%")
+                            .withStyle(ChatFormatting.GOLD)));
+        }
+    }
+
     /** 单步的一行：{@code #2 冲压锤 · 燧石}。 */
     private static Component stepLine(int index, SequencedRecipe<?> step) {
         return Component.literal("#" + index + " ")
-                .append(stepDescription(step));
+                .append(stepDescription(step).copy().withStyle(ChatFormatting.DARK_GREEN));
     }
 
     /**
@@ -353,17 +379,12 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
      */
     private static Component stepDescription(SequencedRecipe<?> step) {
         if (step.getRecipe() instanceof HandMadeRecipes.Bellows bellows) {
-            return Component.translatable("create_hand_made.recipe.assembly.bellows", bellows.displayName())
-                    .copy()
-                    .withStyle(ChatFormatting.DARK_GREEN);
+            return Component.translatable("create_hand_made.recipe.assembly.bellows", bellows.displayName());
         }
         if (step.getAsAssemblyRecipe() instanceof HandMadeAssemblyRecipe assembly) {
             return HandMadeAssembly.stepDescription(assembly.getTool(),
-                    HandMadeAssembly.stepDetail(step.getRecipe()))
-                    .copy()
-                    .withStyle(ChatFormatting.DARK_GREEN);
+                    HandMadeAssembly.stepDetail(step.getRecipe()));
         }
-        return Component.literal(step.getRecipe().getClass().getSimpleName())
-                .withStyle(ChatFormatting.DARK_GREEN);
+        return Component.literal(step.getRecipe().getClass().getSimpleName());
     }
 }

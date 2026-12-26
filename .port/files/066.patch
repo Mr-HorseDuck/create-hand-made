@@ -1,0 +1,12 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/mods.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/mods.json
+new file mode 100644
+index 0000000..b609a9f
+--- /dev/null
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/categories/mods.json
+@@ -0,0 +1,6 @@
++{
++  "name": "Related Mods",
++  "description": "A few mods that go with Hand Made",
++  "icon": "minecraft:anvil",
++  "sortnum": 5
++}

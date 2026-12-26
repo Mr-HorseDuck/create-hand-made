@@ -1,0 +1,133 @@
+diff --git a/src/main/java/com/alben/createhandmade/config/SyncedServerConfig.java b/src/main/java/com/alben/createhandmade/config/SyncedServerConfig.java
+index 31c2430..12bd94d 100644
+--- a/src/main/java/com/alben/createhandmade/config/SyncedServerConfig.java
++++ b/src/main/java/com/alben/createhandmade/config/SyncedServerConfig.java
+@@ -17,7 +17,13 @@ import com.alben.createhandmade.Config;
+ public final class SyncedServerConfig {
+ 
+     /** 槽位表长度；{@link #capture()} 与 {@link #apply(int[])} 的顺序必须一致。 */
+-    private static final int SLOT_COUNT = 14;
++    private static final int SLOT_COUNT = 18;
++    /** 0.8.0-beta 及以前客户端认识的槽位数：老服务端只发 14 个，新槽位保持默认。 */
++    private static final int LEGACY_SLOT_COUNT = 14;
++    /** 0.8.0-beta 的 17 槽报文：包含 13..16（整树砍伐 + 三个禁用分区），不含 17（手套蓄力）。 */
++    private static final int DISABLE_PARTITION_SLOT_COUNT = 17;
++    /** 手套蓄力时长的配置缺省值（0.8.1-beta 之前没有这一槽时用它）。 */
++    private static final int DEFAULT_CRAFTING_GLOVE_CHARGE_TICKS = 16;
+ 
+     private static volatile boolean synced = false;
+ 
+@@ -35,6 +41,12 @@ public final class SyncedServerConfig {
+     private static volatile int crusherMortarPoundCycleTicks;
+     private static volatile int stirringStaffWindupTicks;
+     private static volatile int stirringStaffProcessingTicks;
++    // 禁用分区（来源 CommonConfig，服务端权威）
++    private static volatile boolean disableKubeJs;
++    private static volatile boolean disableL3Recipes;
++    private static volatile boolean disableBellowsThirdParty;
++    // 合成手套（0.8.1-beta 新增槽 17）
++    private static volatile int craftingGloveChargeTicks = DEFAULT_CRAFTING_GLOVE_CHARGE_TICKS;
+ 
+     private SyncedServerConfig() {
+     }
+@@ -62,13 +74,27 @@ public final class SyncedServerConfig {
+                 Config.INSTANCE.crusherMortarPoundCycleTicks.get(),
+                 Config.INSTANCE.stirringStaffWindupTicks.get(),
+                 Config.INSTANCE.stirringStaffProcessingTicks.get(),
+-                Config.INSTANCE.enableTreeFelling.get() ? 1 : 0
++                Config.INSTANCE.enableTreeFelling.get() ? 1 : 0,
++                CommonConfig.INSTANCE.disableKubeJs.get() ? 1 : 0,
++                CommonConfig.INSTANCE.disableL3Recipes.get() ? 1 : 0,
++                CommonConfig.INSTANCE.disableBellowsThirdParty.get() ? 1 : 0,
++                Config.INSTANCE.craftingGloveChargeTicks.get()
+         };
+     }
+ 
+-    /** 客户端收到同步包时调用；长度不符（版本不匹配）直接忽略，回落默认值。 */
++    /**
++     * 客户端收到同步包时调用；长度不足（版本不匹配）直接忽略，回落默认值。
++     *
++     * <p>分层兼容（槽位只增不改，老服务端发来的短报文照样能用）：</p>
++     * <ul>
++     *   <li>{@code length >= 14}：读 0..12（时间参数）与 13（整树砍伐）；</li>
++     *   <li>{@code length >= 17}：读 13..16（整树砍伐 + 三个禁用分区开关）——
++     *       0.8.1-beta 的槽位表变成 18 槽后，17 槽报文不能再按「长度不足」把禁用分区清成 false；</li>
++     *   <li>{@code length >= 18}：读 17（合成手套蓄力时长），否则用默认值 16。</li>
++     * </ul>
++     */
+     public static void apply(int[] values) {
+-        if (values == null || values.length < SLOT_COUNT) return;
++        if (values == null || values.length < LEGACY_SLOT_COUNT) return;
+ 
+         handSawWindupTicks = values[0];
+         handSawCutTicks = values[1];
+@@ -85,12 +111,39 @@ public final class SyncedServerConfig {
+         stirringStaffProcessingTicks = values[12];
+         enableTreeFelling = values[13] != 0;
+ 
++        if (values.length >= DISABLE_PARTITION_SLOT_COUNT) {
++            disableKubeJs = values[14] != 0;
++            disableL3Recipes = values[15] != 0;
++            disableBellowsThirdParty = values[16] != 0;
++        } else {
++            disableKubeJs = false;
++            disableL3Recipes = false;
++            disableBellowsThirdParty = false;
++        }
++
++        if (values.length >= SLOT_COUNT) {
++            craftingGloveChargeTicks = values[17];
++        } else {
++            craftingGloveChargeTicks = DEFAULT_CRAFTING_GLOVE_CHARGE_TICKS;
++        }
++
+         synced = true;
++        onSyncedSettingsChanged();
+     }
+ 
+     /** 断开连接时清空，避免离开多人服务器后进单人游戏仍沿用旧服务端的参数。 */
+     public static void reset() {
+         synced = false;
++        onSyncedSettingsChanged();
++    }
++
++    /**
++     * 同步值发生变化后让依赖「服务端配置」的缓存失效：
++     * 配方池的基础配方缓存（BASE_CACHE，epoch 变化即重建）与风箱介质解析缓存。
++     */
++    private static void onSyncedSettingsChanged() {
++        com.alben.createhandmade.recipe.HandMadeRecipePool.invalidateIdCache();
++        com.alben.createhandmade.bellows.BellowsMediaRegistry.clearResolveCache();
+     }
+ 
+     // ================= 取值 =================
+@@ -151,4 +204,29 @@ public final class SyncedServerConfig {
+     public static int stirringStaffProcessing() {
+         return synced ? stirringStaffProcessingTicks : Config.INSTANCE.stirringStaffProcessingTicks.get();
+     }
++
++    /** 合成手套蓄力时长（tick，服务端权威）。 */
++    public static int craftingGloveCharge() {
++        return synced ? craftingGloveChargeTicks : Config.INSTANCE.craftingGloveChargeTicks.get();
++    }
++
++    // ================= 禁用分区（来源 CommonConfig） =================
++
++    /** {@code disable.kubejs}：KubeJS 联动是否禁用。 */
++    public static boolean isKubeJsDisabled() {
++        if (synced) return disableKubeJs;
++        return CommonConfig.SPEC.isLoaded() && CommonConfig.INSTANCE.disableKubeJs.get();
++    }
++
++    /** {@code disable.l3_recipes}：三层配方系统是否禁用。 */
++    public static boolean isL3RecipesDisabled() {
++        if (synced) return disableL3Recipes;
++        return CommonConfig.SPEC.isLoaded() && CommonConfig.INSTANCE.disableL3Recipes.get();
++    }
++
++    /** {@code disable.bellows_third_party}：风箱第三方兼容是否禁用。 */
++    public static boolean isBellowsThirdPartyDisabled() {
++        if (synced) return disableBellowsThirdParty;
++        return CommonConfig.SPEC.isLoaded() && CommonConfig.INSTANCE.disableBellowsThirdParty.get();
++    }
+ }

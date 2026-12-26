@@ -1,0 +1,15 @@
+diff --git a/src/main/java/com/alben/createhandmade/recipe/ToolType.java b/src/main/java/com/alben/createhandmade/recipe/ToolType.java
+index 2074334..0dd843a 100644
+--- a/src/main/java/com/alben/createhandmade/recipe/ToolType.java
++++ b/src/main/java/com/alben/createhandmade/recipe/ToolType.java
+@@ -23,7 +23,9 @@ public enum ToolType {
+     PRESS_HAMMER_DEPOT("press_hammer_depot"),
+     INFUSION_GUN("infusion_gun"),
+     POINTER("pointer"),
+-    BELLOWS("bellows");
++    BELLOWS("bellows"),
++    /** 合成手套（0.8.1-beta 移植）：追加在末尾，不改动既有 ordinal（L3 tool_recipe 序列化用 ordinal）。 */
++    CRAFTING_GLOVE("crafting_glove");
+ 
+     public final String id;
+ 

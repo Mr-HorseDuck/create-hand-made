@@ -1,0 +1,33 @@
+diff --git a/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipeTypes.java b/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipeTypes.java
+index 9867590..35331d5 100644
+--- a/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipeTypes.java
++++ b/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipeTypes.java
+@@ -2,6 +2,7 @@ package com.alben.createhandmade.recipe;
+ 
+ import com.alben.createhandmade.CreateHandMade;
+ import com.alben.createhandmade.recipe.serializer.HandMadeBellowsRecipeSerializer;
++import com.alben.createhandmade.recipe.serializer.HandMadeCraftingGloveRecipeSerializer;
+ import com.alben.createhandmade.recipe.serializer.HandMadeStonecuttingRecipeSerializer;
+ import com.alben.createhandmade.recipe.serializer.HandMadeToolRecipeSerializer;
+ import com.alben.createhandmade.recipe.serializer.HandMadeSequencedAssemblyRecipeSerializer;
+@@ -139,6 +140,20 @@ public class HandMadeRecipeTypes {
+             RECIPE_SERIALIZERS.register("hand_sequenced_assembly",
+                     HandMadeSequencedAssemblyRecipeSerializer::new);
+ 
++    // ==================== crafting_glove_recipe（合成手套 L3 独占） ====================
++
++    /**
++     * create_hand_made:crafting_glove_recipe —— 合成手套专属的有序配方（L3 独占）。
++     * 只有合成手套的网格检测会查询本类型；原版工作台 / Create 动力合成器看不到。
++     */
++    public static final RegistryObject<RecipeType<HandMadeCraftingGloveRecipe>> CRAFTING_GLOVE_RECIPE =
++            RECIPE_TYPES.register("crafting_glove_recipe", () -> RecipeType.simple(
++                    new ResourceLocation(CreateHandMade.MODID, "crafting_glove_recipe")));
++
++    public static final RegistryObject<RecipeSerializer<HandMadeCraftingGloveRecipe>> CRAFTING_GLOVE_SERIALIZER =
++            RECIPE_SERIALIZERS.register("crafting_glove_recipe",
++                    HandMadeCraftingGloveRecipeSerializer::new);
++
+     public static void register(IEventBus modEventBus) {
+         RECIPE_TYPES.register(modEventBus);
+         RECIPE_SERIALIZERS.register(modEventBus);

@@ -70,6 +70,12 @@ public class ModItems {
             .transform(CreateRegistrate.customRenderedItem(() -> HandSawItemRenderer::new))
             .register();
 
+    /** 合成手套（0.8.1 新增）：一手持套、对着置物台蓄力右键合成，本体不需要自定义渲染。 */
+    public static final ItemEntry<CraftingGloveItem> CRAFTING_GLOVE = REGISTRATE
+            .item("crafting_glove", CraftingGloveItem::new)
+            .properties(p -> p.stacksTo(1).durability(256))
+            .register();
+
     /**
      * // PORT NOTE: 保留空方法体以维持调用点不变；实际注册由各字段的静态初始化完成，
      * // PORT NOTE: 最后的投递由 CreateHandMade.onInitialize() 末尾的 REGISTRATE.register() 完成。

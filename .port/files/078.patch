@@ -1,0 +1,13 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/mods.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/mods.json
+new file mode 100644
+index 0000000..2c8b2bf
+--- /dev/null
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/mods.json
+@@ -0,0 +1,6 @@
++{
++  "name": "相关模组",
++  "description": "一些跟手搓学有关的模组",
++  "icon": "minecraft:anvil",
++  "sortnum": 5
++}
+\ No newline at end of file

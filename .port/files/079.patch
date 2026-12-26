@@ -1,0 +1,12 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/tools.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/tools.json
+index dd1f5a9..782bf01 100644
+--- a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/tools.json
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/zh_cn/categories/tools.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "工具",
+-  "description": "八件手工工具。每件都能顶替一台机器——只是得自己动手。",
++  "description": "九件手工工具。每件都能顶替一台机器——只是得自己动手。",
+   "icon": "create_hand_made:hand_saw",
+   "sortnum": 0
+ }

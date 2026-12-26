@@ -2,11 +2,16 @@ package com.alben.createhandmade.registry;
 
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.enchantment.BatchCrafting;
+import com.alben.createhandmade.enchantment.BatchCraftingLootModifier;
 import com.alben.createhandmade.item.BellowsItem;
+import com.alben.createhandmade.item.CraftingGloveItem;
 import com.alben.createhandmade.item.CrusherMortarItem;
 import com.alben.createhandmade.item.HandSawItem;
+import com.alben.createhandmade.item.InfusionGunItem;
 import com.alben.createhandmade.item.MortarItem;
+import com.alben.createhandmade.item.PointerItem;
 import com.alben.createhandmade.item.PressHammerItem;
+import com.alben.createhandmade.item.StirringStaffItem;
 import com.google.common.collect.ImmutableMultimap;
 import com.google.common.collect.Multimap;
 import io.github.fabricators_of_create.porting_lib.attributes.PortingLibAttributes;
@@ -19,7 +24,9 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentCategory;
 
@@ -34,6 +41,7 @@ import java.util.function.Supplier;
  *   <li>{@link EnchantmentCategories} —— 该附魔的自定义类别</li>
  *   <li>{@link CreativeTabs} —— 创造模式物品栏</li>
  *   <li>{@link ItemAttributes} —— 工具属性修饰（原为 Forge 事件订阅者，现为纯数据 + 一次构建）</li>
+ *   <li>{@link LootModifiers} —— 宝箱战利品里的附魔书（Forge 全局战利品修饰器的 Fabric 对位）</li>
  * </ul>
  *
  * <p>物品单独留在 {@link ModItems}：它被 80 多处引用，合并没有收益。</p>
@@ -67,8 +75,26 @@ public final class ModRegistries {
     }
 
     /**
-     * 限定「批量加工」只出现在 5 件支持批量处理的工具上：
-     * 手锯 / 冲压锤 / 研钵 / 碾钵 / 风箱。指杆 / 搅拌杖 / 灌注枪不在此类别。
+     * 全局战利品修饰器（让批量加工附魔书能从宝箱里开出来）。
+     *
+     * <p>Forge 侧注册的是 {@code Codec<? extends IGlobalLootModifier>}，由
+     * {@code data/forge/loot_modifiers/global_loot_modifiers.json} 索引；Fabric 没有这套注册表，
+     * 对位是 {@code LootTableEvents.MODIFY} 事件钩子：数据包加载时读本模组自己的
+     * {@code data/create_hand_made/loot_modifiers/*.json}，命中表名的宝箱在掷骰时追加一本附魔书。
+     * 详见 {@link BatchCraftingLootModifier}。</p>
+     */
+    public static final class LootModifiers {
+
+        public static void register() {
+            BatchCraftingLootModifier.register();
+        }
+
+        private LootModifiers() {}
+    }
+
+    /**
+     * 限定「批量加工」只出现在 8 件支持批量处理的工具上：
+     * 手锯 / 冲压锤 / 研钵 / 碾钵 / 风箱 / 指杆 / 搅拌杖 / 灌注枪。
      *
      * <p>PORT NOTE：1.20.1 mojmap 的 {@link EnchantmentCategory} 是枚举，没有 Forge 的
      * {@code EnchantmentCategory.create(...)}。Fabric 侧改用现成的 {@code BREAKABLE}
@@ -79,7 +105,7 @@ public final class ModRegistries {
 
         public static final EnchantmentCategory HAND_MADE_BATCHABLE = EnchantmentCategory.BREAKABLE;
 
-        /** 批量加工附魔允许的物品白名单（供 canEnchant 使用）。 */
+        /** 批量加工附魔允许的物品白名单（供 canEnchant 使用）。0.8.1 起扩到全部 8 件工具。 */
         public static boolean isBatchable(ItemStack stack) {
             if (stack.isEmpty()) return false;
             var item = stack.getItem();
@@ -87,7 +113,10 @@ public final class ModRegistries {
                     || item instanceof PressHammerItem
                     || item instanceof MortarItem
                     || item instanceof CrusherMortarItem
-                    || item instanceof BellowsItem;
+                    || item instanceof BellowsItem
+                    || item instanceof PointerItem
+                    || item instanceof StirringStaffItem
+                    || item instanceof InfusionGunItem;
         }
 
         private EnchantmentCategories() {}
@@ -120,6 +149,14 @@ public final class ModRegistries {
                                 output.accept(ModItems.INFUSION_GUN.get());
                                 output.accept(ModItems.BELLOWS.get());
                                 output.accept(ModItems.HAND_SAW.get());
+                                output.accept(ModItems.CRAFTING_GLOVE.get());
+
+                                // 批量加工附魔书：三个等级各摆一本，方便整合包与测试取用
+                                Enchantment batch = Enchantments.BATCH_CRAFTING.get();
+                                for (int level = 1; level <= batch.getMaxLevel(); level++) {
+                                    output.accept(EnchantedBookItem.createForEnchantment(
+                                            new EnchantmentInstance(batch, level)));
+                                }
                             })
                             .build());
         }
@@ -201,7 +238,9 @@ public final class ModRegistries {
                 builder.put(Attributes.ATTACK_SPEED,
                         new AttributeModifier(SAW_SPEED, "hand_saw_speed",
                                 -3.1, AttributeModifier.Operation.ADDITION));
+
             }
+            // 合成手套（0.8.1 新增）没有属性修饰：上游 CraftingGloveItem 只覆写使用逻辑，未加属性。
 
             return builder.build();
         }

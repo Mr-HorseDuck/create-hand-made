@@ -1,0 +1,18 @@
+{
+  "name": "26.3Fabric",
+  "category": "create_hand_made:mods",
+  "icon": "minecraft:flower_banner_pattern",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "前置",
+      "text": "$(l)Create$() 6.0.9+$(br)$(l)FabricAPI$() 0.161.0+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "可选依赖",
+      "text": "$(l)JEI$() 30.48+"
+    }
+  ]
+}

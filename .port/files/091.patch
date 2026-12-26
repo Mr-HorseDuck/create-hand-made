@@ -1,0 +1,27 @@
+diff --git a/src/main/resources/data/create_hand_made/loot_modifiers/batch_crafting_book.json b/src/main/resources/data/create_hand_made/loot_modifiers/batch_crafting_book.json
+new file mode 100644
+index 0000000..8b9a325
+--- /dev/null
++++ b/src/main/resources/data/create_hand_made/loot_modifiers/batch_crafting_book.json
+@@ -0,0 +1,21 @@
++{
++  "type": "create_hand_made:batch_crafting_book",
++  "tables": [
++    "minecraft:chests/simple_dungeon",
++    "minecraft:chests/abandoned_mineshaft",
++    "minecraft:chests/stronghold_library",
++    "minecraft:chests/woodland_mansion",
++    "minecraft:chests/desert_pyramid",
++    "minecraft:chests/jungle_temple",
++    "minecraft:chests/igloo_chest",
++    "minecraft:chests/shipwreck_treasure",
++    "minecraft:chests/buried_treasure",
++    "minecraft:chests/underwater_ruin_big",
++    "minecraft:chests/ancient_city",
++    "minecraft:chests/nether_bridge",
++    "minecraft:chests/bastion_treasure",
++    "minecraft:chests/end_city_treasure"
++  ],
++  "chance": 0.08,
++  "levels": [6, 3, 1]
++}

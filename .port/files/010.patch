@@ -1,0 +1,94 @@
+diff --git a/src/main/java/com/alben/createhandmade/client/config/ConfigScreens.java b/src/main/java/com/alben/createhandmade/client/config/ConfigScreens.java
+index 989be9e..8ba96ca 100644
+--- a/src/main/java/com/alben/createhandmade/client/config/ConfigScreens.java
++++ b/src/main/java/com/alben/createhandmade/client/config/ConfigScreens.java
+@@ -2,6 +2,8 @@ package com.alben.createhandmade.client.config;
+ 
+ import com.alben.createhandmade.Config;
+ import com.alben.createhandmade.CreateHandMade;
++import com.alben.createhandmade.config.ClientConfig;
++import com.alben.createhandmade.config.CommonConfig;
+ import com.alben.createhandmade.network.ModNetwork;
+ import net.minecraft.client.Minecraft;
+ import net.minecraft.client.gui.screens.Screen;
+@@ -62,6 +64,7 @@ public final class ConfigScreens {
+ 
+         categories.add(new ConfigCategorySpec(tr("bellows"), List.of(
+                 integer("bellows.charge_ticks", 1, 200, 10, c.bellowsChargeTicks),
++                bool("bellows.process_full_stack", false, c.bellowsProcessFullStack),
+                 integer("bellows.push_strength", 0, 20, 5, c.bellowsPushStrength),
+                 integer("bellows.blast_ignite_seconds", 0, 30, 6, c.bellowsBlastIgniteSeconds),
+                 integer("bellows.smoke_ignite_seconds", 0, 30, 2, c.bellowsSmokeIgniteSeconds),
+@@ -85,17 +88,42 @@ public final class ConfigScreens {
+                 integer("stirring_staff.processing_ticks", 1, 400, 60, c.stirringStaffProcessingTicks)
+         )));
+ 
++        categories.add(new ConfigCategorySpec(tr("crafting_glove"), List.of(
++                integer("crafting_glove.charge_ticks", 1, 200, 16, c.craftingGloveChargeTicks),
++                integer("crafting_glove.max_depots", 1, 4096, 256, c.craftingGloveMaxDepots)
++        )));
++
++        categories.add(new ConfigCategorySpec(tr("batch_crafting"), List.of(
++                bool("batch_crafting.enchanting_table", true, c.batchCraftingEnchantingTable),
++                bool("batch_crafting.chest_loot", true, c.batchCraftingChestLoot),
++                bool("batch_crafting.villager_trades", true, c.batchCraftingVillagerTrades)
++        )));
++
+         // 零碎开关统一收进「其他」，不占左侧分类栏：
+         // 这些项一次调完就不会再动，单独占三页反而把常用页挤下去。
+         categories.add(new ConfigCategorySpec(tr("other"), List.of(
+                 bool("guidebook.give_on_first_join", true, c.giveGuideBookOnFirstJoin),
+                 bool("debug.enable_debug", false, c.debugEnabled),
+                 bool("debug.verbose_recipe", false, c.debugVerboseRecipe),
+-                bool("api.fire_tool_used_events", true, c.apiFireToolUsedEvents),
+-                bool("compat.enable_jei", true, c.compatEnableJei),
+-                bool("compat.enable_emi", true, c.compatEnableEmi)
++                bool("api.fire_tool_used_events", true, c.apiFireToolUsedEvents)
++        )));
++
++        // ==================== 禁用分区 ====================
++        // 服务端权威页（COMMON 文件）：联机时只读，值由服务端同步
++        CommonConfig cc = CommonConfig.INSTANCE;
++        categories.add(new ConfigCategorySpec(tr("disable"), List.of(
++                bool("disable.kubejs", false, cc.disableKubeJs),
++                bool("disable.l3_recipes", false, cc.disableL3Recipes),
++                bool("disable.bellows_third_party", false, cc.disableBellowsThirdParty)
+         )));
+ 
++        // 本机页（CLIENT 文件）：多人游戏里也能直接改自己的查看器开关
++        ClientConfig cl = ClientConfig.INSTANCE;
++        categories.add(new ConfigCategorySpec(tr("disable_client"), List.of(
++                bool("disable.jei", false, cl.disableJei),
++                bool("disable.emi", false, cl.disableEmi)
++        ), false));
++
+         return categories;
+     }
+ 
+@@ -149,13 +177,25 @@ public final class ConfigScreens {
+         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+         boolean singleplayer = server != null;
+ 
+-        // ★ 主配置是 SERVER 类型：只有在单人存档里才加载过，多人游戏里客户端不该去写它
++        // ★ 主配置 / COMMON 配置：只有在单人存档里才加载过，多人游戏里客户端不该去写它们
+         if (singleplayer) {
+             try {
+                 Config.SPEC.save();
+             } catch (Throwable t) {
+                 CreateHandMade.LOGGER.error("[HandMade] 保存主配置失败", t);
+             }
++            try {
++                CommonConfig.SPEC.save();
++            } catch (Throwable t) {
++                CreateHandMade.LOGGER.error("[HandMade] 保存公共配置失败", t);
++            }
++        }
++
++        // ★ 客户端配置（JEI / EMI 开关）永远可写：多人游戏里也管用
++        try {
++            ClientConfig.SPEC.save();
++        } catch (Throwable t) {
++            CreateHandMade.LOGGER.error("[HandMade] 保存客户端配置失败", t);
+         }
+ 
+         if (server != null) {

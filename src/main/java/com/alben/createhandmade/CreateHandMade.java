@@ -2,6 +2,8 @@ package com.alben.createhandmade;
 
 import com.alben.createhandmade.bellows.BellowsMediaEvents;
 import com.alben.createhandmade.command.HandMadeCommands;
+import com.alben.createhandmade.config.ClientConfig;
+import com.alben.createhandmade.config.CommonConfig;
 import com.alben.createhandmade.guidebook.GuideBookGiver;
 import com.alben.createhandmade.recipe.HandMadeRecipeLoader;
 import com.alben.createhandmade.registry.ModRegistries;
@@ -52,6 +54,9 @@ public class CreateHandMade implements ModInitializer {
     public void onInitialize() {
         // 配置注册提前到最前：任何 Config.INSTANCE.xxx.get() 都依赖 SPEC 已挂到 fcap 上
         ForgeConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.SERVER, Config.SPEC);
+        // 禁用分区：COMMON（服务端权威，需在 CONFIG_LOAD 阶段可读）+ CLIENT（本机 JEI/EMI 开关）
+        ForgeConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.COMMON, CommonConfig.SPEC);
+        ForgeConfigRegistry.INSTANCE.register(MODID, ModConfig.Type.CLIENT, ClientConfig.SPEC);
 
         // 注册顺序与 Forge 版构造器保持一致（创造栏 -> 物品 -> 粒子 -> 网络 -> 附魔 -> 配方类型）
         // 创造栏必须先于其它注册存在，REGISTRATE.register() 才会把物品投递进该栏
@@ -76,6 +81,7 @@ public class CreateHandMade implements ModInitializer {
 
         // 工具类物品的 Fabric 事件回调（替代 Forge 的 @Mod.EventBusSubscriber；各自幂等）
         com.alben.createhandmade.item.BellowsItem.register();
+        com.alben.createhandmade.item.CraftingGloveItem.register();
         com.alben.createhandmade.item.HandSawItem.register();
         com.alben.createhandmade.item.InfusionGunItem.register();
         com.alben.createhandmade.item.PointerItem.register();
@@ -86,6 +92,12 @@ public class CreateHandMade implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> LOGGER.info("HELLO from server starting"));
 
         LOGGER.info("HELLO FROM COMMON SETUP");
+
+        // 战利品修饰器（批量加工附魔书进宝箱）：Fabric 侧是 LootTableEvents.MODIFY 钩子
+        ModRegistries.LootModifiers.register();
+
+        // 书商的固定交易（I/II/III 级附魔书）：Fabric 侧是 TradeOfferHelper 的列表工厂
+        com.alben.createhandmade.enchantment.BatchCraftingTrades.register();
 
         // 必须最后调用：遍历已注册的 builder，写入 BuiltInRegistries 与创造栏
         REGISTRATE.register();

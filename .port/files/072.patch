@@ -1,0 +1,24 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/mods/262fa.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/mods/262fa.json
+new file mode 100644
+index 0000000..403c626
+--- /dev/null
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/mods/262fa.json
+@@ -0,0 +1,18 @@
++{
++  "name": "26.2 Fabric",
++  "category": "create_hand_made:mods",
++  "icon": "minecraft:flower_banner_pattern",
++  "sortnum": 0,
++  "pages": [
++    {
++      "type": "patchouli:text",
++      "title": "Prerequisites",
++      "text": "$(l)Create$() 6.0.9+$(br)$(l)FabricAPI$() 0.169.0+"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "Optional Dependencies",
++      "text": "$(l)JEI$() 31.25+"
++    }
++  ]
++}

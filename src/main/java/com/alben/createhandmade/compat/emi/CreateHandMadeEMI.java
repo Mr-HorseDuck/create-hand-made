@@ -1,6 +1,7 @@
 package com.alben.createhandmade.compat.emi;
 
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.registry.ModItems;
 import dev.emi.emi.api.EmiEntrypoint;
 import dev.emi.emi.api.EmiPlugin;
@@ -29,7 +30,7 @@ public class CreateHandMadeEMI implements EmiPlugin {
     @Override
     public void register(EmiRegistry registry) {
         if (!compatEnabled()) {
-            CreateHandMade.LOGGER.info("[HandMade-EMI] 已在配置中关闭（compat.enable_emi = false），跳过全部注册");
+            CreateHandMade.LOGGER.info("[HandMade-EMI] 已在配置中关闭（disable.emi = true），跳过全部注册");
             return;
         }
         registerCategories(registry);
@@ -50,12 +51,16 @@ public class CreateHandMadeEMI implements EmiPlugin {
         StirringStaffEmi.register(registry, level);
         PointerEmi.register(registry, level);
         BellowsEmi.register(registry, level);
-        SequencedAssemblyEmi.register(registry, level);
+        CraftingGloveEmi.register(registry, level);
+        if (!HandMadeRecipePool.isL3RecipesDisabled()) {
+            SequencedAssemblyEmi.register(registry, level);
+        }
     }
 
     private static boolean compatEnabled() {
         try {
-            return com.alben.createhandmade.Config.INSTANCE.compatEnableEmi.get();
+            // 客户端本地配置：disable.emi（默认 false = 启用）
+            return !com.alben.createhandmade.config.ClientConfig.INSTANCE.disableEmi.get();
         } catch (Throwable t) {
             return true;
         }
@@ -78,8 +83,16 @@ public class CreateHandMadeEMI implements EmiPlugin {
         addCategory(registry, EmiCategories.BELLOWS_SMOKING);
         addCategory(registry, EmiCategories.BELLOWS_HAUNTING);
         addCategory(registry, EmiCategories.BELLOWS_SPLASHING);
-        addCategory(registry, EmiCategories.BELLOWS_EXCLUSIVE);
-        addCategory(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY);
+        addCategory(registry, EmiCategories.HAND_CRAFTING_GLOVE_MANUAL);
+        addCategory(registry, EmiCategories.HAND_CRAFTING_GLOVE_MOTORLESS);
+        // 禁用第三方风箱兼容时不注册「风箱 · 第三方兼容」分类页（配方收集也跳）
+        if (!com.alben.createhandmade.config.SyncedServerConfig.isBellowsThirdPartyDisabled()) {
+            addCategory(registry, EmiCategories.BELLOWS_EXCLUSIVE);
+        }
+        // 禁用三层配方系统时不注册「手搓流水线」分类页
+        if (!HandMadeRecipePool.isL3RecipesDisabled()) {
+            addCategory(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY);
+        }
 
         // 工作台（EMI 的「这个分类用什么工具」）——每种工具只挂到自己能用的分类上
         workstation(registry, EmiCategories.HAND_SAW_CUTTING, ModItems.HAND_SAW.get());
@@ -98,13 +111,19 @@ public class CreateHandMadeEMI implements EmiPlugin {
         workstation(registry, EmiCategories.BELLOWS_SMOKING, ModItems.BELLOWS.get());
         workstation(registry, EmiCategories.BELLOWS_HAUNTING, ModItems.BELLOWS.get());
         workstation(registry, EmiCategories.BELLOWS_SPLASHING, ModItems.BELLOWS.get());
-        workstation(registry, EmiCategories.BELLOWS_EXCLUSIVE, ModItems.BELLOWS.get());
-        workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.PRESS_HAMMER.get());
-        workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.HAND_SAW.get());
-        workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.INFUSION_GUN.get());
-        workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.POINTER.get());
-        workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.MORTAR.get());
-        workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.CRUSHER_MORTAR.get());
+        workstation(registry, EmiCategories.HAND_CRAFTING_GLOVE_MANUAL, ModItems.CRAFTING_GLOVE.get());
+        workstation(registry, EmiCategories.HAND_CRAFTING_GLOVE_MOTORLESS, ModItems.CRAFTING_GLOVE.get());
+        if (!com.alben.createhandmade.config.SyncedServerConfig.isBellowsThirdPartyDisabled()) {
+            workstation(registry, EmiCategories.BELLOWS_EXCLUSIVE, ModItems.BELLOWS.get());
+        }
+        if (!HandMadeRecipePool.isL3RecipesDisabled()) {
+            workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.PRESS_HAMMER.get());
+            workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.HAND_SAW.get());
+            workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.INFUSION_GUN.get());
+            workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.POINTER.get());
+            workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.MORTAR.get());
+            workstation(registry, EmiCategories.HAND_SEQUENCED_ASSEMBLY, ModItems.CRUSHER_MORTAR.get());
+        }
     }
 
     private static void addCategory(EmiRegistry registry, EmiRecipeCategory category) {

@@ -1,0 +1,379 @@
+diff --git a/src/main/java/com/alben/createhandmade/item/BellowsItem.java b/src/main/java/com/alben/createhandmade/item/BellowsItem.java
+index f126a77..60d0921 100644
+--- a/src/main/java/com/alben/createhandmade/item/BellowsItem.java
++++ b/src/main/java/com/alben/createhandmade/item/BellowsItem.java
+@@ -6,14 +6,17 @@ import com.alben.createhandmade.api.HandMadeResult;
+ import com.alben.createhandmade.api.ToolUseEvents;
+ import com.alben.createhandmade.config.SyncedServerConfig;
+ import com.alben.createhandmade.bellows.BellowsMediaRegistry;
++import com.alben.createhandmade.enchantment.BatchCrafting;
+ import com.alben.createhandmade.item.renderer.BellowsItemRenderer;
+ import com.alben.createhandmade.network.BellowsBlastPacket;
+ import com.alben.createhandmade.network.ModNetwork;
++import com.alben.createhandmade.recipe.HandMadeRecipePool;
+ import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
+ import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
+ import com.alben.createhandmade.recipe.ToolType;
+ import com.alben.createhandmade.recipe.type.HandMadeRecipes;
+ import com.simibubi.create.AllSoundEvents;
++import com.simibubi.create.AllTags;
+ import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour;
+ import com.simibubi.create.content.kinetics.belt.behaviour.TransportedItemStackHandlerBehaviour.TransportedResult;
+ import com.simibubi.create.content.kinetics.belt.transport.TransportedItemStack;
+@@ -26,6 +29,7 @@ import com.simibubi.create.foundation.item.render.SimpleCustomRenderer;
+ import com.simibubi.create.foundation.recipe.RecipeApplier;
+ import net.minecraft.ChatFormatting;
+ import net.minecraft.core.BlockPos;
++import net.minecraft.core.Direction;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.chat.MutableComponent;
+ import net.minecraft.resources.ResourceLocation;
+@@ -41,6 +45,7 @@ import net.minecraft.world.effect.MobEffects;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.EntityType;
+ import net.minecraft.world.entity.EquipmentSlot;
++import net.minecraft.world.entity.item.ItemEntity;
+ import net.minecraft.world.entity.HumanoidArm;
+ import net.minecraft.world.entity.LivingEntity;
+ import net.minecraft.world.entity.monster.EnderMan;
+@@ -57,6 +62,7 @@ import net.minecraft.world.item.UseAnim;
+ import net.minecraft.world.item.crafting.Recipe;
+ import net.minecraft.world.level.ClipContext;
+ import net.minecraft.world.level.Level;
++import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.phys.AABB;
+ import net.minecraft.world.phys.BlockHitResult;
+ import net.minecraft.world.phys.HitResult;
+@@ -220,8 +226,8 @@ public class BellowsItem extends Item {
+         Vec3 look = player.getViewVector(1);
+ 
+         Vec3 clipEnd = eye.add(look.scale(reach));
+-        BlockHitResult hit = level.clip(new ClipContext(eye, clipEnd,
+-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
++        // 遮挡规则与 Create 空气流同口径（碰撞箱几何 + fan_transparent 放行）
++        BlockHitResult hit = clipAir(level, player, eye, clipEnd);
+ 
+         BlockPos pos = hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
+ 
+@@ -237,9 +243,10 @@ public class BellowsItem extends Item {
+         FanProcessingType type = selectTypeForTargets(level, effective, particleItems, chosen);
+         String typeId = getTypeId(type);
+ 
++        int batch = BatchCrafting.getBatchSize(stack);
+         boolean processed = false;
+         if (pos != null && !particleItems.isEmpty() && type != null) {
+-            processed = applyToTarget(level, pos, type);
++            processed = applyToTarget(level, pos, type, false, batch).isSuccess();
+         }
+ 
+         // 诊断：副手介质到底解析出什么、选中了哪个类型、目标有几个、有没有加工成功。
+@@ -252,20 +259,36 @@ public class BellowsItem extends Item {
+                     particleItems.size(), getTypeId(type), processed);
+         }
+ 
+-        boolean posDistanceAbnormal = pos != null
+-                && pos.distSqr(player.blockPosition()) > BELLOWS_RAY_MAX_DISTANCE_SQR;
+-        Vec3 rayTarget = (pos != null && !posDistanceAbnormal)
+-                ? Vec3.atCenterOf(pos).add(0, 0.5, 0)
+-                : eye.add(look.scale(reach));
++        // 射线终点直接用命中点：方向恒为视线方向，同时仍被方块截断
++        Vec3 rayTarget = hit.getLocation();
+ 
+         List<Entity> hitEntities = findEntitiesInRay(level, player, origin, rayTarget);
+         List<FanProcessingType> entityTypes = selectTypesForEntities(effective, chosen);
+-    for (Entity e : hitEntities) {
+-        pushEntity(e, origin, rayTarget);
+-        for (FanProcessingType t : entityTypes) {
+-            applyFanEffect(e, level, t);
++        boolean processedItem = false;
++        for (Entity e : hitEntities) {
++            pushEntity(e, origin, rayTarget);
++
++            // 掉落物：先判定"能不能加工"，加工不了才按原版那样烧掉
++            if (e instanceof ItemEntity itemEntity) {
++                BlowOutcome outcome = applyToItemEntity(level, itemEntity, effective, chosen, batch);
++                if (outcome == BlowOutcome.PROCESSED) {
++                    processedItem = true;
++                    continue;
++                }
++                if (outcome == BlowOutcome.ALREADY_PROCESSED) {
++                    continue;
++                }
++                if (type != null && !itemEntity.isRemoved()) {
++                    applyFanEffect(itemEntity, level, type);
++                }
++                continue;
++            }
++
++            for (FanProcessingType t : entityTypes) {
++                applyFanEffect(e, level, t);
++            }
+         }
+-    }
++        processed |= processedItem;
+ 
+         if (processed) {
+             level.playSound(null, player.blockPosition(), SoundEvents.PHANTOM_FLAP,
+@@ -870,6 +893,9 @@ private static void applyDyeColor(Entity entity, DyeColor color, Level level) {
+      */
+     @Nullable
+     private static List<ItemStack> findL3Results(Level level, ItemStack single, FanProcessingType type) {
++        // 禁用三层配方系统：L3 风箱配方一律不参与（调用方回落到 L1）
++        if (HandMadeRecipePool.isL3RecipesDisabled()) return null;
++
+         ResourceLocation typeId = BellowsMediaRegistry.getTypeId(type);
+         if (typeId == null) return null;
+ 
+@@ -991,6 +1017,16 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
+         return applyToTarget(level, pos, type, false).isSuccess();
+     }
+ 
++    /** 带批量上限的重载：这一口最多吃 batchLimit 份（「批量加工」附魔给的份数）。 */
++    public static HandMadeResult applyToTarget(Level level, BlockPos pos, FanProcessingType type,
++                                               boolean simulate, int batchLimit) {
++        HandMadeResult result = applyToTargetImpl(level, pos, type, simulate, batchLimit);
++        if (!simulate && result.isSuccess()) {
++            ToolUseEvents.post(ToolType.BELLOWS, level, pos, null, null);
++        }
++        return result;
++    }
++
+     /**
+      * 风箱对目标应用鼓风效果。
+      *
+@@ -999,6 +1035,11 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
+      */
+     private static HandMadeResult applyToTargetImpl(Level level, BlockPos pos, FanProcessingType type,
+                                                     boolean simulate) {
++        return applyToTargetImpl(level, pos, type, simulate, 1);
++    }
++
++    private static HandMadeResult applyToTargetImpl(Level level, BlockPos pos, FanProcessingType type,
++                                                    boolean simulate, int batchLimit) {
+         if (level == null || pos == null || type == null) return HandMadeResult.INVALID_TARGET;
+ 
+         TransportedItemStackHandlerBehaviour handler =
+@@ -1012,35 +1053,46 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
+             ItemStack stack = item.stack;
+             if (stack.isEmpty()) return TransportedResult.doNothing();
+ 
+-            ItemStack single = stack.copyWithCount(1);
++            // 已被同一种鼓风加工过 → 不再加工（否则刚烧出来的玻璃会被下一口二次加工烧毁）
++            if (item.processedBy == type) return TransportedResult.doNothing();
+ 
+-            // L3 优先
+-            List<ItemStack> results = findL3Results(level, single, type);
++            ItemStack single = stack.copyWithCount(1);
+ 
+-            // L1 兜底
+-            if (results == null) {
+-                if (!type.canProcess(single, level)) return TransportedResult.doNothing();
+-                results = type.process(single, level);
+-                if (results == null) return TransportedResult.doNothing();
++            // 批量：这一摞连做 N 次（上限 = 这一摞的数量）
++            int times = Math.min(Math.max(1, batchLimit), stack.getCount());
++            List<ItemStack> results = new ArrayList<>();
++            int done = 0;
++            for (int n = 0; n < times; n++) {
++                // L3 优先
++                List<ItemStack> one = findL3Results(level, single, type);
++                // L1 兜底
++                if (one == null) {
++                    if (!type.canProcess(single, level)) break;
++                    one = type.process(single, level);
++                    if (one == null) break;
++                }
++                // ★ 过滤容器空壳
++                for (ItemStack r : filterContainerShells(single, one)) {
++                    if (!r.isEmpty()) results.add(r);
++                }
++                done++;
+             }
+ 
+-            // ★ 过滤容器空壳
+-            results = filterContainerShells(single, results);
+-
+             // 过滤后可能全空（比如只有空桶产出）→ 视为"没加工"，不消耗输入
+-            if (results.isEmpty()) return TransportedResult.doNothing();
++            if (done == 0 || results.isEmpty()) return TransportedResult.doNothing();
+ 
+             success[0] = true;
+             if (simulate) return TransportedResult.doNothing();   // 预演：到此为止
+ 
+             ItemStack left = stack.copy();
+-            left.shrink(1);
++            left.setCount(stack.getCount() - done);
+ 
+             List<TransportedItemStack> outputs = new ArrayList<>();
+             for (ItemStack r : results) {
+-                if (r.isEmpty()) continue;
+                 TransportedItemStack copy = item.copy();
+                 copy.stack = r;
++                // 打上"已被该类型加工"的标记（复用 Create 自己的字段）
++                copy.processedBy = type;
+                 outputs.add(copy);
+             }
+ 
+@@ -1067,6 +1119,162 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
+         return success[0] ? HandMadeResult.SUCCESS : HandMadeResult.NO_RECIPE;
+     }
+ 
++    // ================= 掉落物加工 =================
++
++    /** 一次鼓风对掉落物的三种结果。 */
++    public enum BlowOutcome { PROCESSED, ALREADY_PROCESSED, NO_RECIPE }
++
++    /**
++     * 对一件掉落物施加一次鼓风加工。
++     *
++     * <p>Create 的气流对 ItemEntity 是「加工」而非「施加实体效果」；旧实现对掉落物也走
++     * applyFanEffect，导致鼓风熔炼把物品当生物烧死。这里先判定加工、加工不了才烧。</p>
++     */
++    public static BlowOutcome applyToItemEntity(Level level, ItemEntity itemEntity,
++                                                BellowsMediaRegistry.EffectiveTypes effective,
++                                                @Nullable ResourceLocation chosen, int batchLimit) {
++        if (level.isClientSide) return BlowOutcome.NO_RECIPE;
++        ItemStack stack = itemEntity.getItem();
++        if (stack.isEmpty()) return BlowOutcome.NO_RECIPE;
++
++        // "只加工一次"锁：同一类型不再处理这件物品
++        ResourceLocation spentType = processedType(itemEntity);
++        List<ResourceLocation> candidates = effective.ids();
++        boolean spentInCandidates = false;
++        if (spentType != null) {
++            List<ResourceLocation> filtered = new ArrayList<>(candidates.size());
++            for (ResourceLocation id : candidates) {
++                if (id.equals(spentType)) spentInCandidates = true;
++                else filtered.add(id);
++            }
++            candidates = filtered;
++        }
++        if (spentInCandidates && candidates.isEmpty()) return BlowOutcome.ALREADY_PROCESSED;
++
++        // 这一口吃几个：默认 1 个，配置开启后整组
++        int consumed = Config.INSTANCE.bellowsProcessFullStack.get()
++                ? stack.getCount()
++                : Math.min(stack.getCount(), Math.max(1, batchLimit));
++        ItemStack single = stack.copyWithCount(1);
++
++        BellowsMediaRegistry.EffectiveTypes eff =
++                new BellowsMediaRegistry.EffectiveTypes(candidates, effective.preferred());
++        FanProcessingType type = selectTypeForTargets(level, eff, List.of(single), chosen);
++        if (type == null) {
++            return spentInCandidates ? BlowOutcome.ALREADY_PROCESSED : BlowOutcome.NO_RECIPE;
++        }
++
++        List<ItemStack> results = new ArrayList<>();
++        int done = 0;
++        for (int n = 0; n < consumed; n++) {
++            List<ItemStack> one = findL3Results(level, single, type);
++            if (one == null) {
++                if (!type.canProcess(single, level)) break;
++                one = type.process(single, level);
++                if (one == null) break;
++            }
++            for (ItemStack r : filterContainerShells(single, one)) {
++                if (!r.isEmpty()) results.add(r);
++            }
++            done++;
++        }
++        if (done == 0 || results.isEmpty()) {
++            return spentInCandidates ? BlowOutcome.ALREADY_PROCESSED : BlowOutcome.NO_RECIPE;
++        }
++
++        type.spawnProcessingParticles(level, itemEntity.position());
++        ResourceLocation chosenId = BellowsMediaRegistry.getTypeId(type);
++
++        ItemStack remaining = stack.copy();
++        remaining.setCount(stack.getCount() - done);
++        if (remaining.isEmpty()) {
++            itemEntity.setItem(results.remove(0));
++            markProcessed(itemEntity, chosenId);
++        } else {
++            itemEntity.setItem(remaining);
++            clearProcessed(itemEntity);
++        }
++        for (ItemStack additional : results) {
++            markProcessed(spawnItem(level, itemEntity, additional), chosenId);
++        }
++        return BlowOutcome.PROCESSED;
++    }
++
++    /** 读"这件掉落物被哪个类型加工过"（复用 Create 自己的 CreateData.Processing NBT）。 */
++    @Nullable
++    private static ResourceLocation processedType(ItemEntity entity) {
++        CompoundTag nbt = entity.getPersistentData();
++        if (!nbt.contains("CreateData")) return null;
++        CompoundTag createData = nbt.getCompound("CreateData");
++        if (!createData.contains("Processing")) return null;
++        CompoundTag processing = createData.getCompound("Processing");
++        if (processing.getInt("Time") > 0) return null;
++        return ResourceLocation.tryParse(processing.getString("Type"));
++    }
++
++    /** 打上"已被该类型加工"的标记（Time = -1）。 */
++    private static void markProcessed(ItemEntity entity, @Nullable ResourceLocation typeId) {
++        if (typeId == null) return;
++        CompoundTag nbt = entity.getPersistentData();
++        if (!nbt.contains("CreateData")) nbt.put("CreateData", new CompoundTag());
++        CompoundTag createData = nbt.getCompound("CreateData");
++        if (!createData.contains("Processing")) createData.put("Processing", new CompoundTag());
++        CompoundTag processing = createData.getCompound("Processing");
++        processing.putString("Type", typeId.toString());
++        processing.putInt("Time", -1);
++    }
++
++    /** 清掉"已加工"标记：实体里重新装回生料时用。 */
++    private static void clearProcessed(ItemEntity entity) {
++        CompoundTag nbt = entity.getPersistentData();
++        if (!nbt.contains("CreateData")) return;
++        CompoundTag createData = nbt.getCompound("CreateData");
++        createData.remove("Processing");
++        if (createData.isEmpty()) nbt.remove("CreateData");
++    }
++
++    /** 在掉落物原位、同速度生成一件产出。 */
++    private static ItemEntity spawnItem(Level level, ItemEntity at, ItemStack stack) {
++        ItemEntity extra = new ItemEntity(level, at.getX(), at.getY(), at.getZ(), stack);
++        extra.setDeltaMovement(at.getDeltaMovement());
++        level.addFreshEntity(extra);
++        return extra;
++    }
++
++    // ================= 射线遮挡（与 Create 空气流同口径） =================
++
++    private static BlockHitResult clipAir(Level level, Player player, Vec3 from, Vec3 to) {
++        Vec3 delta = to.subtract(from);
++        double total = delta.length();
++        if (total < 1.0E-6) return missAt(to, Direction.UP);
++        Vec3 dir = delta.scale(1.0 / total);
++
++        Vec3 start = from;
++        for (int guard = 0; guard < 24; guard++) {
++            BlockHitResult hit = level.clip(new ClipContext(start, to,
++                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
++            if (hit.getType() != HitResult.Type.BLOCK) return hit;
++
++            BlockState state = level.getBlockState(hit.getBlockPos());
++            if (!AllTags.AllBlockTags.FAN_TRANSPARENT.matches(state)) return hit;
++
++            BlockPos pos = hit.getBlockPos();
++            AABB cell = new AABB(pos.getX() - 1.0E-3, pos.getY() - 1.0E-3, pos.getZ() - 1.0E-3,
++                    pos.getX() + 1.0 + 1.0E-3, pos.getY() + 1.0 + 1.0E-3, pos.getZ() + 1.0 + 1.0E-3);
++            Vec3 exit = cell.clip(to, start).orElse(hit.getLocation());
++            Vec3 next = exit.add(dir.scale(0.01));
++            if (next.distanceToSqr(from) <= start.distanceToSqr(from) + 1.0E-9) {
++                return hit;
++            }
++            start = next;
++        }
++        return missAt(to, Direction.getNearest(dir.x, dir.y, dir.z));
++    }
++
++    private static BlockHitResult missAt(Vec3 location, Direction direction) {
++        return BlockHitResult.miss(location, direction, BlockPos.containing(location));
++    }
++
+     // ================= 广播 =================
+ 
+     private static void broadcastBellows(Level level,

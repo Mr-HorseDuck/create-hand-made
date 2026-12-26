@@ -1,6 +1,8 @@
 package com.alben.createhandmade.recipe;
 
+import com.alben.createhandmade.recipe.type.HandMadeRecipes;
 import com.alben.createhandmade.registry.ModItems;
+import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import com.simibubi.create.content.processing.recipe.ProcessingRecipe;
 import com.simibubi.create.foundation.fluid.FluidIngredient;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
@@ -12,6 +14,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -59,6 +62,7 @@ public final class HandMadeAssembly {
             case POINTER -> ModItems.POINTER.get();
             case INFUSION_GUN -> ModItems.INFUSION_GUN.get();
             case BELLOWS -> ModItems.BELLOWS.get();
+            case CRAFTING_GLOVE -> ModItems.CRAFTING_GLOVE.get();
         };
     }
 
@@ -77,6 +81,19 @@ public final class HandMadeAssembly {
         return (RecipeType<R>) (RecipeType<?>) HandMadeRecipeTypes.TOOL_RECIPE.get();
     }
 
+    /**
+     * 查「L3 独占配方作为 Create 序列组装的一步」的匹配结果。
+     *
+     * <p>{@code disable.l3_recipes = true} 时直接返回空 —— 工具只走 Create 原生配方与 L2，
+     * 不会从序列组装链里捞出 L3 步骤。</p>
+     */
+    public static <R extends ProcessingRecipe<?>> java.util.Optional<R> findSequencedExclusive(
+            net.minecraft.world.level.Level level, ItemStack input, Class<R> cls) {
+        if (HandMadeRecipePool.isL3RecipesDisabled()) return java.util.Optional.empty();
+        return com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe
+                .getRecipe(level, input, toolRecipeType(), cls);
+    }
+
     /** 归属工具物品的语言键；{@code tool} 为 {@code null} 时返回通用兜底键。 */
     public static String toolItemKey(@Nullable ToolType tool) {
         if (tool == null) {
@@ -91,6 +108,7 @@ public final class HandMadeAssembly {
             case POINTER -> "pointer";
             case INFUSION_GUN -> "infusion_gun";
             case BELLOWS -> "bellows";
+            case CRAFTING_GLOVE -> "crafting_glove";
         };
     }
 
@@ -144,5 +162,43 @@ public final class HandMadeAssembly {
         return base.copy()
                 .append(Component.literal(" · "))
                 .append(detail);
+    }
+
+    /**
+     * 一步的「副产物」清单：{@code results} 里<b>下标 1 起</b>、物品非空的那几条。
+     *
+     * <p>序列组装的 {@code ProcessingRecipe#validate} 约定：{@code results[0]} 是过渡物品
+     * （{@code transitionalItem}），它会被配方推进逻辑消费掉，不是给玩家的产出；
+     * 真正能被玩家拿到的只有它后面的条目。所以这里从下标 1 开始收集，
+     * 与 {@link #stepDetail(ProcessingRecipe)} 从 {@code ingredients[1]} 开始看是同一套约定。</p>
+     *
+     * @param recipe 任意 {@code ProcessingRecipe}
+     * @return 副产物列表（可能为空）；{@code results} 只有 1 条时直接返回空表
+     */
+    public static List<ProcessingOutput> stepByproducts(ProcessingRecipe<?> recipe) {
+        List<ProcessingOutput> all = recipe.getRollableResults();
+        if (all.size() <= 1) {
+            return List.of();
+        }
+        List<ProcessingOutput> byproducts = new ArrayList<>();
+        for (int i = 1; i < all.size(); i++) {
+            ProcessingOutput output = all.get(i);
+            if (!output.getStack().isEmpty()) {
+                byproducts.add(output);
+            }
+        }
+        return byproducts;
+    }
+
+    /**
+     * 该步骤配方允许声明的 {@code results} 条数上限（转发到
+     * {@link HandMadeRecipes#maxOutputCount(ProcessingRecipe)}）。
+     *
+     * <p>序列组装解析步骤时用它提前打 WARN：超过上限的步骤会被 Create 的
+     * {@code ProcessingRecipe#validate} 在加载时整条丢掉，提前在日志里说清楚是哪一步、
+     * 声明了几条、上限是多少，比事后只看到「配方丢了」好查得多。</p>
+     */
+    public static int stepOutputLimit(ProcessingRecipe<?> recipe) {
+        return HandMadeRecipes.maxOutputCount(recipe);
     }
 }

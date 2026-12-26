@@ -1,0 +1,67 @@
+diff --git a/src/main/resources/data/create_hand_made/recipes/batch_crafting_1.json b/src/main/resources/data/create_hand_made/recipes/batch_crafting_1.json
+new file mode 100644
+index 0000000..c8b386c
+--- /dev/null
++++ b/src/main/resources/data/create_hand_made/recipes/batch_crafting_1.json
+@@ -0,0 +1,61 @@
++{
++  "type": "create_hand_made:hand_sequenced_assembly",
++  "ingredient": {
++    "item": "minecraft:book"
++  },
++  "transitionalItem": {
++    "item": "minecraft:book"
++  },
++  "loops": 3,
++  "sequence": [
++    {
++      "type": "create_hand_made:tool_recipe",
++      "tool": "infusion_gun",
++      "ingredients": [
++        {
++          "item": "minecraft:book"
++        },
++        {
++          "fluid": "minecraft:water",
++          "amount": 100
++        }
++      ],
++      "results": [
++        {
++          "item": "minecraft:book"
++        },
++        {
++          "item": "minecraft:paper",
++          "chance": 0.05
++        }
++      ]
++    },
++    {
++      "type": "create_hand_made:tool_recipe",
++      "tool": "press_hammer_depot",
++      "ingredients": [
++        {
++          "item": "minecraft:book"
++        }
++      ],
++      "results": [
++        {
++          "item": "minecraft:book"
++        }
++      ]
++    }
++  ],
++  "results": [
++    {
++      "item": "minecraft:enchanted_book",
++      "nbt": {
++        "StoredEnchantments": [
++          {
++            "id": "create_hand_made:batch_crafting",
++            "lvl": 1
++          }
++        ]
++      }
++    }
++  ]
++}

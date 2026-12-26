@@ -1,0 +1,12 @@
+diff --git a/src/main/resources/data/forge/loot_modifiers/global_loot_modifiers.json b/src/main/resources/data/forge/loot_modifiers/global_loot_modifiers.json
+new file mode 100644
+index 0000000..a58ca0d
+--- /dev/null
++++ b/src/main/resources/data/forge/loot_modifiers/global_loot_modifiers.json
+@@ -0,0 +1,6 @@
++{
++  "replace": false,
++  "entries": [
++    "create_hand_made:batch_crafting_book"
++  ]
++}

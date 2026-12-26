@@ -1,0 +1,13 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/other/bookinformation.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/other/bookinformation.json
+index adb7a68..e819d7d 100644
+--- a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/other/bookinformation.json
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/other/bookinformation.json
+@@ -7,7 +7,7 @@
+     {
+       "type": "patchouli:text",
+       "title": "bookinformation",
+-      "text": "Last revised: 26-11-16$(br)Version: V2$(br)Revised by: $(l:https://github.com/Colin1456/)Colin_101$()$(br)Based on the Patchouli$(br)Everyone can try my project awa, it allows visual editing of the handbook$(br)$(l:https://github.com/Colin1456/Patchouli-Helper)Patchouli-Helper"
++      "text": "Last revised: 26-12-13$(br)Version: V2$(br)Revised by: $(l:https://github.com/Colin1456/)Colin_101$()$(br)Based on the Patchouli$(br)Everyone can try my project awa, it allows visual editing of the handbook$(br)$(l:https://github.com/Colin1456/Patchouli-Helper)Patchouli-Helper"
+     }
+   ]
+ }

@@ -1,0 +1,29 @@
+diff --git a/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/mods/121n.json b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/mods/121n.json
+new file mode 100644
+index 0000000..921c1a0
+--- /dev/null
++++ b/src/main/resources/assets/create_hand_made/patchouli_books/handbook/en_us/entries/mods/121n.json
+@@ -0,0 +1,23 @@
++{
++  "name": "1.21.1 NeoForge",
++  "category": "create_hand_made:mods",
++  "icon": "minecraft:fox_spawn_egg",
++  "sortnum": 0,
++  "pages": [
++    {
++      "type": "patchouli:text",
++      "title": "Prerequisites",
++      "text": "$(l)Create$() 6.0.10+"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "Optional Dependencies",
++      "text": "$(br)$(l)JEI$() 19.0.0+$(br)$(l)Sable$() 2.0.5+$(br)$(l)KubeJS$() 2101.7.0+$(br)$(l)KubeJS Create$() 2101.3.1+"
++    },
++    {
++      "type": "patchouli:text",
++      "title": "Integrations / Add-ons",
++      "text": "$(l)Maid: Hand Made$()"
++    }
++  ]
++}

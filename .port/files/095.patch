@@ -1,0 +1,27 @@
+diff --git a/src/main/resources/data/create_hand_made/recipes/crafting_glove.json b/src/main/resources/data/create_hand_made/recipes/crafting_glove.json
+new file mode 100644
+index 0000000..e7a8611
+--- /dev/null
++++ b/src/main/resources/data/create_hand_made/recipes/crafting_glove.json
+@@ -0,0 +1,21 @@
++{
++  "type": "minecraft:crafting_shapeless",
++  "ingredients": [
++    {
++      "item": "minecraft:leather"
++    },
++    {
++      "item": "minecraft:leather"
++    },
++    {
++      "item": "minecraft:leather"
++    },
++    {
++      "item": "create:andesite_alloy"
++    }
++  ],
++  "result": {
++    "item": "create_hand_made:crafting_glove",
++    "count": 1
++  }
++}

@@ -1,0 +1,93 @@
+diff --git a/src/main/resources/data/create_hand_made/recipes/batch_crafting_2.json b/src/main/resources/data/create_hand_made/recipes/batch_crafting_2.json
+new file mode 100644
+index 0000000..8bfee83
+--- /dev/null
++++ b/src/main/resources/data/create_hand_made/recipes/batch_crafting_2.json
+@@ -0,0 +1,87 @@
++{
++  "type": "create_hand_made:hand_sequenced_assembly",
++  "ingredient": {
++    "type": "forge:partial_nbt",
++    "item": "minecraft:enchanted_book",
++    "nbt": "{StoredEnchantments:[{id:\"create_hand_made:batch_crafting\",lvl:1}]}"
++  },
++  "transitionalItem": {
++    "item": "minecraft:enchanted_book",
++    "nbt": {
++      "StoredEnchantments": [
++        {
++          "id": "create_hand_made:batch_crafting",
++          "lvl": 1
++        }
++      ]
++    }
++  },
++  "loops": 3,
++  "sequence": [
++    {
++      "type": "create_hand_made:bellows_recipe",
++      "fan_type": "create:haunting",
++      "ingredients": [
++        {
++          "type": "forge:partial_nbt",
++          "item": "minecraft:enchanted_book",
++          "nbt": "{StoredEnchantments:[{id:\"create_hand_made:batch_crafting\",lvl:1}]}"
++        }
++      ],
++      "results": [
++        {
++          "item": "minecraft:enchanted_book",
++          "nbt": {
++            "StoredEnchantments": [
++              {
++                "id": "create_hand_made:batch_crafting",
++                "lvl": 1
++              }
++            ]
++          }
++        },
++        {
++          "item": "minecraft:paper",
++          "chance": 0.05
++        }
++      ]
++    },
++    {
++      "type": "create_hand_made:tool_recipe",
++      "tool": "press_hammer_depot",
++      "ingredients": [
++        {
++          "type": "forge:partial_nbt",
++          "item": "minecraft:enchanted_book",
++          "nbt": "{StoredEnchantments:[{id:\"create_hand_made:batch_crafting\",lvl:1}]}"
++        }
++      ],
++      "results": [
++        {
++          "item": "minecraft:enchanted_book",
++          "nbt": {
++            "StoredEnchantments": [
++              {
++                "id": "create_hand_made:batch_crafting",
++                "lvl": 1
++              }
++            ]
++          }
++        }
++      ]
++    }
++  ],
++  "results": [
++    {
++      "item": "minecraft:enchanted_book",
++      "nbt": {
++        "StoredEnchantments": [
++          {
++            "id": "create_hand_made:batch_crafting",
++            "lvl": 2
++          }
++        ]
++      }
++    }
++  ]
++}

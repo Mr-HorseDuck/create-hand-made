@@ -1,0 +1,17 @@
+diff --git a/src/main/java/com/alben/createhandmade/network/ConfigSyncEvents.java b/src/main/java/com/alben/createhandmade/network/ConfigSyncEvents.java
+index 73d2d6a..b5c5c96 100644
+--- a/src/main/java/com/alben/createhandmade/network/ConfigSyncEvents.java
++++ b/src/main/java/com/alben/createhandmade/network/ConfigSyncEvents.java
+@@ -38,7 +38,11 @@ public final class ConfigSyncEvents {
+ 
+         @SubscribeEvent
+         public static void onConfigReload(ModConfigEvent.Reloading event) {
+-            if (event.getConfig().getType() != ModConfig.Type.SERVER) return;
++            ModConfig.Type type = event.getConfig().getType();
++            // COMMON 里的禁用开关同样是服务端权威，重载后也要让缓存失效并重新同步
++            if (type != ModConfig.Type.SERVER && type != ModConfig.Type.COMMON) return;
++            com.alben.createhandmade.recipe.HandMadeRecipePool.invalidateIdCache();
++            com.alben.createhandmade.bellows.BellowsMediaRegistry.clearResolveCache();
+             ModNetwork.broadcastConfigSync();
+         }
+     }

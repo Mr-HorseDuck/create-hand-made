@@ -40,6 +40,8 @@ public class HandMadeKubeJS extends KubeJSPlugin {
     @Override
     public void onServerReload() {
         HandMadeRecipePool.clearKubeJSFilters();
+        // 禁用 KubeJS 联动：清掉旧过滤后不再派发事件（事件组本身仍注册，脚本绑定不报错）
+        if (HandMadeRecipePool.isKubeJsDisabled()) return;
         // ★ 删掉 hasListeners() 检查（它引用了 Rhino，会编译报错）
         Events.TOOL_FILTER.post(new ToolFilterEvent());
     }
@@ -56,6 +58,10 @@ public class HandMadeKubeJS extends KubeJSPlugin {
      */
     @Override
     public void registerRecipeSchemas(RegisterRecipeSchemasEvent event) {
+        // ★ 这里读的是 COMMON 配置本身，不是同步镜像：registerRecipeSchemas 在
+        //   FMLLoadCompleteEvent（KubeJS 的 RecipeNamespace.getAll()）里一次性触发，
+        //   早于 SERVER 配置加载，只有 COMMON 配置此时已加载。改了要重启游戏。
+        if (com.alben.createhandmade.config.CommonConfig.INSTANCE.disableKubeJs.get()) return;
         HandMadeKubeSchemas.registerSchemas(event);
     }
 

@@ -1,0 +1,179 @@
+diff --git a/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipePool.java b/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipePool.java
+index bfaaf32..0edffd9 100644
+--- a/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipePool.java
++++ b/src/main/java/com/alben/createhandmade/recipe/HandMadeRecipePool.java
+@@ -1,6 +1,7 @@
+ package com.alben.createhandmade.recipe;
+ 
+ import net.minecraft.resources.ResourceLocation;
++import net.minecraft.world.item.crafting.CraftingRecipe;
+ import net.minecraft.world.item.crafting.Recipe;
+ import net.minecraft.world.item.crafting.RecipeManager;
+ import net.minecraft.world.level.Level;
+@@ -157,6 +158,7 @@ public class HandMadeRecipePool {
+ 
+     /** 添加一条 KubeJS 过滤（精确配方 ID） */
+     public static void addKubeJSFilter(ToolType tool, ResourceLocation recipeId) {
++        if (isKubeJsDisabled()) return;
+         if (KUBEJS_FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(recipeId)) {
+             bumpEpoch();
+         }
+@@ -164,6 +166,7 @@ public class HandMadeRecipePool {
+ 
+     /** 添加一条 KubeJS 过滤（整个 namespace） */
+     public static void addKubeJSFilterByMod(ToolType tool, String modId) {
++        if (isKubeJsDisabled()) return;
+         if (KUBEJS_MOD_FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(modId)) {
+             bumpEpoch();
+         }
+@@ -199,6 +202,7 @@ public class HandMadeRecipePool {
+ 
+     /** 从 TOOL_RECIPE 全量收 L3，按 tool 字段过滤。 */
+     private static void collectExclusiveRecipes(ToolType tool, Level level, List<Recipe<?>> out) {
++        if (isL3RecipesDisabled()) return;
+         if (!supportsExclusiveRecipes(tool)) return;
+ 
+         for (Recipe<?> r : recipesOfType(level, HandMadeRecipeTypes.TOOL_RECIPE.get())) {
+@@ -282,8 +286,10 @@ public class HandMadeRecipePool {
+                     for (Recipe<?> r : recipesOfType(level, RecipeType.STONECUTTING)) {
+                         if (r instanceof StonecutterRecipe) result.add(r);
+                     }
+-                    for (Recipe<?> r : recipesOfType(level, HandMadeRecipeTypes.STONECUTTING_RECIPE.get())) {
+-                        if (r instanceof HandMadeRecipes.Stonecutting) result.add(r);
++                    if (!isL3RecipesDisabled()) {
++                        for (Recipe<?> r : recipesOfType(level, HandMadeRecipeTypes.STONECUTTING_RECIPE.get())) {
++                            if (r instanceof HandMadeRecipes.Stonecutting) result.add(r);
++                        }
+                     }
+                 }
+             }
+@@ -331,6 +337,7 @@ public class HandMadeRecipePool {
+             case BELLOWS -> {
+                 // 风箱无 L1，只有 L3
+             }
++            case CRAFTING_GLOVE -> collectCraftingGlove(level, result);
+         }
+ 
+         // 通用 L3：switch 之后统一收
+@@ -338,12 +345,99 @@ public class HandMadeRecipePool {
+         return result;
+     }
+ 
++    /**
++     * 合成手套的完整候选集（JEI 与外部查询用）：原版 crafting + Create 机械合成 + L3 手套配方。
++     *
++     * <p>等价于 {@code getBaseRecipes(ToolType.CRAFTING_GLOVE, level)}，但返回可读的
++     * {@code List<Recipe<?>>} 且不受缓存/过滤影响 —— JEI 的两个手套页要按来源把候选拆成两堆，
++     * 直接拿这份原始候选自己分派即可。</p>
++     */
++    public static List<Recipe<?>> collectCraftingGlove(Level level) {
++        List<Recipe<?>> result = new ArrayList<>();
++        if (level == null) {
++            return result;
++        }
++        collectCraftingGlove(level, result);
++        return result;
++    }
++
++    /**
++     * 合成手套 · 网格合成（移植自 1.21.1 分支 0.8.1-beta 的 {@code collectCraftingGlove}）。
++     *
++     * <p>候选顺序与 Create 动力合成器一致：原版 {@code RecipeType.CRAFTING}（不含 Create 的
++     * {@code MechanicalCraftingRecipe}，它们在 ② 收）→ {@code create:mechanical_crafting}
++     * → 本模组 L3 独占 {@code crafting_glove_recipe}。手套的 {@code matches} 对三类都做了
++     * 适配（见 {@code CraftingGloveItem#matchesGrid}）。</p>
++     */
++    private static void collectCraftingGlove(Level level, List<Recipe<?>> out) {
++        // ① 原版有序 / 无序（含其它模组写进 minecraft:crafting 的配方）
++        for (Recipe<?> r : recipesOfType(level, RecipeType.CRAFTING)) {
++            if (r instanceof CraftingRecipe && !(r instanceof com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe)) {
++                out.add(r);
++            }
++        }
++
++        // ② Create 机械合成配方（create:mechanical_crafting）
++        for (Recipe<?> r : recipesOfType(level, AllRecipeTypes.MECHANICAL_CRAFTING.getType())) {
++            if (r instanceof com.simibubi.create.content.kinetics.crafter.MechanicalCraftingRecipe) {
++                out.add(r);
++            }
++        }
++
++        // ③ L3 独占（create_hand_made:crafting_glove_recipe）
++        //    不进 supportsExclusiveRecipes（那份清单管的是 tool_recipe 的 tool 字段）；
++        //    本类型自己有独立的 RecipeType，所以在这里按 type 收。
++        if (!isL3RecipesDisabled()) {
++            for (Recipe<?> r : recipesOfType(level, HandMadeRecipeTypes.CRAFTING_GLOVE_RECIPE.get())) {
++                if (r instanceof HandMadeCraftingGloveRecipe) {
++                    out.add(r);
++                }
++            }
++        }
++    }
++
+     
++    // ================= 禁用分区（禁用开关的统一判定） =================
++
++    /** {@code disable.kubejs}：KubeJS 联动是否被禁用（服务端权威，经同步镜像取值）。 */
++    public static boolean isKubeJsDisabled() {
++        return com.alben.createhandmade.config.SyncedServerConfig.isKubeJsDisabled();
++    }
++
++    /** {@code disable.l3_recipes}：三层配方系统是否整体禁用。 */
++    public static boolean isL3RecipesDisabled() {
++        return com.alben.createhandmade.config.SyncedServerConfig.isL3RecipesDisabled();
++    }
++
++    /** 这条配方是否属于本模组自有的三层配方（四类独立 RecipeType 之一）。 */
++    public static boolean isL3Recipe(Recipe<?> recipe) {
++        if (recipe == null) return false;
++        RecipeType<?> type = recipe.getType();
++        return type == HandMadeRecipeTypes.STONECUTTING_RECIPE.get()
++                || type == HandMadeRecipeTypes.TOOL_RECIPE.get()
++                || type == HandMadeRecipeTypes.BELLOWS_RECIPE.get()
++                || type == HandMadeRecipeTypes.HAND_SEQUENCED_ASSEMBLY.get()
++                || type == HandMadeRecipeTypes.CRAFTING_GLOVE_RECIPE.get();
++    }
++
++    /** 这条 L3 配方是否应因 {@code disable.l3_recipes} 被忽略。L1 配方恒为 false。 */
++    public static boolean isL3Blocked(Recipe<?> recipe) {
++        return isL3RecipesDisabled() && isL3Recipe(recipe);
++    }
++
++    /** {@code disable.l3_recipes} 或配方被判定为不可用这两种情况的合称，供调用点统一使用。 */
++    public static boolean isL3BlockedOrUnavailable(ToolType tool, Level level, Recipe<?> recipe) {
++        return isL3Blocked(recipe) || !isAvailable(tool, level, recipe);
++    }
++
+     /** 某配方是否被数据包 / KubeJS 的过滤器对本工具禁用。 */
+     public static boolean isRecipeDisabled(ToolType tool, ResourceLocation recipeId) {
+         Set<ResourceLocation> dataFilter = FILTER_MAP.get(tool);
+         if (dataFilter != null && dataFilter.contains(recipeId)) return true;
+ 
++        // 禁用 KubeJS 联动时，KubeJS 来源的过滤表整体忽略（读时守卫，避免残留条目继续生效）
++        if (isKubeJsDisabled()) return false;
++
+         Set<ResourceLocation> kubeFilter = KUBEJS_FILTER_MAP.get(tool);
+         if (kubeFilter != null && kubeFilter.contains(recipeId)) return true;
+ 
+@@ -373,6 +467,9 @@ public class HandMadeRecipePool {
+     public static boolean isAvailable(ToolType tool, Level level, Recipe<?> recipe) {
+         if (recipe == null || level == null) return false;
+ 
++        // 禁用三层配方系统：所有 L3 独占配方一律不可用（L1 配方不受影响）
++        if (isL3Blocked(recipe)) return false;
++
+         ResourceLocation id = recipeIdOf(level, recipe);
+         if (id == null) return true;   // 动态配方没有 ID，禁不掉
+         return !isRecipeDisabled(tool, id);
+@@ -385,8 +482,9 @@ public class HandMadeRecipePool {
+      */
+     public static List<Recipe<?>> applyFilter(ToolType tool, Level level, List<? extends Recipe<?>> recipes) {
+         Set<ResourceLocation> dataFilter = FILTER_MAP.get(tool);
+-        Set<ResourceLocation> kubeFilter = KUBEJS_FILTER_MAP.get(tool);
+-        Set<String> kubeModFilter = KUBEJS_MOD_FILTER_MAP.get(tool);
++        boolean kubeJsDisabled = isKubeJsDisabled();
++        Set<ResourceLocation> kubeFilter = kubeJsDisabled ? null : KUBEJS_FILTER_MAP.get(tool);
++        Set<String> kubeModFilter = kubeJsDisabled ? null : KUBEJS_MOD_FILTER_MAP.get(tool);
+ 
+         boolean hasDataFilter = dataFilter != null && !dataFilter.isEmpty();
+         boolean hasKubeFilter = kubeFilter != null && !kubeFilter.isEmpty();
