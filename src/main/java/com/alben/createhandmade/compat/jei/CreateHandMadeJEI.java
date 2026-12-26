@@ -344,11 +344,7 @@ public class CreateHandMadeJEI implements IModPlugin {
     private static List<RecipeHolder<Recipe<CraftingInput>>> collectCraftingGloveRecipes(
             HandMadeCraftingGloveRecipe.Mode mode) {
         List<RecipeHolder<Recipe<CraftingInput>>> result = new ArrayList<>();
-        Level level = Minecraft.getInstance().level;
-        if (level == null) {
-            return result;
-        }
-        for (RecipeHolder<?> holder : HandMadeRecipePool.getBaseRecipes(HandMadeTool.CRAFTING_GLOVE, level)) {
+        for (RecipeHolder<?> holder : JeiRecipeSource.craftingGlove()) {
             Object value = holder.value();
             if (!(value instanceof Recipe<?> recipe)) {
                 continue;

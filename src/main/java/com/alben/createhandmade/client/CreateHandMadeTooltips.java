@@ -42,6 +42,7 @@ public final class CreateHandMadeTooltips {
         register(ModItems.INFUSION_GUN, "infusion_gun");
         register(ModItems.BELLOWS, "bellows");
         register(ModItems.HAND_SAW, "hand_saw");
+        register(ModItems.CRAFTING_GLOVE, "crafting_glove");
     }
 
     private static void register(Item item, String path) {

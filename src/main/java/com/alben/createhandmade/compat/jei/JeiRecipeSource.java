@@ -5,6 +5,7 @@ import com.alben.createhandmade.bellows.BellowsFanTypes;
 import com.alben.createhandmade.compat.jei.display.BellowsCookingDisplay;
 import com.alben.createhandmade.compat.jei.display.BellowsExclusiveDisplay;
 import com.alben.createhandmade.recipe.HandMadeBellowsRecipe;
+import com.alben.createhandmade.recipe.HandMadeCraftingGloveRecipe;
 import com.alben.createhandmade.recipe.HandMadeFillingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipeFilters;
 import com.alben.createhandmade.recipe.HandMadeRecipeTypes;
@@ -12,6 +13,7 @@ import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.content.fluids.transfer.FillingInput;
+import com.zurrtum.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import com.zurrtum.create.content.kinetics.deployer.ItemApplicationRecipe;
 import com.zurrtum.create.content.processing.basin.BasinRecipe;
 import com.zurrtum.create.content.processing.recipe.ProcessingOutput;
@@ -24,6 +26,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -689,6 +692,55 @@ public final class JeiRecipeSource {
                 continue;
             }
             list.add((RecipeHolder) holder);
+        }
+        return list;
+    }
+
+    // ==================== 合成手套（v0.8.1） ====================
+
+    /**
+     * 合成手套的候选集：原版 {@code minecraft:crafting}（不含 Create 机械合成）、
+     * {@code create:mechanical_crafting}、以及本模组 L3 {@code create_hand_made:crafting_glove_recipe}。
+     *
+     * <p><b>为什么不能直接用 {@code HandMadeRecipePool.getBaseRecipes(CRAFTING_GLOVE, level)}：</b>
+     * 那个池子是服务端实现（26.1 起客户端拿不到 {@code RecipeManager}，见类注释），
+     * JEI 是纯客户端代码，调它只会拿到空列表。所以手套也照其它家族的做法，
+     * 从 JEI 的客户端同步快照里取。</p>
+     *
+     * <p><b>与游戏内匹配保持一致：</b>这里只做「按类型收全」+ L2 数据包过滤，不做
+     * automation / 烟花之类的手工限制（手套是手工工具，池子那边也不过滤），
+     * 「手动页 / 无动力页」的展示分堆留在 {@code CreateHandMadeJEI}。</p>
+     */
+    public static List<RecipeHolder<?>> craftingGlove() {
+        RecipeMap map = recipeMap();
+        if (map == RecipeMap.EMPTY) {
+            return List.of();
+        }
+        RecipeType<?> mechanicalType = AllRecipeTypes.MECHANICAL_CRAFTING;
+        RecipeType<?> l3Type = HandMadeRecipeTypes.CRAFTING_GLOVE_RECIPE.getType();
+        List<RecipeHolder<?>> list = new ArrayList<>();
+        for (RecipeHolder<?> holder : map.values()) {
+            if (!(holder.value() instanceof Recipe<?> recipe)) {
+                continue;
+            }
+            RecipeType<?> type = recipe.getType();
+            boolean keep;
+            if (type == RecipeType.CRAFTING) {
+                keep = recipe instanceof CraftingRecipe && !(recipe instanceof MechanicalCraftingRecipe);
+            } else if (type == mechanicalType) {
+                keep = recipe instanceof MechanicalCraftingRecipe;
+            } else if (type == l3Type) {
+                keep = recipe instanceof HandMadeCraftingGloveRecipe;
+            } else {
+                keep = false;
+            }
+            if (!keep) {
+                continue;
+            }
+            if (HandMadeRecipeFilters.isDisabled(HandMadeTool.CRAFTING_GLOVE, holder.id().identifier())) {
+                continue;
+            }
+            list.add(holder);
         }
         return list;
     }
