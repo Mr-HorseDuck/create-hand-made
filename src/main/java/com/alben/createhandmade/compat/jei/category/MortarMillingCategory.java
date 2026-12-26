@@ -55,6 +55,10 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
     private static final int OUTPUT_RIGHT_X = 152;
     private static final int OUTPUT_ROW_STEP = 19;
 
+    /** 研钵（32×32 缩放后）的左/上角：中心 58 与 JEI_SHADOW（中心 58）对齐。 */
+    private static final int MORTAR_X = 42;
+    private static final int MORTAR_Y = 8;
+
     /** 源：{@code AllRecipeTypes.MILLING} + L3 {@code HandMadeCrushingRecipe}（研钵那一支）。 */
     public static List<RecipeHolder<CreateSingleStackRollableRecipe>> getRecipes() {
         List<RecipeHolder<CreateSingleStackRollableRecipe>> list = new ArrayList<>();
@@ -115,6 +119,8 @@ public class MortarMillingCategory extends CreateCategory<RecipeHolder<CreateSin
         AllGuiTextures.JEI_SHADOW.render(graphics, 32, 40);
 
         // 研钵 + 捣杵：捣击动画（0.8.0），研钵本体用研钵纹理、杵按 20 tick 周期砸下。
-        AnimatedHandTool.drawMortar(graphics, getWidth() / 2f - 16, 8, 0, 2, false);
+        // x 对齐 JEI_SHADOW（32,40 起 52 宽，中心 58）而不是 getWidth()/2 - 16：
+        // 本页布局沿用 Create 26.1 MillingCategory（磨盘中心 56.5），右偏 30px 会明显脱位。
+        AnimatedHandTool.drawMortar(graphics, MORTAR_X, MORTAR_Y, 0, 2, false);
     }
 }

@@ -61,6 +61,10 @@ public class CrusherMortarCrushingCategory
     private static final int OUTPUT_TOTAL_WIDTH = 179;
     private static final int OUTPUT_START_OFFSET = 3;
 
+    /** 碾钵（32×32 缩放后）的左/上角：中心 81 与 JEI_DOWN_ARROW（72,7 起 18 宽，中心 81）对齐。 */
+    private static final int MORTAR_X = 65;
+    private static final int MORTAR_Y = 8;
+
     /**
      * 源：CRUSHING 在前、去重后的 MILLING 在后、最后并入手工 L3 粉碎配方。
      *
@@ -154,6 +158,7 @@ public class CrusherMortarCrushingCategory
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, 72, 7);
 
         // 碾钵 + 杵：捣击动画（0.8.0），crusher=true 换用碾钵那套纹理。
-        AnimatedHandTool.drawMortar(graphics, getWidth() / 2f - 16, 8, 0, 2, true);
+        // x 对齐 JEI_DOWN_ARROW（72,7 起 18 宽，中心 81）而不是 getWidth()/2 - 16（中心 88.5）。
+        AnimatedHandTool.drawMortar(graphics, MORTAR_X, MORTAR_Y, 0, 2, true);
     }
 }
