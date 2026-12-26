@@ -7,6 +7,7 @@
 `Failed to load level data or datapacks`（存档无损坏，只是配方加载中止）的问题：
 这三条「手工序列组装」配方暂时移除（批量加工附魔本身保留），配方加载恢复正常；同时修掉
 `HandMadeSequencedAssemblyRecipe` 解码期的 `Components not bound yet` 空指针。
+另修 JEI 里研钵 / 碾钵（含捣杵）画不出来的问题（`blit` 的 UV 参数顺序传反）。
 其余内容与 `0.8.0-beta` 相同（仍带 Patchouli 手册支持）；`0.8.0-beta` 的说明见
 `RELEASE-v0.8.0-beta-26.1.2.md`。
 
