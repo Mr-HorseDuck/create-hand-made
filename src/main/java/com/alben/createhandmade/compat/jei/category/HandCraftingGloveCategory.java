@@ -88,7 +88,17 @@ public class HandCraftingGloveCategory extends CreateCategory<RecipeHolder<Recip
 
     private final IRecipeType<RecipeHolder<Recipe<CraftingInput>>> recipeType;
     private final String titleKey;
-    private final IDrawable icon;
+    private final ItemLike secondaryIcon;
+    /**
+     * 图标必须<b>懒建</b>：{@code TwoIconRenderer} 的构造器里会 {@code new ItemStack(item)}，
+     * 而本类别实例是 {@code CreateHandMadeJEI} 的静态字段，在 JEI 的
+     * {@code FabricPluginFinder} 阶段就被构造 —— 那一刻 26.x 的物品组件还没 bind，
+     * {@code ItemStack} 构造器直接抛 {@code NullPointerException: Components not bound yet}，
+     * 冒出去变成 {@code ExceptionInInitializerError}，JEI 会把<b>整份插件</b>当坏的丢掉
+     * （表现为「本模组所有类别都不见了」）。放到 {@link #getIcon()} 里现建就没这个问题，
+     * 与 {@code HandSawCategory} 等老类别的写法一致。
+     */
+    private IDrawable icon;
 
     /**
      * @param recipeType    {@code ModJeiTypes.HAND_CRAFTING_GLOVE_MANUAL} / {@code ..._MOTORLESS}
@@ -99,7 +109,7 @@ public class HandCraftingGloveCategory extends CreateCategory<RecipeHolder<Recip
                                      String titleKey, ItemLike secondaryIcon) {
         this.recipeType = recipeType;
         this.titleKey = titleKey;
-        this.icon = new TwoIconRenderer(ModItems.CRAFTING_GLOVE, secondaryIcon.asItem());
+        this.secondaryIcon = secondaryIcon;
     }
 
     @Override
@@ -114,6 +124,9 @@ public class HandCraftingGloveCategory extends CreateCategory<RecipeHolder<Recip
 
     @Override
     public IDrawable getIcon() {
+        if (icon == null) {
+            icon = new TwoIconRenderer(ModItems.CRAFTING_GLOVE, secondaryIcon.asItem());
+        }
         return icon;
     }
 

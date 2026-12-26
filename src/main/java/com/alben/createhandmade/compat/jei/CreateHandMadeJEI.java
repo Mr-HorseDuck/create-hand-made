@@ -20,8 +20,6 @@ import com.alben.createhandmade.compat.jei.category.PointerApplicationCategory;
 import com.alben.createhandmade.compat.jei.category.StirringStaffMixingCategory;
 import com.alben.createhandmade.item.ModItems;
 import com.alben.createhandmade.recipe.HandMadeCraftingGloveRecipe;
-import com.alben.createhandmade.recipe.HandMadeRecipePool;
-import com.alben.createhandmade.recipe.HandMadeTool;
 import com.zurrtum.create.AllBlocks;
 import com.zurrtum.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import mezz.jei.api.IModPlugin;
@@ -31,7 +29,6 @@ import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
-import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -39,7 +36,6 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
-import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -344,11 +340,7 @@ public class CreateHandMadeJEI implements IModPlugin {
     private static List<RecipeHolder<Recipe<CraftingInput>>> collectCraftingGloveRecipes(
             HandMadeCraftingGloveRecipe.Mode mode) {
         List<RecipeHolder<Recipe<CraftingInput>>> result = new ArrayList<>();
-        Level level = Minecraft.getInstance().level;
-        if (level == null) {
-            return result;
-        }
-        for (RecipeHolder<?> holder : HandMadeRecipePool.getBaseRecipes(HandMadeTool.CRAFTING_GLOVE, level)) {
+        for (RecipeHolder<?> holder : JeiRecipeSource.craftingGlove()) {
             Object value = holder.value();
             if (!(value instanceof Recipe<?> recipe)) {
                 continue;
