@@ -35,6 +35,7 @@ public final class ModCreativeModeTabs {
                 output.accept(ModItems.INFUSION_GUN);
                 output.accept(ModItems.BELLOWS);
                 output.accept(ModItems.HAND_SAW);
+                output.accept(ModItems.CRAFTING_GLOVE);
 
                 // 「批量加工」附魔书 1~3 级：附魔本身是宝藏附魔（附魔台不出），
                 // 正常获取靠 /enchant 与铁砧，这里给整合包作者和测试者一个直接入口。

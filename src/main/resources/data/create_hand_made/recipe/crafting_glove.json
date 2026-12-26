@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:leather",
+    "minecraft:leather",
+    "minecraft:leather",
+    "create:andesite_alloy"
+  ],
+  "result": {
+    "id": "create_hand_made:crafting_glove",
+    "count": 1
+  }
+}

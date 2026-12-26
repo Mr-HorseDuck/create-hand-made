@@ -1,7 +1,10 @@
 package com.alben.createhandmade.recipe;
 
+import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.ServerConfig;
 import com.zurrtum.create.AllRecipeTypes;
 import com.zurrtum.create.content.fluids.transfer.FillingRecipe;
+import com.zurrtum.create.content.kinetics.crafter.MechanicalCraftingRecipe;
 import com.zurrtum.create.content.kinetics.crusher.CrushingRecipe;
 import com.zurrtum.create.content.kinetics.deployer.ItemApplicationRecipe;
 import com.zurrtum.create.content.kinetics.millstone.MillingRecipe;
@@ -54,16 +57,34 @@ public final class HandMadeRecipePool {
                     case STIRRING_STAFF_AUTO_BREWING -> collectStirringStaffAutoBrewing(level);
                     case POINTER -> collectPointer(level);
                     case INFUSION_GUN -> collectInfusionGun(level);
+                    case CRAFTING_GLOVE -> collectCraftingGlove(level);
                 };
 
         if (level != null) {
             collectExclusiveRecipes(tool, level, base);
         }
 
+        int beforeAppend = base.size();
         base = HandMadeRecipeRegistry.appendExclusive(tool, base);
+        int beforeFilter = base.size();
         base.removeIf(holder -> !isSequencedStep(holder)
                 && HandMadeRecipeFilters.isDisabled(tool, holder.id().identifier()));
+        verboseRecipe("getBaseRecipes " + tool + ": collected=" + beforeAppend
+                + ", afterExclusive=" + beforeFilter + ", afterL2Filter=" + base.size());
+        CreateHandMade.debug("getBaseRecipes {}: {} -> {} (L2 filter {} -> {})",
+                tool, beforeAppend, base.size(), beforeFilter, base.size());
         return prioritizeSequencedSteps(base);
+    }
+
+    /** 配方查询详细日志，仅当 {@code debug.verbose_recipe = true} 时输出。 */
+    private static void verboseRecipe(String message) {
+        try {
+            if (ServerConfig.INSTANCE.debugVerboseRecipe.get()) {
+                CreateHandMade.LOGGER.info("[HandMade-Debug] {}", message);
+            }
+        } catch (Throwable ignored) {
+            // 配置未加载：静默
+        }
     }
 
     /**
@@ -299,6 +320,51 @@ public final class HandMadeRecipePool {
         List<RecipeHolder<?>> result = new ArrayList<>();
         for (RecipeHolder<?> holder : recipesOfType(level, AllRecipeTypes.FILLING)) {
             if (holder.value() instanceof FillingRecipe) {
+                result.add(holder);
+            }
+        }
+        return result;
+    }
+
+    // ==================== 合成手套 ====================
+
+    /**
+     * 合成手套 · 网格合成。
+     *
+     * <p><b>与 Create 动力合成器（Mechanical Crafter）的对应关系：</b>Create 的合成器按
+     * 「先 {@code RecipeType.CRAFTING}（原版有序/无序），再 {@code create:mechanical_crafting}」
+     * 两段查配方，本方法按同样的顺序返回候选，所以“同一份摆法同时命中两类配方时谁先被选中”
+     * 与 Create 一致。</p>
+     *
+     * <p><b>烟花限制 &amp; automation 过滤不做：</b>那两步是 Create 给机器留的出口，手套是手工
+     * 工具，和 JEI 展示的候选集保持一致更有用 —— 与 {@link #collectPressHammerAutoSquare} 的取舍相同。</p>
+     *
+     * <p><b>独占（L3）配方：</b>{@link HandMadeRecipeTypes#CRAFTING_GLOVE_RECIPE} 类型下的
+     * {@link HandMadeCraftingGloveRecipe} 在最后追加 —— 它们与原版/Create 配方一样进同一个
+     * 候选集，但 Create 的机器永远读不到。</p>
+     */
+    private static List<RecipeHolder<?>> collectCraftingGlove(Level level) {
+        List<RecipeHolder<?>> result = new ArrayList<>();
+
+        // ① 原版有序 / 无序（含其它模组写进 minecraft:crafting 的配方）
+        for (RecipeHolder<?> holder : recipesOfType(level, RecipeType.CRAFTING)) {
+            if (holder.value() instanceof CraftingRecipe && !(holder.value() instanceof MechanicalCraftingRecipe)) {
+                result.add(holder);
+            }
+        }
+
+        // ② Create 机械合成配方（create:mechanical_crafting）
+        for (RecipeHolder<?> holder : recipesOfType(level, AllRecipeTypes.MECHANICAL_CRAFTING)) {
+            if (holder.value() instanceof MechanicalCraftingRecipe) {
+                result.add(holder);
+            }
+        }
+
+        // ③ L3 独占（create_hand_made:crafting_glove_recipe）
+        //    不走 supportsExclusiveRecipes（那份清单管的是 tool_recipe 的 tool 字段）；
+        //    本类型自己有独立的 RecipeType，所以在这里按 type 收。
+        for (RecipeHolder<?> holder : recipesOfType(level, HandMadeRecipeTypes.CRAFTING_GLOVE_RECIPE.getType())) {
+            if (holder.value() instanceof HandMadeCraftingGloveRecipe) {
                 result.add(holder);
             }
         }

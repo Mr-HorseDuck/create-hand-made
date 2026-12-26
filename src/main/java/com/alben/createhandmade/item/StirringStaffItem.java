@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.network.PressParticlesPacket;
 import com.alben.createhandmade.network.PressParticlesPacket.ParticleStyle;
@@ -176,6 +177,7 @@ public class StirringStaffItem extends Item {
 
         if (any) {
             stack.hurtAndBreak(1, entity, entity.getUsedItemHand());
+            ToolUseEvents.post(HandMadeTool.STIRRING_STAFF, level, pos, stack, ItemStack.EMPTY);
 
             // 完成音“保底”：本件窗口 = [phase - (duration - 1), phase]，
             // 最后一个 tick 已被 onUseTick 让位给这一声 ⇒ 只统计到 phase - 1。

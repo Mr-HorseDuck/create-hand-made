@@ -1,6 +1,7 @@
 package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ModDataComponents;
+import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
@@ -155,6 +156,9 @@ public class CrusherMortarItem extends Item {
 
         stack.remove(ModDataComponents.MORTAR_CONTENTS);
         stack.hurtAndBreak(1, entity, entity.getUsedItemHand());
+        if (recipe != null) {
+            ToolUseEvents.post(HandMadeTool.CRUSHER_MORTAR, level, entity.blockPosition(), stack, ItemStack.EMPTY);
+        }
 
         // 本件一次捶捣音都没真的响过才补（音效/音量/音调与周期音完全一致）
         boolean cycleSoundPlayed = phase >= 0 && CycleSoundWindow.hasCycleTick(
@@ -266,7 +270,7 @@ public class CrusherMortarItem extends Item {
      * {@link HandMadeTool#CRUSHER_MORTAR} 列表已经把 CRUSHING 全部排在前面、MILLING 全部排在后面。</p>
      */
     @Nullable
-    private static RecipeHolder<?> findRecipe(Level level, ItemStack input) {
+    public static RecipeHolder<?> findRecipe(Level level, ItemStack input) {
         SingleRecipeInput recipeInput = new SingleRecipeInput(input);
 
         for (RecipeHolder<?> holder : HandMadeRecipePool.getBaseRecipes(HandMadeTool.CRUSHER_MORTAR, level)) {

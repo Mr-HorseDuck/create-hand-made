@@ -61,7 +61,7 @@ final class FluidLayerRenderer implements SpecialModelRenderer<FluidStack> {
             return;
         }
 
-        float fill = Math.min(1.0F, argument.getAmount() / (float) InfusionGunContents.CAPACITY);
+        float fill = Math.min(1.0F, argument.getAmount() / (float) InfusionGunContents.capacity());
         if (fill <= 0.0F) {
             return;
         }

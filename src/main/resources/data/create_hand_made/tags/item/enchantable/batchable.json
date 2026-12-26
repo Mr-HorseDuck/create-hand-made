@@ -8,6 +8,7 @@
     "create_hand_made:stirring_staff",
     "create_hand_made:infusion_gun",
     "create_hand_made:bellows",
-    "create_hand_made:pointer"
+    "create_hand_made:pointer",
+    "create_hand_made:crafting_glove"
   ]
 }

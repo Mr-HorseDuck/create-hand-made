@@ -16,6 +16,21 @@ public final class HandMadeRecipeFilters {
     private static final Map<HandMadeTool, Set<Identifier>> DATAPACK_BY_ID = new ConcurrentHashMap<>();
     private static final Map<HandMadeTool, Set<String>> DATAPACK_BY_MOD = new ConcurrentHashMap<>();
 
+    /**
+     * 过滤表版本号：任何过滤增删、数据包重载或脚本重载都会 +1。
+     * 上层缓存（手锯切削配方）把它作为失效条件之一。
+     */
+    private static volatile int revision;
+
+    /** 当前过滤表版本号。 */
+    public static int revision() {
+        return revision;
+    }
+
+    private static void bumpRevision() {
+        revision++;
+    }
+
     private HandMadeRecipeFilters() {
     }
 
@@ -27,14 +42,19 @@ public final class HandMadeRecipeFilters {
     public static void clearDataPack() {
         DATAPACK_BY_ID.clear();
         DATAPACK_BY_MOD.clear();
+        bumpRevision();
     }
 
     public static void disableFromDataPack(HandMadeTool tool, Identifier recipeId) {
-        DATAPACK_BY_ID.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(recipeId);
+        if (DATAPACK_BY_ID.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(recipeId)) {
+            bumpRevision();
+        }
     }
 
     public static void disableByModFromDataPack(HandMadeTool tool, String modId) {
-        DATAPACK_BY_MOD.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(modId);
+        if (DATAPACK_BY_MOD.computeIfAbsent(tool, key -> ConcurrentHashMap.newKeySet()).add(modId)) {
+            bumpRevision();
+        }
     }
 
     public static boolean isDisabled(HandMadeTool tool, Identifier recipeId) {

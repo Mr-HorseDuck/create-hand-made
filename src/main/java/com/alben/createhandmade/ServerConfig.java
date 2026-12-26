@@ -43,6 +43,13 @@ public final class ServerConfig {
     public final BoolValue enableTreeFelling = new BoolValue("tools.hand_saw.enable_tree_felling", true);
     public final IntValue handSawWindupTicks = new IntValue("tools.hand_saw.windup_ticks", 10, 0, 100);
     public final IntValue handSawVibrateTicks = new IntValue("tools.hand_saw.vibrate_ticks", 20, 1, 200);
+    /**
+     * 0.8.1 新增：手锯切削时是否整组加工（对应 Create 的 {@code recipes.bulkCutting}）。
+     *
+     * <p>默认 false —— 份数由批量加工附魔决定（2/4/8）；true 时一次切掉整摞副手原料（耐久仍只扣 1）。</p>
+     */
+    public final BoolValue handSawProcessFullStack =
+            new BoolValue("tools.hand_saw.process_full_stack", false);
 
     // ===================== 研钵 =====================
     public final IntValue mortarWindupTicks = new IntValue("tools.mortar.windup_ticks", 10, 0, 100);
@@ -69,9 +76,44 @@ public final class ServerConfig {
     public final IntValue pressHammerChargeTicks = new IntValue("tools.press_hammer.charge_ticks", 16, 1, 200);
     public final IntValue pressHammerChargeWindowTicks =
             new IntValue("tools.press_hammer.charge_window_ticks", 20, 1, 200);
+    /** 0.8.1 新增：蓄力暴击伤害百分比（100 = 不加成，150 = 1.5 倍）。 */
+    public final IntValue pressHammerCritDamagePercent =
+            new IntValue("tools.press_hammer.crit_damage_percent", 150, 100, 500);
+    /**
+     * 0.8.1 新增：冲压锤是否整组加工（工作盆与置物台/传送带都适用；对应 Create 的
+     * {@code recipes.bulkPressing}）。默认 false —— 份数由批量加工附魔决定。
+     */
+    public final BoolValue pressHammerProcessFullStack =
+            new BoolValue("tools.press_hammer.process_full_stack", false);
+
+    // ===================== 合成手套 =====================
+    /** 0.8.1 新增：合成手套蓄力门槛（按住多少 tick 才触发一次网格合成）。 */
+    public final IntValue craftingGloveChargeTicks =
+            new IntValue("tools.crafting_glove.charge_ticks", 16, 1, 200);
+    /** 0.8.1 新增：合成手套一次扫描的连通置物台上限。 */
+    public final IntValue craftingGloveMaxDepots =
+            new IntValue("tools.crafting_glove.max_depots", 256, 1, 4096);
 
     // ===================== 风箱 =====================
     public final IntValue bellowsChargeTicks = new IntValue("tools.bellows.charge_ticks", 16, 1, 200);
+    /** 0.8.1 新增：风箱对着生物吹风时的基础推力（随距离衰减，0 = 不推）。 */
+    public final IntValue bellowsPushStrength =
+            new IntValue("tools.bellows.push_strength", 5, 0, 20);
+    /** 0.8.1 新增：鼓风（blasting）点燃生物的秒数。 */
+    public final IntValue bellowsBlastIgniteSeconds =
+            new IntValue("tools.bellows.blast_ignite_seconds", 6, 0, 30);
+    /** 0.8.1 新增：烟熏（smoking）点燃生物的秒数。 */
+    public final IntValue bellowsSmokeIgniteSeconds =
+            new IntValue("tools.bellows.smoke_ignite_seconds", 2, 0, 30);
+    /** 0.8.1 新增：缠魂（haunting）给生物的失明/缓慢持续秒数。 */
+    public final IntValue bellowsHauntingSeconds =
+            new IntValue("tools.bellows.haunting_seconds", 3, 0, 30);
+    /**
+     * 0.8.1 新增：风箱是否只用 Create 原版 4 种鼓风（blasting / smoking / haunting / splashing）。
+     * true 时忽略一切第三方鼓风兼容（自动发现的触媒与数据包条目都不再解析）。
+     */
+    public final BoolValue bellowsVanillaFanOnly =
+            new BoolValue("tools.bellows.vanilla_fan_only", false);
     /**
      * 0.8.0 新增：对着<b>掉落物</b>吹时，是否一口气把整摞都加工掉。
      *
@@ -97,6 +139,9 @@ public final class ServerConfig {
     // ===================== 灌注枪 =====================
     public final IntValue infusionGunLongPressThreshold =
             new IntValue("tools.infusion_gun.long_press_threshold", 8, 0, 100);
+    /** 0.8.1 新增：灌注枪最多能装多少 mB 流体。 */
+    public final IntValue infusionGunCapacity =
+            new IntValue("tools.infusion_gun.capacity", 1000, 100, 8000);
     public final IntValue infusionGunExtractIntervalTicks =
             new IntValue("tools.infusion_gun.extract_interval_ticks", 8, 1, 100);
     /**
@@ -106,6 +151,31 @@ public final class ServerConfig {
      */
     public final BoolValue infusionGunClearOnSneak =
             new BoolValue("tools.infusion_gun.clear_on_sneak", true);
+
+    // ===================== 调试（0.8.1） =====================
+    /** 调试日志总开关；打开后 {@code [HandMade-Debug]} 日志以 INFO 输出。 */
+    public final BoolValue debugEnabled = new BoolValue("debug.enable_debug", false);
+    /** 配方查询详细日志：逐次输出配方池的查询与过滤数量统计。 */
+    public final BoolValue debugVerboseRecipe = new BoolValue("debug.verbose_recipe", false);
+
+    // ===================== 对外 API（0.8.1） =====================
+    /** 加工成功时是否发 {@code HandMadeToolUsedEvent}（默认 true）。 */
+    public final BoolValue apiFireToolUsedEvents = new BoolValue("api.fire_tool_used_events", true);
+
+    // ===================== 配方查看器兼容（0.8.1） =====================
+    /** 是否向 JEI 注册本模组的配方分类与配方（默认 true）。 */
+    public final BoolValue compatEnableJei = new BoolValue("compat.enable_jei", true);
+
+    // ===================== 批量加工附魔的来源（0.8.1） =====================
+    /** 允许批量加工附魔在附魔台刷出（默认 true）。 */
+    public final BoolValue batchCraftingEnchantingTable =
+            new BoolValue("batch_crafting.enchanting_table", true);
+    /** 允许批量加工附魔书出现在宝箱战利品里（默认 true）。 */
+    public final BoolValue batchCraftingChestLoot =
+            new BoolValue("batch_crafting.chest_loot", true);
+    /** 允许批量加工附魔作为图书管理员的随机交易（默认 true）。 */
+    public final BoolValue batchCraftingVillagerTrades =
+            new BoolValue("batch_crafting.villager_trades", true);
 
     private ServerConfig() {
         // 字段初始化时已把各值登记进 ALL_VALUES
