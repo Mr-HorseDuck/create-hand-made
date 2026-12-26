@@ -68,15 +68,40 @@ public class BellowsItem extends Item {
 
     // 蓄力门槛已移到 ServerConfig（tools.bellows.charge_ticks），运行时读 —— 见 releaseUsing()。
 
-    /** 熔炼：着火时长（比烟熏长，参考鼓风 10 秒略缩短） */
-    private static final int BLASTING_FIRE_TICKS = 120; // 6 秒
-    /** 烟熏：着火时长（参考鼓风 2 秒） */
-    private static final int SMOKING_FIRE_TICKS = 40;   // 2 秒
-    /** 缠魂：失明 + 缓慢时长 */
-    private static final int HAUNTING_EFFECT_TICKS = 60; // 3 秒
+    /**
+     * 推力基础强度的兜底值；实际值读 {@code tools.bellows.push_strength}。
+     * 配置未加载时（早期调用）回落到它。
+     */
+    private static final double DEFAULT_PUSH_BASE = 5;
 
-    /** 推力基础强度（会按距离衰减） */
-    private static final double PUSH_BASE = 5;
+    private static double pushBase() {
+        try {
+            return ServerConfig.INSTANCE.bellowsPushStrength.get();
+        } catch (Throwable t) {
+            return DEFAULT_PUSH_BASE;
+        }
+    }
+
+    /** 熔炼 / 烟熏的着火秒数（0 表示不点燃）；读配置，未加载时回落默认值。 */
+    private static int igniteSeconds(boolean blasting, int fallbackSeconds) {
+        try {
+            int seconds = blasting
+                    ? ServerConfig.INSTANCE.bellowsBlastIgniteSeconds.get()
+                    : ServerConfig.INSTANCE.bellowsSmokeIgniteSeconds.get();
+            return Math.max(0, seconds);
+        } catch (Throwable t) {
+            return fallbackSeconds;
+        }
+    }
+
+    /** 缠魂（失明 + 缓慢）的时长（tick）；读配置秒数 × 20，未加载时兜底 3 秒。 */
+    private static int hauntingTicks() {
+        try {
+            return Math.max(0, ServerConfig.INSTANCE.bellowsHauntingSeconds.get()) * 20;
+        } catch (Throwable t) {
+            return 3 * 20;
+        }
+    }
 
     /**
      * 射线相关的最大有效距离（格）。
@@ -421,7 +446,7 @@ public class BellowsItem extends Item {
 
         // 距离衰减：越远推力越弱
         double distance = Math.max(1.0, entity.position().distanceTo(origin));
-        double pushStrength = PUSH_BASE / distance;
+        double pushStrength = pushBase() / distance;
 
         // 蹲下减半（参考鼓风）
         if (entity.isShiftKeyDown()) {
@@ -454,23 +479,15 @@ public class BellowsItem extends Item {
         }
 
         if (BellowsFanTypes.BLASTING.equals(typeId)) {
-            // 熔炼：着火 6 秒 + 4 伤害
+            // 熔炼：4 伤害（着火时长由 applyConfiguredStandardEffect 按配置覆盖）
             if (!entity.fireImmune()) {
-                entity.igniteForSeconds(BLASTING_FIRE_TICKS / 20f);
                 entity.hurtServer(serverLevel, AllDamageSources.get(level).fan_lava, 4);
             }
         } else if (BellowsFanTypes.HAUNTING.equals(typeId)) {
-            // 缠魂：失明 + 缓慢 3 秒
-            if (entity instanceof LivingEntity living) {
-                living.addEffect(new MobEffectInstance(
-                        MobEffects.BLINDNESS, HAUNTING_EFFECT_TICKS, 0, false, false));
-                living.addEffect(new MobEffectInstance(
-                        MobEffects.SLOWNESS, HAUNTING_EFFECT_TICKS, 1, false, false));
-            }
+            // 缠魂：失明 + 缓慢由 applyConfiguredStandardEffect 按配置施加（0 秒时清除）
         } else if (BellowsFanTypes.SMOKING.equals(typeId)) {
-            // 烟熏：着火 2 秒 + 2 伤害
+            // 烟熏：2 伤害（着火时长由 applyConfiguredStandardEffect 按配置覆盖）
             if (!entity.fireImmune()) {
-                entity.igniteForSeconds(SMOKING_FIRE_TICKS / 20f);
                 entity.hurtServer(serverLevel, AllDamageSources.get(level).fan_fire, 2);
             }
         } else if (BellowsFanTypes.SPLASHING.equals(typeId)) {
@@ -489,6 +506,44 @@ public class BellowsItem extends Item {
                         SoundEvents.GENERIC_EXTINGUISH_FIRE,
                         SoundSource.NEUTRAL, 0.7F,
                         1.6F + (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.4F);
+            }
+        }
+
+        // 覆盖 Create 原版三类的「燃烧秒数 / 缠魂秒数」为可配置值（对齐上游 0.8.1）
+        applyConfiguredStandardEffect(resolveType(typeId), entity);
+    }
+
+    /**
+     * 把 Create 原版三类的「燃烧秒数 / 缠魂秒数」改成可配置值。
+     *
+     * <p>本移植的 {@link #applyFanEffect} 是上游 {@code applyEntityEffectNow} 的等价物：
+     * 先按类型施加伤害/效果，再调用这里只<b>覆盖时长</b>——伤害、转化、治疗等其它效果仍由
+     * Create 决定。配置为 0 时清除对应效果（与 1.20.1 分支的硬编码替换语义一致）。</p>
+     */
+    private static void applyConfiguredStandardEffect(@Nullable FanProcessingType type, Entity entity) {
+        if (type == null) {
+            return;
+        }
+        Identifier id = getTypeId(type);
+        if (id == null) {
+            return;
+        }
+        if (BellowsFanTypes.BLASTING.equals(id)) {
+            if (!entity.fireImmune()) {
+                entity.setRemainingFireTicks(igniteSeconds(true, 6) * 20);
+            }
+        } else if (BellowsFanTypes.SMOKING.equals(id)) {
+            if (!entity.fireImmune()) {
+                entity.setRemainingFireTicks(igniteSeconds(false, 2) * 20);
+            }
+        } else if (BellowsFanTypes.HAUNTING.equals(id) && entity instanceof LivingEntity living) {
+            int ticks = hauntingTicks();
+            if (ticks <= 0) {
+                living.removeEffect(MobEffects.BLINDNESS);
+                living.removeEffect(MobEffects.SLOWNESS);
+            } else {
+                living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, ticks, 0, false, false));
+                living.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, ticks, 1, false, false));
             }
         }
     }
@@ -590,6 +645,19 @@ public class BellowsItem extends Item {
             return new RecipeHolder<>(holder.id(), recipe);
         }
         return null;
+    }
+
+    /**
+     * 判断某个物品能否被指定鼓风类型加工。用来区分"原料"和"产物"。
+     * L3 优先，L1 兜底，和 {@link #applyToTarget} 内部逻辑一致。
+     */
+    public static boolean canProcess(Level level, ItemStack item, FanProcessingType type) {
+        if (level == null || item == null || item.isEmpty() || type == null) return false;
+        ItemStack single = item.copyWithCount(1);
+        // 类型 id：从注册表反查；查不到（例如第三方自造、未注册的 type）就没有 L3 可查，直接走 L1
+        Identifier typeId = getTypeId(type);
+        if (typeId != null && findL3BellowsRecipe(level, single, typeId) != null) return true;
+        return type.canProcess(single, level);
     }
 
     /**
@@ -796,17 +864,46 @@ public class BellowsItem extends Item {
      * @param pickedOut 长度 1 的数组，回填真正采用的类型（供调用方决定粒子 / 音效 / 网络包）
      * @return 是否真的加工了物品
      */
-    private static boolean applyToTarget(Level level, BlockPos pos, List<Identifier> candidateIds,
-                                         @Nullable Identifier preferred, FanProcessingType[] pickedOut) {
+    public static boolean applyToTarget(Level level, BlockPos pos, List<Identifier> candidateIds,
+                                        @Nullable Identifier preferred, FanProcessingType[] pickedOut) {
         return applyToTarget(level, pos, candidateIds, preferred, pickedOut, 1);
+    }
+
+    /**
+     * 只读判定：传送带 / 置物台那一格上是否至少有一件能被候选类型加工的物品。
+     *
+     * <p>和 {@link #applyToTarget} 用同一套选型（{@link #selectBestType}）与
+     * "已被同类型加工过就不再加工"的口径，但不调用 {@code process()}、不改物品、不播粒子。</p>
+     */
+    public static boolean canApply(Level level, BlockPos pos, List<Identifier> candidateIds,
+                                   @Nullable Identifier preferred) {
+        TransportedItemStackHandlerBehaviour handler =
+                BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
+        if (handler == null) return false;
+
+        boolean[] can = {false};
+        handler.handleProcessingOnAllItems(item -> {
+            if (can[0]) return TransportedResult.doNothing();
+            ItemStack stack = item.stack;
+            if (stack.isEmpty()) return TransportedResult.doNothing();
+
+            ItemStack single = stack.copyWithCount(1);
+            BestMediaType best = selectBestType(level, single, candidateIds, preferred);
+            if (best == null || item.processedBy == best.type()) {
+                return TransportedResult.doNothing();
+            }
+            can[0] = true;
+            return TransportedResult.doNothing();
+        });
+        return can[0];
     }
 
     /**
      * @param batchLimit 这一口最多吃几个（「批量加工」附魔给的份数）；1 = 原来的"一口一个"。
      */
-    private static boolean applyToTarget(Level level, BlockPos pos, List<Identifier> candidateIds,
-                                         @Nullable Identifier preferred, FanProcessingType[] pickedOut,
-                                         int batchLimit) {
+    public static boolean applyToTarget(Level level, BlockPos pos, List<Identifier> candidateIds,
+                                        @Nullable Identifier preferred, FanProcessingType[] pickedOut,
+                                        int batchLimit) {
         TransportedItemStackHandlerBehaviour handler =
                 BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
         if (handler == null) {
@@ -868,6 +965,24 @@ public class BellowsItem extends Item {
                 // 去掉"输入容器的空壳"（例如龙+ 冷冻把水桶冻成细雪桶时附带的空桶）
                 allResults.addAll(dropContainerRemainder(single, results));
             }
+            // ★ 选中了类型、但**什么也没产出** ⇒ 当作"没加工"处理，直接 doNothing。
+            //
+            //   与 Create 原版对齐：`FanProcessing.canProcess` 为假的物品，空气流根本不碰它
+            //   （不消耗、不销毁、不报成功）。
+            //
+            //   为什么会出现"选中了却空结果"：
+            //     Create 的 `BlastingType.canProcess` 对任何**非抗火**物品都返回 true
+            //     （它的语义是"能烧"），而 `process()` 对烧不出东西的物品返回的是
+            //     `Collections.emptyList()` 而**不是** null —— 于是 selectBestType 会选中
+            //     blasting，results 非 null 但为空。
+            //
+            //   改之前这里会 `success = true` 并按 times 扣数量 ⇒ 原料凭空消失、无产物。
+            //   现在既不算成功，也不扣输入：物品原样留在台上。
+            //   （"烧掉"只发生在**实体/掉落物**路径：那边走 type.affectEntity 给实体上
+            //     remainingFireTicks —— 置物台上的物品不是实体，没有这个概念。）
+            if (allResults.stream().allMatch(ItemStack::isEmpty)) {
+                return TransportedResult.doNothing();
+            }
 
             success[0] = true;
             if (pickedOut.length > 0) {
@@ -891,21 +1006,14 @@ public class BellowsItem extends Item {
 
             best.type().spawnProcessingParticles(level, handler.getWorldPositionOf(item));
 
-            if (outputs.isEmpty()) {
-                if (left.isEmpty()) {
-                    return TransportedResult.removeItem();
-                }
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertTo(leftStack);
-            } else {
-                if (left.isEmpty()) {
-                    return TransportedResult.convertTo(outputs);
-                }
-                TransportedItemStack leftStack = item.copy();
-                leftStack.stack = left;
-                return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
+            // 走到这里 outputs 一定非空（上面"全空 ⇒ doNothing"已经拦掉），
+            // 所以只剩"有产物"这一种情况；旧的 outputs.isEmpty() 分支已不可达，去掉。
+            if (left.isEmpty()) {
+                return TransportedResult.convertTo(outputs);
             }
+            TransportedItemStack leftStack = item.copy();
+            leftStack.stack = left;
+            return TransportedResult.convertToAndLeaveHeld(outputs, leftStack);
         });
 
         return success[0];
@@ -1183,7 +1291,9 @@ public class BellowsItem extends Item {
         List<ItemStack> filtered = new ArrayList<>(results.size());
         boolean dropped = false;
         for (ItemStack stack : results) {
-            if (!dropped && !stack.isEmpty() && ItemStack.isSameItem(stack, rem)) {
+            // ★ 比组件（不只比物品）：一个"同物品但组件不同"的合法产物
+            //   不能被当成容器空壳丢掉。
+            if (!dropped && !stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, rem)) {
                 dropped = true;
                 continue;
             }

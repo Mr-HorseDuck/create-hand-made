@@ -2,6 +2,7 @@ package com.alben.createhandmade.item;
 
 import com.alben.createhandmade.ModDataComponents;
 import com.alben.createhandmade.ServerConfig;
+import com.alben.createhandmade.api.ToolUseEvents;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.recipe.HandMadeCrushingRecipe;
 import com.alben.createhandmade.recipe.HandMadeRecipePool;
@@ -197,6 +198,9 @@ public class MortarItem extends Item {
 
         stack.remove(ModDataComponents.MORTAR_CONTENTS);
         stack.hurtAndBreak(1, entity, entity.getUsedItemHand());
+        if (recipe != null) {
+            ToolUseEvents.post(HandMadeTool.MORTAR, level, entity.blockPosition(), stack, ItemStack.EMPTY);
+        }
 
         boolean cycleSoundPlayed = phase >= 0 && CycleSoundWindow.hasCycleTick(
                 phase - (duration - 1), phase - 1, cycle, slamTick(cycle));
@@ -295,7 +299,7 @@ public class MortarItem extends Item {
     // ================= 配方查找：走统一配方池 =================
 
     @Nullable
-    static RecipeHolder<?> findMillingRecipe(Level level, SingleRecipeInput recipeInput) {
+    public static RecipeHolder<?> findMillingRecipe(Level level, SingleRecipeInput recipeInput) {
         for (RecipeHolder<?> holder : HandMadeRecipePool.getBaseRecipes(HandMadeTool.MORTAR, level)) {
             if (holder.value() instanceof HandMadeCrushingRecipe exclusive) {
                 if (exclusive.getTool() != HandMadeTool.MORTAR) {

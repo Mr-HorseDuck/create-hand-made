@@ -1,0 +1,23 @@
+{
+  "name": "1.21.1 NeoForge",
+  "category": "create_hand_made:mods",
+  "icon": "minecraft:fox_spawn_egg",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "前置",
+      "text": "$(l)Create$() 6.0.10+$(br)$(l)NeoForge$() 21.1.250+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "可选依赖",
+      "text": "$(l)JEI$() 19.0.0+$(br)$(l)KubeJS$() 2101.7.0+$(br)$(l)KubeJS Create$() 2101.3.1+$(br)$(l)Patchouli$() 1.21.1-93+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "各可选模组的作用",
+      "text": "$(li)$(l)JEI$()：各手搓工具的配方页面$(li)$(l)KubeJS$() + $(l)KubeJS Create$()：脚本配方与概率产物$(li)$(l)Patchouli$()：这本手册$(br2)本分支没有需要额外安装的附属模组。"
+    }
+  ]
+}

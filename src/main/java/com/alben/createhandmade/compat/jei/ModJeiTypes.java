@@ -12,6 +12,8 @@ import com.zurrtum.create.foundation.recipe.CreateRecipe;
 import com.zurrtum.create.foundation.recipe.CreateSingleStackRollableRecipe;
 import mezz.jei.api.recipe.types.IRecipeType;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
@@ -171,6 +173,23 @@ public final class ModJeiTypes {
      */
     public static final IRecipeType<RecipeHolder<HandMadeSequencedAssemblyRecipe>> HAND_SEQUENCED_ASSEMBLY =
             holderType("hand_sequenced_assembly");
+
+    /**
+     * 合成手套 · 手动合成（0.8.1）：原版 {@code minecraft:crafting} + 本模组 L3
+     * {@code crafting_glove_recipe} 里 {@code mode = manual} 的那些。
+     *
+     * <p><b>为什么泛型是 {@code Recipe<CraftingInput>} 而不是上游的 {@code CraftingRecipe}：</b>
+     * 26.1 的 Create Fly 里 {@code MechanicalCraftingRecipe}（无动力页的配方）<b>不实现</b>
+     * {@link CraftingRecipe}（javap：{@code implements CreateRecipe<CraftingInput>}），
+     * 它和 {@link CraftingRecipe} 的唯一公共父类型就是 {@code Recipe<CraftingInput>}。
+     * 两个页共用 {@code HandCraftingGloveCategory}，所以泛型取公共父类型。</p>
+     */
+    public static final IRecipeType<RecipeHolder<Recipe<CraftingInput>>> HAND_CRAFTING_GLOVE_MANUAL =
+            holderType("hand_crafting_glove_manual");
+
+    /** 合成手套 · 无动力合成（0.8.1）：{@code create:mechanical_crafting} + L3 {@code mode = motorless}。 */
+    public static final IRecipeType<RecipeHolder<Recipe<CraftingInput>>> HAND_CRAFTING_GLOVE_MOTORLESS =
+            holderType("hand_crafting_glove_motorless");
 
     /**
      * 风箱 · 第三方类型独占（v2 新增）：{@code bellows_recipe} 里 {@code fan_type} 既不是

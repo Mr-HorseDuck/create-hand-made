@@ -137,6 +137,13 @@ public final class ModItems {
                                     EquipmentSlotGroup.MAINHAND)
                             .build()));
 
+    /** 合成手套（手搓版动力合成；右键长按相连的置物台网格后松开合成；耐久 256）。 */
+    public static final CraftingGloveItem CRAFTING_GLOVE = register("crafting_glove", CraftingGloveItem::new,
+            new Item.Properties()
+                    .stacksTo(1)
+                    .durability(256)
+                    .enchantable(15));
+
     private ModItems() {
     }
 

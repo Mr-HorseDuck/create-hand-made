@@ -1,0 +1,23 @@
+{
+  "name": "1.21.1 NeoForge",
+  "category": "create_hand_made:mods",
+  "icon": "minecraft:fox_spawn_egg",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "Prerequisites",
+      "text": "$(l)Create$() 6.0.10+$(br)$(l)NeoForge$() 21.1.250+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "Optional Dependencies",
+      "text": "$(l)JEI$() 19.0.0+$(br)$(l)KubeJS$() 2101.7.0+$(br)$(l)KubeJS Create$() 2101.3.1+$(br)$(l)Patchouli$() 1.21.1-93+"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "What each option adds",
+      "text": "$(li)$(l)JEI$(): recipe pages for every hand tool$(li)$(l)KubeJS$() + $(l)KubeJS Create$(): script recipes and chance outputs$(li)$(l)Patchouli$(): this handbook$(br2)No extra companion add-on is required on this branch."
+    }
+  ]
+}

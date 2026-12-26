@@ -1,0 +1,41 @@
+{
+  "type": "create_hand_made:hand_sequenced_assembly",
+  "ingredient": "minecraft:stick",
+  "transitional_item": {
+    "id": "minecraft:stick"
+  },
+  "loops": 1,
+  "sequence": [
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "hand_saw",
+      "ingredient": "$ingredient",
+      "results": [
+        "$result",
+        {
+          "id": "minecraft:feather",
+          "chance": 0.1
+        },
+        {
+          "id": "minecraft:string",
+          "chance": 0.03
+        }
+      ]
+    },
+    {
+      "type": "create_hand_made:tool_recipe",
+      "tool": "press_hammer_depot",
+      "ingredient": "$ingredient",
+      "results": [
+        "$result",
+        {
+          "id": "minecraft:paper",
+          "chance": 0.05
+        }
+      ]
+    }
+  ],
+  "result": {
+    "id": "minecraft:torch"
+  }
+}
