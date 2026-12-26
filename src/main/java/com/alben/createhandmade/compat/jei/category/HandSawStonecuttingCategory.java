@@ -2,6 +2,7 @@ package com.alben.createhandmade.compat.jei.category;
 
 import com.alben.createhandmade.compat.jei.JeiRecipeSource;
 import com.alben.createhandmade.compat.jei.ModJeiTypes;
+import com.alben.createhandmade.compat.jei.category.animations.GuiItemCache;
 import com.alben.createhandmade.item.ModItems;
 import com.zurrtum.create.client.catnip.animation.AnimationTickHolder;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
@@ -170,9 +171,8 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
         float dy = shake * 0.7071f;
 
         ItemStack sawStack = new ItemStack(ModItems.HAND_SAW);
-        GuiGameElement.of(sawStack)
+        GuiItemCache.builder(sawStack, 2)
                 .<GuiGameElement.GuiItemRenderBuilder>at(SAW_X + dx, SAW_Y + dy, 100)
-                .scale(2)
                 .render(graphics);
     }
 

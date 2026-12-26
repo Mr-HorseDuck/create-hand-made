@@ -1,5 +1,6 @@
 package com.alben.createhandmade.compat.jei.category;
 
+import com.alben.createhandmade.compat.jei.category.animations.GuiItemCache;
 import com.alben.createhandmade.recipe.HandMadeToolRecipe;
 import com.zurrtum.create.AllItems;
 import com.zurrtum.create.client.catnip.gui.element.GuiGameElement;
@@ -115,8 +116,7 @@ final class BasinSlots {
      * <p>工具物品在 {@code z = 200}（更靠前），所以锤子 / 搅拌杖叠在盆前面。</p>
      */
     static void drawBasin(GuiGraphicsExtractor graphics) {
-        GuiGameElement.of(new ItemStack(AllItems.BASIN))
-                .scale(BASIN_SCALE)
+        GuiItemCache.builder(new ItemStack(AllItems.BASIN), BASIN_SCALE)
                 .<GuiGameElement.GuiItemRenderBuilder>at(BASIN_X, BASIN_Y, BASIN_Z)
                 .render(graphics);
     }

@@ -173,9 +173,8 @@ public final class AnimatedHandTool {
     private static void drawFloating(GuiGraphicsExtractor graphics, ItemStack stack, float x, float y, float z,
                                      float scale, float amplitude) {
         float dy = (float) Math.sin(time() * 0.4f) * amplitude;
-        GuiGameElement.of(stack)
+        GuiItemCache.builder(stack, scale)
                 .<GuiGameElement.GuiItemRenderBuilder>at(x, y + dy, z)
-                .scale(scale)
                 .render(graphics);
     }
 
