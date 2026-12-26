@@ -3,7 +3,7 @@
 > 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.161.0+26.2 · Create Fly 26.2-6.0.9-2 · Java 25
 > 可选：JEI 30.48.0.244（`jei-26.2-fabric`）· Mod Menu 20.0.4
 
-**Hotfix。** 两处修复：
+**Hotfix。** 三处修复：
 
 1. Patchouli 目前没有 Minecraft 26.2 的构建，本版本直接移除 Patchouli 手册支持：
 手册物品、配方、`/chm book` 命令、`guidebook.give_on_first_join` 配置项以及整套
@@ -12,6 +12,8 @@
 `Failed to load level data or datapacks`（存档无损坏，只是配方加载中止）的问题：
 这三条「手工序列组装」配方暂时移除（批量加工附魔本身保留），并修掉
 `HandMadeSequencedAssemblyRecipe` 解码期的 `Components not bound yet` 空指针。
+3. 修复 JEI 里研钵 / 碾钵（含捣杵）画不出来的问题：`AnimatedHandTool.drawMortar` 调
+`blit` 时 UV 参数顺序传反（26.1 起是 `(u0, u1, v0, v1)`），得到零面积四边形。
 
 其余内容与 `0.8.0-beta` 相同；`0.8.0-beta` 的说明见 `RELEASE-v0.8.0-beta-26.2.md`。
 
@@ -50,7 +52,7 @@
 
 # Create: Hand Made Fly 0.8.0-hotfix (26.2 / Fabric)
 
-**Hotfix.** Two fixes:
+**Hotfix.** Three fixes:
 
 1. Patchouli has no Minecraft 26.2 build, so this release drops Patchouli handbook
 support entirely: the handbook item, recipe, `/chm book` command, `guidebook.give_on_first_join`
@@ -60,6 +62,9 @@ config option and the whole `patchouli_books` data set are gone, and `suggests` 
 loading with `Failed to load level data or datapacks` (the save itself is intact): the three
 hand-sequenced-assembly recipes are removed for now (the batch crafting enchantment itself
 stays), and the decode-time `Components not bound yet` null pointer is fixed.
+3. Fixed the mortar / crusher mortar (and pestle) not drawing in JEI: `AnimatedHandTool.drawMortar`
+passed the `blit` UV arguments in the wrong order (26.1+ takes `(u0, u1, v0, v1)`), which produced
+a zero-area quad.
 
 Everything else matches `0.8.0-beta` (see `RELEASE-v0.8.0-beta-26.2.md`).
 
