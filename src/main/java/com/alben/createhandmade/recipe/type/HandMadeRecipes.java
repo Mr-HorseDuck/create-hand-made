@@ -576,11 +576,60 @@ public final class HandMadeRecipes {
         }
 
         /**
+         * 自己留一份「强制下一产物」。
+         *
+         * <p>Create 把它塞在 {@code ProcessingRecipe} 的 <b>private</b> 字段里，只有无参
+         * {@code rollResults()} 会去读；序列组装推进过渡物品走的却是
+         * {@code RecipeApplier} → {@code rollResults(getRollableResults())} 这个带参重载。
+         * 所以这里自己记一份，并把它作为一次性值消费掉。</p>
+         */
+        @Nullable
+        private java.util.function.Supplier<ItemStack> handMadeForcedResult;
+
+        @Override
+        public void enforceNextResult(@Nullable java.util.function.Supplier<ItemStack> supplier) {
+            this.handMadeForcedResult = supplier;
+            super.enforceNextResult(supplier);
+        }
+
+        /** 取走一次性的强制产物（没有则 null）；取走时把父类那份也清掉，避免二次生效。 */
+        @Nullable
+        private ItemStack takeForcedResult() {
+            java.util.function.Supplier<ItemStack> supplier = this.handMadeForcedResult;
+            if (supplier == null) {
+                return null;
+            }
+            this.handMadeForcedResult = null;
+            super.enforceNextResult(null);
+            return supplier.get();
+        }
+
+        @Override
+        public List<ItemStack> rollResults() {
+            ItemStack forced = takeForcedResult();
+            if (forced != null) {
+                return forced.isEmpty() ? List.of() : List.of(forced);
+            }
+            List<ItemStack> out = super.rollResults();
+            // 父类的无参版本可能消费了它自己那份，这边同步清掉
+            this.handMadeForcedResult = null;
+            return out;
+        }
+
+        /**
          * ★ 工具侧真正走的是这个重载：{@code RecipeApplier.applyRecipeOn} 调的是
          * {@code rollResults(getRollableResults())}，所以互斥逻辑必须覆盖带参版本。
          */
         @Override
         public List<ItemStack> rollResults(List<ProcessingOutput> rollableResults) {
+            // ★ 先让「强制产物」优先：序列组装的每一步都靠它把过渡物品往前推一步。
+            //   以前这里直接摇权重表，把强制值整个丢掉 —— exclusive_chance 的步骤就永远不推进
+            //   （handbook_press.json 正是这种写法）。
+            ItemStack forced = takeForcedResult();
+            if (forced != null) {
+                return forced.isEmpty() ? List.of() : List.of(forced);
+            }
+
             if (!exclusiveChance || rollableResults.isEmpty()) {
                 return super.rollResults(rollableResults);
             }

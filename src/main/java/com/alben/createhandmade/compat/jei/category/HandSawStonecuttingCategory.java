@@ -35,8 +35,19 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
     private static final float SAW_X = 25f;
     private static final float SAW_Y = 21f;
 
+    /** 手锯图标：{@code draw()} 每帧都会画，ItemStack 复用一份（渲染只读不写）。 */
+    private ItemStack sawStack;
+
     public HandSawStonecuttingCategory(Info<CondensedBlockCuttingRecipe> info) {
         super(info);
+    }
+
+    /** 首次绘制时才构造 —— 物品注册完成后 {@code RegistryObject#get()} 才是安全的。 */
+    private ItemStack sawStack() {
+        if (sawStack == null) {
+            sawStack = new ItemStack(ModItems.HAND_SAW.get());
+        }
+        return sawStack;
     }
 
     // setRecipe 不重写 —— 15 槽折叠 + 5×3 摆放全部走 BlockCuttingCategory
@@ -57,8 +68,7 @@ public class HandSawStonecuttingCategory extends BlockCuttingCategory {
         float dx = shake * -0.7071f;
         float dy = shake * 0.7071f;
 
-        ItemStack sawStack = new ItemStack(ModItems.HAND_SAW.get());
-        GuiGameElement.of(sawStack)
+        GuiGameElement.of(sawStack())
                 .<GuiGameElement.GuiRenderBuilder>at(SAW_X + dx, SAW_Y + dy, 0)
                 .scale(2)
                 .render(graphics);

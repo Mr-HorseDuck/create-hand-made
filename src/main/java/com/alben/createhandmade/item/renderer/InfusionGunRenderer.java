@@ -41,10 +41,26 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
     /** 液体层的 z 偏移，必须落在物品平面厚度（±0.03125）之内。 */
     private static final float FLUID_Z = 0.01F;
 
+    // ★ 每帧复用（H10）：quad()/putVertex() 每次调用都 new Vector3f 是这段最没必要
+    //   的垃圾来源（正面 + 背面 × 4 顶点 = 每帧 10 个）。两个 scratch 只在渲染线程上
+    //   用，同一时刻只有一个 quad 在发顶点，所以各复用一个即可。
+    private final Vector3f scratchNormal = new Vector3f();
+    private final Vector3f scratchPos = new Vector3f();
+
+    /** 物品渲染器是全局单例，不必每帧再去 Minecraft 上取一次。 */
+    private ItemRenderer itemRenderer;
+
+    private ItemRenderer itemRenderer() {
+        if (itemRenderer == null) {
+            itemRenderer = Minecraft.getInstance().getItemRenderer();
+        }
+        return itemRenderer;
+    }
+
     @Override
     protected void render(ItemStack stack, CustomRenderedItemModel model, PartialItemModelRenderer renderer,
                           ItemDisplayContext transformType, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
-        ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
+        ItemRenderer itemRenderer = itemRenderer();
 
         // 1) 液体层必须先画，让随后绘制的枪身覆盖它
         if (!isFluidHiddenContext(transformType))
@@ -68,7 +84,7 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
                 || transformType == ItemDisplayContext.FIXED;
     }
 
-    private static void renderFluid(ItemStack stack, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
+    private void renderFluid(ItemStack stack, PoseStack ms, MultiBufferSource buffer, int light, int overlay) {
         FluidStack fluid = InfusionGunItem.getContents(stack).fluid();
         if (fluid.isEmpty())
             return;
@@ -133,14 +149,14 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
      * 发一个 quad。1.20.1 的 VertexConsumer 没有 addVertex(Pose, x, y, z) 重载，
      * 这里手动用 pose 变换坐标和法线，再走 addVertex(x, y, z)。
      */
-    private static void quad(VertexConsumer vc, PoseStack.Pose pose,
+    private void quad(VertexConsumer vc, PoseStack.Pose pose,
                              float x0, float yBottom, float x1, float yTop, float z,
                              float u0, float u1, float vBottom, float vTop,
                              int red, int green, int blue, int alpha,
                              int overlayU, int overlayV, int lightU, int lightV,
                              float normalZ) {
-        // 法线：先变换到世界空间，再归一化
-        Vector3f normal = new Vector3f(0.0F, 0.0F, normalZ);
+        // 法线：先变换到世界空间，再归一化（复用 scratchNormal，避免每帧两次分配）
+        Vector3f normal = scratchNormal.set(0.0F, 0.0F, normalZ);
         normal.mul(pose.normal());
         normal.normalize();
 
@@ -157,7 +173,7 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
         }
     }
 
-    private static void putVertex(VertexConsumer vc, PoseStack.Pose pose,
+    private void putVertex(VertexConsumer vc, PoseStack.Pose pose,
                               float x, float y, float z,
                               float u, float v,
                               int red, int green, int blue, int alpha,
@@ -165,7 +181,7 @@ public class InfusionGunRenderer extends CustomRenderedItemModelRenderer {
                               Vector3f normal) {
     // 1.20.1：VertexConsumer 的顶点起点是 vertex(...)，不是 addVertex(...)
     // Matrix4f 变换 Vector3f 用 transformPosition(...)，不是 mul(...)
-    Vector3f pos = new Vector3f(x, y, z);
+    Vector3f pos = scratchPos.set(x, y, z);
     pose.pose().transformPosition(pos);
 
     vc.vertex(pos.x(), pos.y(), pos.z())

@@ -37,6 +37,10 @@ final class PressEmi {
     private static void registerDepot(EmiRegistry registry, Level level) {
         int index = 0;
         for (Recipe<?> recipe : HandMadeRecipePool.getBaseRecipes(ToolType.PRESS_HAMMER_DEPOT, level)) {
+            // 与服务端口径对齐：被 KubeJS 过滤 / 数据包禁用 / L3 关闭的配方不该出现在查看器里
+            if (!HandMadeRecipePool.isAvailable(ToolType.PRESS_HAMMER_DEPOT, level, recipe)) {
+                continue;
+            }
             if (!(recipe instanceof com.simibubi.create.content.kinetics.press.PressingRecipe pressing)) {
                 continue;
             }
@@ -52,6 +56,9 @@ final class PressEmi {
     private static void registerBasin(EmiRegistry registry, Level level) {
         int index = 0;
         for (Recipe<?> recipe : HandMadeRecipePool.getBaseRecipes(ToolType.PRESS_HAMMER_BASIN, level)) {
+            if (!HandMadeRecipePool.isAvailable(ToolType.PRESS_HAMMER_BASIN, level, recipe)) {
+                continue;
+            }
             if (!(recipe instanceof BasinRecipe basin) || basin.getRollableResults().isEmpty()) {
                 continue;
             }
@@ -99,6 +106,9 @@ final class PressEmi {
     private static void registerInfusionGun(EmiRegistry registry, Level level) {
         int index = 0;
         for (Recipe<?> recipe : HandMadeRecipePool.getBaseRecipes(ToolType.INFUSION_GUN, level)) {
+            if (!HandMadeRecipePool.isAvailable(ToolType.INFUSION_GUN, level, recipe)) {
+                continue;
+            }
             if (!(recipe instanceof FillingRecipe filling)) {
                 continue;
             }
@@ -113,7 +123,7 @@ final class PressEmi {
 
     private static ResourceLocation id(Recipe<?> recipe, String category, int index) {
         return recipe.getId() != null
-                ? EmiCategories.unique(recipe.getId())
+                ? EmiCategories.unique(category, recipe.getId())
                 : EmiCategories.recipeId(category, index);
     }
 }

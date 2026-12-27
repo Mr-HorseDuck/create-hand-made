@@ -26,7 +26,9 @@ public class ModNetwork {
 
     // ★ 0.7.0 升到 "3"：新增 OpenConfigScreenPacket（/chm config）。
     //   老客户端不认识这个包，宁可被判为不兼容，也不要收到包后崩在解码阶段。
-    private static final String PROTOCOL_VERSION = "3";
+    // ★ 0.8.2-beta 升到 "4"：新增 FilterSyncPacket（联机时把服务端的 L2 过滤表同步给客户端，
+    //   否则客户端读不到服务端数据包，被屏蔽的配方在 JEI/EMI 里照样显示）。
+    private static final String PROTOCOL_VERSION = "4";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(CreateHandMade.MODID, "main"),
@@ -107,6 +109,16 @@ public class ModNetwork {
                                 com.alben.createhandmade.network.client.ClientPayloadHandler
                                         .handleOpenConfigScreen(packet)))
                 .add();
+
+        // ================= FilterSyncPacket（服务端 → 客户端 L2 过滤表） =================
+        CHANNEL.messageBuilder(FilterSyncPacket.class, id++)
+                .encoder(FilterSyncPacket::encode)
+                .decoder(FilterSyncPacket::new)
+                .consumerMainThread((packet, ctx) ->
+                        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                                com.alben.createhandmade.network.client.ClientPayloadHandler
+                                        .handleFilterSync(packet)))
+                .add();
     }
 
     // ================= SERVER 配置 → 客户端 =================
@@ -115,6 +127,12 @@ public class ModNetwork {
     public static void sendConfigSync(ServerPlayer player) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new ConfigSyncPacket(SyncedServerConfig.capture()));
+    }
+
+    /** 把服务端的 L2 过滤表推给某个玩家（登录 / 配方重载时调用）。 */
+    public static void sendFilterSync(ServerPlayer player) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
+                new FilterSyncPacket(com.alben.createhandmade.recipe.HandMadeRecipePool.exportFilters()));
     }
 
     /**
@@ -129,9 +147,48 @@ public class ModNetwork {
     /** 配置重载后广播给所有在线玩家；没有服务端（纯客户端环境）时什么也不做。 */
     public static void broadcastConfigSync() {
         MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null || server.getPlayerList().getPlayers().isEmpty()) return;
+        if (server == null) return;
+        if (server.isSameThread()) {
+            broadcastConfigSyncNow(server);
+        } else {
+            // Forge 的文件监视线程直接发包会在连接的发包缓冲上和服务端线程抢同一个 channel；
+            // 游标（cursor）、DimensionDataStorage 这类东西也要求在主线程碰。
+            server.execute(() -> broadcastConfigSyncNow(server));
+        }
+    }
 
+    private static void broadcastConfigSyncNow(MinecraftServer server) {
+        if (server.isStopped() || server.getPlayerList().getPlayers().isEmpty()) return;
         CHANNEL.send(PacketDistributor.ALL.noArg(),
                 new ConfigSyncPacket(SyncedServerConfig.capture()));
+        // 配方重载同时会重建 L2 过滤表，一起推过去（客户端没有服务端数据包，只能靠这个）
+        CHANNEL.send(PacketDistributor.ALL.noArg(),
+                new FilterSyncPacket(com.alben.createhandmade.recipe.HandMadeRecipePool.exportFilters()));
+    }
+
+    /**
+     * 配置重载后的统一收尾：清配方/风箱缓存，再把新值广播给在线玩家。
+     *
+     * <p>触发点有两个：Forge 的文件监视（主线程之外）和 {@code /chm reload}（主线程）。
+     * 两条路径都走这里，保证缓存失效与广播的先后顺序固定，且不依赖调用线程。</p>
+     */
+    public static void onConfigReloaded() {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        Runnable task = () -> {
+            com.alben.createhandmade.recipe.HandMadeRecipePool.invalidateIdCache();
+            com.alben.createhandmade.bellows.BellowsMediaRegistry.clearResolveCache();
+            if (server != null) broadcastConfigSyncNow(server);
+        };
+        if (server == null || server.isSameThread()) {
+            task.run();
+            return;
+        }
+        try {
+            server.execute(task);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // 服务端正在关闭：缓存照清，广播没有意义
+            com.alben.createhandmade.recipe.HandMadeRecipePool.invalidateIdCache();
+            com.alben.createhandmade.bellows.BellowsMediaRegistry.clearResolveCache();
+        }
     }
 }

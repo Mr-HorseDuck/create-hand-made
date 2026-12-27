@@ -23,16 +23,30 @@ public class HandSawCategory extends CreateRecipeCategory<CuttingRecipe> {
     private static final float SHAKE_AMPLITUDE = 2.5f;
     private static final float SHAKE_SPEED = 0.4f;
 
+    /** 手锯图标：{@code draw()} 每帧都会画，ItemStack 复用一份（渲染只读不写）。 */
+    private ItemStack sawStack;
+
     public HandSawCategory(Info<CuttingRecipe> info) {
         super(info);
     }
 
+    /** 首次绘制时才构造 —— 物品注册完成后 {@code RegistryObject#get()} 才是安全的。 */
+    private ItemStack sawStack() {
+        if (sawStack == null) {
+            sawStack = new ItemStack(ModItems.HAND_SAW.get());
+        }
+        return sawStack;
+    }
+
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, CuttingRecipe recipe, IFocusGroup focuses) {
-        builder
-                .addSlot(RecipeIngredientRole.INPUT, 27, 29)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        var ingredients = recipe.getIngredients();
+        if (!ingredients.isEmpty() && !ingredients.get(0).isEmpty()) {
+            builder
+                    .addSlot(RecipeIngredientRole.INPUT, 27, 29)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(ingredients.get(0));
+        }
 
         List<ProcessingOutput> results = recipe.getRollableResults();
         boolean single = results.size() == 1;
@@ -63,8 +77,7 @@ public class HandSawCategory extends CreateRecipeCategory<CuttingRecipe> {
         float dx = shake * -0.7071f;
         float dy = shake * 0.7071f;
 
-        ItemStack sawStack = new ItemStack(ModItems.HAND_SAW.get());
-        GuiGameElement.of(sawStack)
+        GuiGameElement.of(sawStack())
                 .<GuiGameElement.GuiRenderBuilder>at(
                         getBackground().getWidth() / 2f - 16 + dx,
                         dy,

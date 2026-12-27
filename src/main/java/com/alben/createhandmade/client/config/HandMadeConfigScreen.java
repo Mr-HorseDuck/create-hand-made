@@ -128,6 +128,8 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
     /** 当前悬停的项与开始悬停的时刻（配合 {@link #TOOLTIP_DELAY_MS} 延迟弹说明）。 */
     private ConfigOption hoveredOption;
     private long hoveredSince;
+    /** 当前悬停项的说明文字：换项时建一次，之后每帧只画（见 {@link #buildTooltip(ConfigOption)}）。 */
+    private List<Component> hoveredTooltipLines;
     /** 键盘操作选中第几行（↑↓ / Tab 移动）；只在动过键盘之后才画焦点框。 */
     private int focusedRow;
     private boolean keyboardFocusShown;
@@ -250,6 +252,9 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         rowWidgets.clear();
         hoverTargets.clear();
         hoveredOption = null;
+        hoveredTooltipLines = null;
+        // 行布局只在这里重算一次，后面的绘制 / 命中测试都读它
+        rebuildLayout();
 
         // 只读页也把控件建出来，只是禁用它——空页面看不出服务端当前调成了多少
         boolean readOnly = pageReadOnly();
@@ -291,8 +296,26 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
 
     // ==================== 版式计算 ====================
 
-    private record Placement(ConfigOption option, int y, int height) {
+    /**
+     * 一行的绘制数据。
+     *
+     * <p>除了纵向位置，还带上「算一次就够」的东西：截断后的标签及其宽度、值域标签及其宽度。
+     * 这些只跟 (选项, 语言, 字体, 窗口几何) 有关；以前 {@code renderContent} 每帧都重算一遍，
+     * 连 {@code plainSubstrByWidth} 那种逐字累加宽度的活也是每帧做。</p>
+     */
+    private record Placement(ConfigOption option, int y, int height,
+                             Component label, int labelWidth,
+                             Component range, int rangeWidth) {
     }
+
+    /** 右侧当前页的行布局；{@code null} = 还没算（{@link #layout()} 会补算）。 */
+    private List<Placement> rowLayout;
+
+    /** 「开 / 关」文案及其宽度：只跟字体有关，换页时顺手重算，不必每帧量。 */
+    private final Component boolOnText = Component.translatable("options.on");
+    private final Component boolOffText = Component.translatable("options.off");
+    private int boolOnWidth;
+    private int boolOffWidth;
 
     /** 分类栏左缘 / 右缘。 */
     private int catX() {
@@ -320,8 +343,21 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         return contentRight() - CONTROL_W;
     }
 
-    /** 右侧每一项的纵向位置：整块垂直居中。 */
+    /**
+     * 右侧当前页的行布局（缓存）。
+     *
+     * <p>只在 init / 换页 / 重置时重算（{@link #rebuildRowWidgets()} → {@link #rebuildLayout()}），
+     * 绘制与命中测试只读。原来这个方法是「每次调用就新建一个 List」，而每帧要调它 4 次。</p>
+     */
     private List<Placement> layout() {
+        if (rowLayout == null) {
+            rebuildLayout();
+        }
+        return rowLayout;
+    }
+
+    /** 右侧每一项的纵向位置：整块垂直居中。 */
+    private void rebuildLayout() {
         ConfigCategorySpec category = categories.get(selected);
         int total = 0;
         for (ConfigOption option : category.options) {
@@ -333,13 +369,25 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         int available = catBottom() - catTop();
         int y = catTop() + Math.max(0, (available - total) / 2);
 
+        boolOnWidth = this.font.width(boolOnText);
+        boolOffWidth = this.font.width(boolOffText);
+
         List<Placement> placements = new ArrayList<>(category.options.size());
         for (ConfigOption option : category.options) {
             int height = ROW_H;
-            placements.add(new Placement(option, y, height));
+            // 值域标签占的那点宽度先从标签里扣掉，否则长标签会被值域压住（或者值域被迫不画）
+            Component range = option instanceof ConfigOption.Int integer
+                    ? Component.literal(integer.min() + "-" + integer.max())
+                    : null;
+            int rangeWidth = range == null ? 0 : this.font.width(range);
+            int reserved = range == null ? 0 : rangeWidth + 8;
+            int labelMax = controlX() - contentX() - 6 - reserved;
+            Component label = clip(option.label, labelMax);
+            placements.add(new Placement(option, y, height, label, this.font.width(label),
+                    range, rangeWidth));
             y += height + ROW_GAP;
         }
-        return placements;
+        this.rowLayout = placements;
     }
 
     private int maxCategoryScroll() {
@@ -519,34 +567,29 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
                         contentX() - 2, placement.y + placement.height - 1, ACCENT_SOFT);
             }
 
-            // 值域标签占的那点宽度先从标签里扣掉，否则长标签会被值域压住（或者值域被迫不画）
-            int reserved = option instanceof ConfigOption.Int integer
-                    ? this.font.width(integer.min() + "-" + integer.max()) + 8
-                    : 0;
-            int labelMax = controlX() - contentX() - 6 - reserved;
-            Component label = clip(option.label, labelMax);
+            // 标签、值域、各自宽度都是 rebuildLayout() 里算好的，这里只读
+            Component label = placement.label();
             graphics.drawString(this.font, label, contentX(), labelY, readOnly ? TEXT_DIM : TEXT, false);
 
             // 偏离默认值的项：标签右侧点一颗黄铜色小点（只读页不点，否则满屏都是点）
             if (!readOnly && !option.isDefault()) {
-                int dotX = contentX() + this.font.width(label) + 5;
+                int dotX = contentX() + placement.labelWidth() + 5;
                 graphics.fill(dotX, labelY + 3, dotX + 3, labelY + 6, BRASS);
             }
 
-            if (option instanceof ConfigOption.Int integer) {
+            if (placement.range() != null) {
                 // 值域贴在滑块左侧、右对齐；标签太长时宁可不画，也不压字
-                Component range = Component.literal(integer.min() + "-" + integer.max());
-                int rangeX = controlX() - 6 - this.font.width(range);
-                if (rangeX >= contentX() + this.font.width(label) + 12) {
-                    graphics.drawString(this.font, range, rangeX, labelY, TEXT_FAINT, false);
+                int rangeX = controlX() - 6 - placement.rangeWidth();
+                if (rangeX >= contentX() + placement.labelWidth() + 12) {
+                    graphics.drawString(this.font, placement.range(), rangeX, labelY, TEXT_FAINT, false);
                 }
             } else if (option instanceof ConfigOption.Bool bool) {
                 // 「开 / 关」文字贴在按钮左侧；只读页没有按钮，就贴到控件位右缘
-                Component state = Component.translatable(bool.get() ? "options.on" : "options.off");
+                Component state = bool.get() ? boolOnText : boolOffText;
+                int stateWidth = bool.get() ? boolOnWidth : boolOffWidth;
                 int stateRight = readOnly ? controlX() + CONTROL_W : controlX() + CONTROL_W - 20;
                 int stateColor = bool.get() ? (readOnly ? 0xFF5F9E5F : 0xFF88F788) : TEXT_FAINT;
-                graphics.drawString(this.font, state, stateRight - this.font.width(state), labelY,
-                        stateColor, false);
+                graphics.drawString(this.font, state, stateRight - stateWidth, labelY, stateColor, false);
             }
         }
     }
@@ -561,29 +604,41 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         ConfigOption hovered = findHoveredOption(mouseX, mouseY);
         if (hovered == null) {
             hoveredOption = null;
+            hoveredTooltipLines = null;
             return;
         }
         long now = Util.getMillis();
         if (hovered != hoveredOption) {
-            // 刚移上去：记时间，先不弹
+            // 刚移上去：记时间，先不弹；说明文字也趁这时候建好
             hoveredOption = hovered;
             hoveredSince = now;
+            hoveredTooltipLines = buildTooltip(hovered);
             return;
         }
         if (now - hoveredSince < TOOLTIP_DELAY_MS) {
             return;
         }
+        if (hoveredTooltipLines != null) {
+            graphics.renderComponentTooltip(this.font, hoveredTooltipLines, mouseX, mouseY);
+        }
+    }
 
-        List<Component> lines = new ArrayList<>(hovered.tooltip);
-        lines.add(Component.translatable("config.create_hand_made.default_value", hovered.defaultText())
+    /**
+     * 悬停说明：说明本身 + 默认值 + 值域兜底（两端的行里值域可能被长标签挤掉，这里再给一份）。
+     *
+     * <p>只在鼠标换到另一项时建一次。以前每帧都 {@code new ArrayList} 加三个 translatable。</p>
+     */
+    private List<Component> buildTooltip(ConfigOption option) {
+        List<Component> lines = new ArrayList<>(option.tooltip.size() + 2);
+        lines.addAll(option.tooltip);
+        lines.add(Component.translatable("config.create_hand_made.default_value", option.defaultText())
                 .withStyle(ChatFormatting.DARK_GRAY));
-        // 值域在两端的行里可能被长标签挤掉，说明里再给一份兜底
-        if (hovered instanceof ConfigOption.Int integer) {
+        if (option instanceof ConfigOption.Int integer) {
             lines.add(Component.translatable("config.create_hand_made.value_range",
                             Component.literal(integer.min() + "-" + integer.max()))
                     .withStyle(ChatFormatting.DARK_GRAY));
         }
-        graphics.renderComponentTooltip(this.font, lines, mouseX, mouseY);
+        return List.copyOf(lines);
     }
 
     /** 鼠标下面是哪一项：先看控件，再看整行的标签区（不用非得压在滑块上）。 */

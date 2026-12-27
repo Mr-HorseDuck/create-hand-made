@@ -23,6 +23,10 @@ final class PointerEmi {
     static void register(EmiRegistry registry, Level level) {
         int index = 0;
         for (Recipe<?> recipe : HandMadeRecipePool.getBaseRecipes(ToolType.POINTER, level)) {
+            // 与服务端口径对齐：KubeJS 过滤 / 数据包禁用 / L3 关闭的配方不进查看器
+            if (!HandMadeRecipePool.isAvailable(ToolType.POINTER, level, recipe)) {
+                continue;
+            }
             if (!(recipe instanceof ItemApplicationRecipe application)) {
                 continue;
             }
@@ -30,7 +34,7 @@ final class PointerEmi {
                 continue;
             }
             ResourceLocation id = recipe.getId() != null
-                    ? EmiCategories.unique(recipe.getId())
+                    ? EmiCategories.unique("pointer_application", recipe.getId())
                     : EmiCategories.recipeId("pointer_application", index);
             registry.addRecipe(EmiLayouts.processing(EmiCategories.POINTER_APPLICATION,
                     id, application, true));

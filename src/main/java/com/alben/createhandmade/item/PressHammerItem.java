@@ -38,7 +38,6 @@ import com.simibubi.create.infrastructure.config.AllConfigs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -90,6 +89,9 @@ public class PressHammerItem extends Item {
 
     private static final Object COMPACTING_RECIPE_KEY = new Object();
 
+    /** 粒子包的就近广播半径（与状态包一致，沿用原来的 64 格可见范围）。 */
+    private static final double PARTICLE_RANGE = 64.0;
+
     /** 兜底倍率；实际值由配置 {@code [tools.press_hammer] crit_damage_percent} 决定（百分比）。 */
     private static final float DEFAULT_CHARGED_CRIT_MULTIPLIER = 1.5F;
 
@@ -100,9 +102,9 @@ public class PressHammerItem extends Item {
      * 同步触发，调用返回即清除，所以"一次蓄力只加成这一击"。记录攻击者是为了防止
      * 同一窗口里别的来源（队友、宠物、岩浆）打在同一目标上蹭到加成。</p>
      */
-    private static final Map<UUID, ChargeMark> CHARGE_TARGET = new HashMap<>();
+    private static final Map<UUID, ChargeMark> CHARGE_TARGET = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static final Map<UUID, Long> CHARGED_ATTACK = new HashMap<>();
+    private static final Map<UUID, Long> CHARGED_ATTACK = new java.util.concurrent.ConcurrentHashMap<>();
 
     private record ChargeMark(UUID attacker, long gameTime) {
     }
@@ -298,6 +300,15 @@ public class PressHammerItem extends Item {
         }
     }
 
+    /**
+     * 客户端退出世界时清空（{@code PlayerLoggedOutEvent} 只在服务端触发，
+     * 客户端那侧的静态表得靠 {@code ClientPlayerNetworkEvent.LoggingOut} 收尾，审计 T3）。
+     */
+    public static void clearClientState() {
+        CHARGE_TARGET.clear();
+        CHARGED_ATTACK.clear();
+    }
+
     // ================= 蓄力暴击 =================
 
     @SubscribeEvent
@@ -352,6 +363,8 @@ public class PressHammerItem extends Item {
     @SubscribeEvent
     public static void onKnockback(LivingKnockBackEvent event) {
         LivingEntity target = event.getEntity();
+        // 只认服务端那一次：事件在两侧都会触发，客户端跑一遍纯属重复加成 + 白碰静态表（审计 T5）
+        if (target.level().isClientSide) return;
         ChargeMark mark = CHARGE_TARGET.get(target.getUUID());
         if (mark == null) return;
 
@@ -405,13 +418,14 @@ public class PressHammerItem extends Item {
         if (stacks.isEmpty()) return;
 
         PressParticlesPacket packet = new PressParticlesPacket(pos, stacks, ParticleStyle.PRESS);
-        double rangeSq = 64.0 * 64.0;
 
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // 就近广播：原来自己遍历 players 逐个 PLAYER 包，等于"一份内容 × 玩家数"次序列化。
+        // 改用 NEAR 由服务端按 TargetPoint 分发（与 StirringStaffItem 的状态包同一口径），
+        // 一次 send 覆盖 64 格内所有观察者。
+        ModNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
+                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        PARTICLE_RANGE, serverLevel.dimension())),
+                packet);
     }
 
     // ================= 工作盆（basin 家族） =================
@@ -432,8 +446,7 @@ public class PressHammerItem extends Item {
         boolean sawFilteredOut = false;
 
         // L3：独立 type + tool=press_hammer_basin
-        for (Recipe<?> r : level.getRecipeManager()
-                .getAllRecipesFor(HandMadeRecipeTypes.TOOL_RECIPE.get())) {
+        for (Recipe<?> r : ToolRecipeCache.all(level)) {
             if (!(r instanceof HandMadeRecipes.Tool htr)) continue;
             if (htr.getTool() != ToolType.PRESS_HAMMER_BASIN) continue;
             if (!HandMadeRecipePool.isAvailable(ToolType.PRESS_HAMMER_BASIN, level, htr)) continue;
@@ -549,8 +562,7 @@ public class PressHammerItem extends Item {
         // ★ 懒创建：只有真的遇到 tool=press_hammer_depot 的 L3 配方才需要 wrapper
         RecipeWrapper l3Wrapper = null;
 
-        for (ProcessingRecipe<RecipeWrapper> r : level.getRecipeManager()
-                .getAllRecipesFor(HandMadeRecipeTypes.TOOL_RECIPE.get())) {
+        for (ProcessingRecipe<RecipeWrapper> r : ToolRecipeCache.all(level)) {
             if (!(r instanceof HandMadeToolRecipeLike like)) continue;
             if (like.getTool() != ToolType.PRESS_HAMMER_DEPOT) continue;
             if (!HandMadeRecipePool.isAvailable(ToolType.PRESS_HAMMER_DEPOT, level, r)) continue;

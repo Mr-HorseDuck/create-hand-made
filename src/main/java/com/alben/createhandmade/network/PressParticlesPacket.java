@@ -17,6 +17,9 @@ import java.util.List;
  */
 public class PressParticlesPacket {
 
+    /** 解码时的物品条数上限：挡坏包的巨额预分配，正常包是个位数。 */
+    private static final int MAX_STACKS = 1024;
+
     public enum ParticleStyle {
         DEPLOY, PRESS, STIR
     }
@@ -42,7 +45,11 @@ public class PressParticlesPacket {
         this.pos = buf.readBlockPos();
 
         // ★ List<ItemStack> 手动循环解码
+        //   先校验再预分配：varint 能写任意大，坏包按 2^31 预分配就是一次 OOM（审计 C5）
         int stackCount = buf.readVarInt();
+        if (stackCount < 0 || stackCount > MAX_STACKS) {
+            throw new IllegalArgumentException("press particles packet: bad stack count " + stackCount);
+        }
         List<ItemStack> decoded = new ArrayList<>(stackCount);
         for (int i = 0; i < stackCount; i++) {
             decoded.add(buf.readItem());

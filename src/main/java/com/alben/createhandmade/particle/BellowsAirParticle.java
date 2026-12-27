@@ -32,6 +32,12 @@ import org.jetbrains.annotations.Nullable;
 public class BellowsAirParticle extends SimpleAnimatedParticle {
 
     private final Vec3 direction;
+    /** {@code direction * beamSpeed}：射线模式每 tick 用的位移，方向和速度都不会变，构造时算一次。 */
+    private final Vec3 beamStep;
+    /** {@code direction / 8}：爆发模式的基准位移（原来每 tick 都新建一个 Vec3）。 */
+    private final Vec3 driftStep;
+    /** 飞过一半路程后减半的位移。 */
+    private final Vec3 driftStepFar;
     private final float maxDistance;
     private final float beamSpeed;
     private final boolean beamMode;
@@ -50,6 +56,9 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
                                  SpriteSet sprite) {
         super(world, x, y, z, sprite, world.random.nextFloat() * 0.5f);
         this.direction = direction;
+        this.beamStep = direction.scale(beamSpeed);
+        this.driftStep = direction.scale(1 / 8f);
+        this.driftStepFar = this.driftStep.scale(0.5);
         this.maxDistance = maxDistance;
         this.beamSpeed = beamSpeed;
         this.beamMode = beamMode;
@@ -102,20 +111,16 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
         }
 
         if (beamMode) {
-            Vec3 motion = direction.scale(beamSpeed);
-            xd = motion.x;
-            yd = motion.y;
-            zd = motion.z;
+            xd = beamStep.x;
+            yd = beamStep.y;
+            zd = beamStep.z;
 
             applyTypeMorph();
             this.move(this.xd, this.yd, this.zd);
             return;
         }
 
-        Vec3 motion = direction.scale(1 / 8f);
-        if (traveledDistance > maxDistance * 0.5) {
-            motion = motion.scale(0.5);
-        }
+        Vec3 motion = traveledDistance > maxDistance * 0.5 ? driftStepFar : driftStep;
 
         traveledDistance += motion.length();
 
@@ -187,9 +192,15 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
     public static class Data implements ParticleOptions,
             ICustomParticleDataWithSprite<Data> {
 
+        /**
+         * 只带真正用到的字段。
+         *
+         * <p>原来还有一列 {@code pos}（BlockPos），但爆发模式的坐标永远是 {@link BlockPos#ZERO}、
+         * 射线模式的坐标由 {@code spawnParticles} 的参数决定，<b>整个项目没有任何地方读这个字段</b>
+         * —— 它在网络上白占 8 字节，还进编解码。已删。</p>
+         */
         public static final MapCodec<Data> CODEC = RecordCodecBuilder.mapCodec(i ->
                 i.group(
-                        BlockPos.CODEC.fieldOf("pos").forGetter(p -> p.pos),
                         Codec.BOOL.fieldOf("beam").forGetter(p -> p.beam),
                         Codec.FLOAT.fieldOf("dx").forGetter(p -> p.dx),
                         Codec.FLOAT.fieldOf("dy").forGetter(p -> p.dy),
@@ -198,16 +209,14 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
                         Codec.STRING.fieldOf("type").forGetter(p -> p.typeId)
                 ).apply(i, Data::new));
 
-        public final BlockPos pos;
         public final boolean beam;
         public final float dx, dy, dz;
         public final float speed;
         public final String typeId;
 
-        public Data(BlockPos pos, boolean beam,
+        public Data(boolean beam,
                     float dx, float dy, float dz,
                     float speed, String typeId) {
-            this.pos = pos;
             this.beam = beam;
             this.dx = dx;
             this.dy = dy;
@@ -218,19 +227,18 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
 
         /** 供 ModParticleTypes.createType() 使用的无参构造 */
         public Data() {
-            this(BlockPos.ZERO, false, 0, 0, 0, 0, "");
+            this(false, 0, 0, 0, 0, "");
         }
 
-        /** 爆发模式便捷构造 */
+        /** 爆发模式便捷构造（方向由客户端随机，不需要任何坐标/速度分量） */
         public static Data blast(String typeId) {
-            return new Data(BlockPos.ZERO, false, 0, 0, 0, 0,
-                    typeId == null ? "" : typeId);
+            return new Data(false, 0, 0, 0, 0, typeId == null ? "" : typeId);
         }
 
         /** 射线模式便捷构造 */
         public static Data beam(float dx, float dy, float dz,
                                 float speed, String typeId) {
-            return new Data(BlockPos.ZERO, true, dx, dy, dz, speed, typeId);
+            return new Data(true, dx, dy, dz, speed, typeId);
         }
 
         @Override
@@ -245,12 +253,14 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
 
         @Override
         public void writeToNetwork(FriendlyByteBuf buf) {
-            buf.writeBlockPos(pos);
             buf.writeBoolean(beam);
-            buf.writeFloat(dx);
-            buf.writeFloat(dy);
-            buf.writeFloat(dz);
-            buf.writeFloat(speed);
+            // 只有射线模式才用方向/速度；爆发模式这几个浮点全是常数 0，不必写
+            if (beam) {
+                buf.writeFloat(dx);
+                buf.writeFloat(dy);
+                buf.writeFloat(dz);
+                buf.writeFloat(speed);
+            }
             buf.writeUtf(typeId);
         }
 
@@ -264,9 +274,11 @@ public class BellowsAirParticle extends SimpleAnimatedParticle {
             return new ParticleOptions.Deserializer<Data>() {
                 @Override
                 public Data fromNetwork(ParticleType<Data> type, FriendlyByteBuf buf) {
-                    return new Data(
-                            buf.readBlockPos(),
-                            buf.readBoolean(),
+                    boolean beam = buf.readBoolean();
+                    if (!beam) {
+                        return new Data(false, 0, 0, 0, 0, buf.readUtf());
+                    }
+                    return new Data(true,
                             buf.readFloat(),
                             buf.readFloat(),
                             buf.readFloat(),

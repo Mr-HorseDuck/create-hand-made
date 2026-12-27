@@ -147,67 +147,80 @@ public final class SyncedServerConfig {
     }
 
     // ================= 取值 =================
+    // ★ 未同步（单机 / 客户端刚进服）时回落到本地 SERVER 配置。但 SERVER 配置在
+    //   CONFIG_LOAD 之前根本没加载，ForgeConfigSpec 的 get() 会抛
+    //   IllegalStateException("Cannot get config value before config is loaded.")。
+    //   而本模组有若干静态初始化路径（注册期、事件类加载、渲染器构造）会提前问值，
+    //   以前就直接崩在类初始化里。统一改成：未加载时读 getDefault()。
+
+    private static int intOf(net.minecraftforge.common.ForgeConfigSpec.IntValue value) {
+        return Config.SPEC.isLoaded() ? value.get() : value.getDefault();
+    }
+
+    private static boolean boolOf(net.minecraftforge.common.ForgeConfigSpec.BooleanValue value) {
+        return Config.SPEC.isLoaded() ? value.get() : value.getDefault();
+    }
 
     public static int handSawWindup() {
-        return synced ? handSawWindupTicks : Config.INSTANCE.handSawWindupTicks.get();
+        return synced ? handSawWindupTicks : intOf(Config.INSTANCE.handSawWindupTicks);
     }
 
     /** 是否开启手锯整树砍伐。 */
     public static boolean isTreeFellingEnabled() {
-        return synced ? enableTreeFelling : Config.INSTANCE.enableTreeFelling.get();
+        return synced ? enableTreeFelling : boolOf(Config.INSTANCE.enableTreeFelling);
     }
 
     public static int handSawCut() {
-        return synced ? handSawCutTicks : Config.INSTANCE.handSawCutTicks.get();
+        return synced ? handSawCutTicks : intOf(Config.INSTANCE.handSawCutTicks);
     }
 
     public static int pressHammerCharge() {
-        return synced ? pressHammerChargeTicks : Config.INSTANCE.pressHammerChargeTicks.get();
+        return synced ? pressHammerChargeTicks : intOf(Config.INSTANCE.pressHammerChargeTicks);
     }
 
     public static int pressHammerChargeWindow() {
-        return synced ? pressHammerChargeWindowTicks : Config.INSTANCE.pressHammerChargeWindowTicks.get();
+        return synced ? pressHammerChargeWindowTicks : intOf(Config.INSTANCE.pressHammerChargeWindowTicks);
     }
 
     public static int bellowsCharge() {
-        return synced ? bellowsChargeTicks : Config.INSTANCE.bellowsChargeTicks.get();
+        return synced ? bellowsChargeTicks : intOf(Config.INSTANCE.bellowsChargeTicks);
     }
 
     public static int mortarWindup() {
-        return synced ? mortarWindupTicks : Config.INSTANCE.mortarWindupTicks.get();
+        return synced ? mortarWindupTicks : intOf(Config.INSTANCE.mortarWindupTicks);
     }
 
     public static int mortarProcessing() {
-        return synced ? mortarProcessingTicks : Config.INSTANCE.mortarProcessingTicks.get();
+        return synced ? mortarProcessingTicks : intOf(Config.INSTANCE.mortarProcessingTicks);
     }
 
     public static int mortarPoundCycle() {
-        return synced ? mortarPoundCycleTicks : Config.INSTANCE.mortarPoundCycleTicks.get();
+        return synced ? mortarPoundCycleTicks : intOf(Config.INSTANCE.mortarPoundCycleTicks);
     }
 
     public static int crusherMortarWindup() {
-        return synced ? crusherMortarWindupTicks : Config.INSTANCE.crusherMortarWindupTicks.get();
+        return synced ? crusherMortarWindupTicks : intOf(Config.INSTANCE.crusherMortarWindupTicks);
     }
 
     public static int crusherMortarProcessing() {
-        return synced ? crusherMortarProcessingTicks : Config.INSTANCE.crusherMortarProcessingTicks.get();
+        return synced ? crusherMortarProcessingTicks : intOf(Config.INSTANCE.crusherMortarProcessingTicks);
     }
 
     public static int crusherMortarPoundCycle() {
-        return synced ? crusherMortarPoundCycleTicks : Config.INSTANCE.crusherMortarPoundCycleTicks.get();
+        return synced ? crusherMortarPoundCycleTicks : intOf(Config.INSTANCE.crusherMortarPoundCycleTicks);
     }
 
     public static int stirringStaffWindup() {
-        return synced ? stirringStaffWindupTicks : Config.INSTANCE.stirringStaffWindupTicks.get();
+        return synced ? stirringStaffWindupTicks : intOf(Config.INSTANCE.stirringStaffWindupTicks);
     }
 
     public static int stirringStaffProcessing() {
-        return synced ? stirringStaffProcessingTicks : Config.INSTANCE.stirringStaffProcessingTicks.get();
+        return synced ? stirringStaffProcessingTicks : intOf(Config.INSTANCE.stirringStaffProcessingTicks);
     }
 
     /** 合成手套蓄力时长（tick，服务端权威）。 */
     public static int craftingGloveCharge() {
-        return synced ? craftingGloveChargeTicks : Config.INSTANCE.craftingGloveChargeTicks.get();
+        return synced ? craftingGloveChargeTicks : intOf(Config.INSTANCE.craftingGloveChargeTicks);
     }
 
     // ================= 禁用分区（来源 CommonConfig） =================

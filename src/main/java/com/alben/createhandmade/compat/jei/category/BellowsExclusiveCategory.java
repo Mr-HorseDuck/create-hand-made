@@ -35,6 +35,9 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
     private static final int LABEL_X = 50;
     private static final int LABEL_Y = 6;
 
+    /** 第一行产物槽的 y（背景 177×85，产物按行往上排，见 {@link OutputSlotLimit}）。 */
+    private static final int OUTPUT_Y = 51;
+
     public BellowsExclusiveCategory(Info<HandMadeRecipes.Bellows> info) {
         super(info);
     }
@@ -63,16 +66,23 @@ public class BellowsExclusiveCategory extends CreateRecipeCategory<HandMadeRecip
 
         List<ProcessingOutput> results = recipe.getRollableResults();
         boolean single = results.size() == 1;
-        int i = 0;
-        for (ProcessingOutput output : results) {
+        // 上限：产物按 (i/2)*-19 往上排，超过画布的行不画（否则顶出背景外）
+        int visible = Math.min(results.size(),
+                OutputSlotLimit.visibleSlots(OUTPUT_Y, getBackground().getHeight()));
+        for (int i = 0; i < visible; i++) {
+            ProcessingOutput output = results.get(i);
             int xOffset = i % 2 == 0 ? 0 : 19;
             int yOffset = (i / 2) * -19;
             builder.addSlot(RecipeIngredientRole.OUTPUT,
-                            single ? 132 : 126 + xOffset, 51 + yOffset)
+                            single ? 132 : 126 + xOffset, OUTPUT_Y + yOffset)
                     .setBackground(getRenderedSlot(output), -1, -1)
                     .addItemStack(output.getStack())
                     .addRichTooltipCallback(addStochasticTooltip(output));
-            i++;
+        }
+        // 画布放不下的产物注册成隐藏产物：看不见，但 JEI 的「用途查询」照样能反查到这条配方
+        for (int i = visible; i < results.size(); i++) {
+            builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
+                    .addItemStack(results.get(i).getStack());
         }
     }
 

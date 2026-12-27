@@ -460,6 +460,12 @@ public class CreateHandMadeJEI implements IModPlugin {
      * <p>不用 {@code getRecipeType(uid)}：JEI 15.20.0.106 对不存在的 UID 可能抛异常。</p>
      */
     private void registerThirdPartyFanCatalysts(IRecipeCatalystRegistration registration) {
+        // disable.bellows_third_party：第三方鼓风兼容被关掉时，不要再往第三方模组的
+        // 鼓风类别里塞风箱催化剂（分类本身已经在 registerCategories 里跳过了，
+        // 但催化剂这条路径以前没门控，关掉开关后仍会污染别人的类别页）。
+        if (SyncedServerConfig.isBellowsThirdPartyDisabled()) {
+            return;
+        }
         ItemStack bellows = new ItemStack(ModItems.BELLOWS.get());
         Set<ResourceLocation> registered = new HashSet<>();
 
@@ -535,6 +541,13 @@ public class CreateHandMadeJEI implements IModPlugin {
     private static List<CondensedBlockCuttingRecipe> collectHandSawStonecuttingRecipes() {
         List<Recipe<?>> recipes = new ArrayList<>();
 
+        // ★ 与服务端同一道门：Create 的 allowStonecuttingOnSaw 关掉时，手锯一条切石都做不了，
+        //   查看器里也不该列出（L3 那条在 HandMadeRecipePool 里已经跟着这个开关走，
+        //   但 L1 是从 Create 的罐装配方里直接捞的，以前没过滤）。
+        if (!allowsStonecutting()) {
+            return List.of();
+        }
+
         // L1：原版切石
         for (Recipe<?> r : CreateJEI.getTypedRecipes(RecipeType.STONECUTTING)) {
             if (r instanceof StonecutterRecipe) recipes.add(r);
@@ -551,6 +564,16 @@ public class CreateHandMadeJEI implements IModPlugin {
 
         return BlockCuttingCategory.condenseRecipes(
                 filtered(ToolType.HAND_SAW_STONECUTTING, recipes));
+    }
+
+    /** 与 {@code HandMadeRecipePool} / {@code HandSawItem} 同一判定；配置未加载时按开启处理。 */
+    private static boolean allowsStonecutting() {
+        try {
+            return com.simibubi.create.infrastructure.config.AllConfigs.server()
+                    .recipes.allowStonecuttingOnSaw.get();
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     /**

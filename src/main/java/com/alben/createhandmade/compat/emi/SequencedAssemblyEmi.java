@@ -1,5 +1,6 @@
 package com.alben.createhandmade.compat.emi;
 
+import com.alben.createhandmade.recipe.HandMadeRecipePool;
 import com.alben.createhandmade.recipe.HandMadeSequencedAssemblyRecipe;
 import com.simibubi.create.content.processing.recipe.ProcessingOutput;
 import dev.emi.emi.api.EmiRegistry;
@@ -31,6 +32,10 @@ final class SequencedAssemblyEmi {
             if (outputs == null || outputs.isEmpty()) {
                 continue;
             }
+            // L3 关闭时整条流水线不该出现在查看器里（与服务端 isAvailable 同一判定）
+            if (HandMadeRecipePool.isL3Blocked(recipe)) {
+                continue;
+            }
 
             List<Ingredient> inputs = new ArrayList<>(recipe.getIngredients());
             List<Ingredient> extra = new ArrayList<>();
@@ -50,7 +55,7 @@ final class SequencedAssemblyEmi {
             int height = EmiLayouts.PAD + bodyH + 14;
 
             ResourceLocation id = recipe.getId() != null
-                    ? EmiCategories.unique(recipe.getId())
+                    ? EmiCategories.unique("hand_sequenced_assembly", recipe.getId())
                     : EmiCategories.recipeId("hand_sequenced_assembly", index);
 
             HandMadeEmiRecipe emi = new HandMadeEmiRecipe(EmiCategories.HAND_SEQUENCED_ASSEMBLY,

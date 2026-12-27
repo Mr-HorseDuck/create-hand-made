@@ -23,10 +23,13 @@ public class HandPressDepotCategory extends CreateRecipeCategory<PressingRecipe>
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, PressingRecipe recipe, IFocusGroup focuses) {
-        builder
-                .addSlot(RecipeIngredientRole.INPUT, 27, 29)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        var ingredients = recipe.getIngredients();
+        if (!ingredients.isEmpty() && !ingredients.get(0).isEmpty()) {
+            builder
+                    .addSlot(RecipeIngredientRole.INPUT, 27, 29)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(ingredients.get(0));
+        }
 
         List<ProcessingOutput> results = recipe.getRollableResults();
         boolean single = results.size() == 1;

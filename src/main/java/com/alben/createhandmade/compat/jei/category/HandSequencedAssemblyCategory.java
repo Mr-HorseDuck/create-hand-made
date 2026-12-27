@@ -76,6 +76,20 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
     /** 罗马数字：与 Create 一致，第 7 步起显示 {@code -}。 */
     private static final String[] ROMANS = {"I", "II", "III", "IV", "V", "VI", "-"};
 
+    /** 罗马数字的 {@link Component} 形式：{@code draw()} 每帧都要画，不再每帧 {@code Component.literal}。 */
+    private static final Component[] ROMAN_LABELS = buildRomanLabels();
+
+    /** 随机产物池的 {@code ?} 标记：{@code draw()} 每帧都要画，不再每帧 {@code Component.literal}。 */
+    private static final Component CHANCE_MARK = Component.literal("?").withStyle(ChatFormatting.BOLD);
+
+    private static Component[] buildRomanLabels() {
+        Component[] labels = new Component[ROMANS.length];
+        for (int i = 0; i < ROMANS.length; i++) {
+            labels[i] = Component.literal(ROMANS[i]);
+        }
+        return labels;
+    }
+
     // ---- 主横带（数值全部照抄 Create 的 SequencedAssemblyCategory） ----
     private static final int MAIN_Y = 91;
     private static final int INPUT_X = 27;
@@ -113,6 +127,29 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
     /** 风箱步骤的列：与手搓工具列同宽，混排不会错位。 */
     private final SequencedAssemblySubCategory bellowsColumn = new BellowsAssemblySubCategory();
 
+    // ---- 悬停提示缓存：setRecipe 时预构建，getTooltipStrings / draw 只查表 ----
+    //
+    // JEI 每帧都会问一次 getTooltipStrings；以前每次都在这里 new ArrayList + 逐行
+    // Component.translatable/literal（一个悬停列最多 1 + 1 + 2N 行），鼠标停在页面上
+    // 就等于每帧重建一遍。现在按配方实例缓存一次，查表只做引用比较与几个数值判断。
+
+    /** 缓存对应的配方实例；换配方就整体重建（类别是单例，会服务所有配方）。 */
+    private HandMadeSequencedAssemblyRecipe tooltipRecipe;
+    /** 悬停 {@code +N} 时的折叠步骤列表；步数没超上限时为空表。 */
+    private List<Component> moreStepsTooltip = List.of();
+    /** 悬停圈数块时弹的那一行；圈数为 1 时为 {@code null}。 */
+    private Component repeatTooltip;
+    /** 每个可见列的悬停提示（下标 = 列号）。 */
+    private List<List<Component>> stepTooltips = List.of();
+    /** 各可见列的宽度（与 {@link #stepTooltips} 等长），把鼠标 x 反查成列号。 */
+    private int[] columnWidths = new int[0];
+    /** 步骤块左缘：draw 与悬停热区共用同一个值。 */
+    private int columnStartX;
+    /** 步数超过上限时右上角那个 {@code +N} 文本。 */
+    private Component foldedLabel;
+    /** 圈数块的 {@code xN} 文本（圈数为 1 时为 {@code null}），{@code draw()} 直接取用。 */
+    private Component loopsLabel;
+
     public HandSequencedAssemblyCategory(Info<HandMadeSequencedAssemblyRecipe> info) {
         super(info);
     }
@@ -134,6 +171,8 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
 
         addOutputSlots(builder, recipe, xOffset);
         addStepColumns(builder, recipe, focuses);
+        // 悬停提示在这里一次性建好，之后 getTooltipStrings 只查表
+        buildTooltips(recipe);
     }
 
     /** 产物槽：主槽画权重最大的那条，其余注册成隐藏产物（保证 JEI 用途查询能找到）。 */
@@ -199,6 +238,8 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         Font font = Minecraft.getInstance().font;
         boolean deterministic = isDeterministic(recipe);
         int xOffset = deterministic ? 0 : RANDOM_OFFSET;
+        // 下面的 "?" / "xN" / "  +N" 文本都取自缓存（setRecipe 里已建好，这里最多一次引用比较）
+        buildTooltips(recipe);
 
         // ---- 下横带：长箭头 / 圈数 / ? 底纹（整条平移 15px，与 Create 一致） ----
         graphics.pose().pushPose();
@@ -208,7 +249,7 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
 
         if (!deterministic) {
             AllGuiTextures.JEI_CHANCE_SLOT.render(graphics, CHANCE_SLOT_X + xOffset, CHANCE_SLOT_Y);
-            Component mark = Component.literal("?").withStyle(ChatFormatting.BOLD);
+            Component mark = CHANCE_MARK;
             graphics.drawString(font, mark,
                     CHANCE_SLOT_X + xOffset + 8 - font.width(mark) / 2,
                     CHANCE_SLOT_Y + 5, 0xefefef, false);
@@ -219,7 +260,7 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
             graphics.pose().pushPose();
             graphics.pose().translate(15, 9, 0);
             AllIcons.I_SEQ_REPEAT.render(graphics, LOOP_ICON_X + xOffset, BAND_Y);
-            graphics.drawString(font, Component.literal("x" + recipe.getLoops()),
+            graphics.drawString(font, loopsLabel,
                     LOOP_TEXT_X + xOffset, BAND_Y + 5, 0x888888, false);
             graphics.pose().popPose();
         }
@@ -229,13 +270,13 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         // ---- 步骤列：罗马数字 + 工具图标 ----
         List<SequencedRecipe<?>> sequence = recipe.getSequence();
         int visible = Math.min(sequence.size(), MAX_STEPS);
-        int x = stepStartX(visible);
+        int x = columnStartX;
 
         graphics.pose().pushPose();
         graphics.pose().translate(x, 0, 0);
         for (int i = 0; i < visible; i++) {
             SequencedAssemblySubCategory column = columnFor(sequence.get(i));
-            Component numeral = Component.literal(ROMANS[Math.min(i, ROMANS.length - 1)]);
+            Component numeral = ROMAN_LABELS[Math.min(i, ROMAN_LABELS.length - 1)];
             graphics.drawString(font, numeral,
                     (STEP_WIDTH - font.width(numeral)) / 2, 2, 0x888888, false);
             column.draw(sequence.get(i), graphics, mouseX, mouseY, i);
@@ -244,9 +285,8 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
         graphics.pose().popPose();
 
         // ---- 折叠步数 ----
-        if (sequence.size() > MAX_STEPS) {
-            graphics.drawString(font, Component.literal("+" + (sequence.size() - MAX_STEPS)),
-                    MORE_X, MORE_Y, 0x888888, false);
+        if (foldedLabel != null) {
+            graphics.drawString(font, foldedLabel, MORE_X, MORE_Y, 0x888888, false);
         }
     }
 
@@ -259,50 +299,95 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
     @SuppressWarnings("removal")   // JEI 15.x 仍调用它；未来换成 ITooltipBuilder 重载即可
     public List<Component> getTooltipStrings(HandMadeSequencedAssemblyRecipe recipe,
                                              IRecipeSlotsView slotsView, double mouseX, double mouseY) {
-        List<SequencedRecipe<?>> sequence = recipe.getSequence();
-        List<Component> tooltip = new ArrayList<>();
+        // 缓存命中时这里只剩一次引用比较 —— 返回的是预构建好的表，JEI 只做 tooltip.addAll(...)，
+        // 不会改这个 List（见 IRecipeCategory#getTooltip 的默认实现），所以直接返回缓存本身。
+        buildTooltips(recipe);
 
         // 被折叠的步骤
-        if (sequence.size() > MAX_STEPS
+        if (!moreStepsTooltip.isEmpty()
                 && mouseX >= MORE_HIT_X0 && mouseX <= MORE_HIT_X1
                 && mouseY >= MORE_HIT_Y0 && mouseY <= MORE_HIT_Y1) {
-            tooltip.add(Component.translatable("create_hand_made.recipe.assembly.more_steps",
-                            sequence.size() - MAX_STEPS)
-                    .withStyle(ChatFormatting.GRAY));
-            for (int i = MAX_STEPS; i < sequence.size(); i++) {
-                tooltip.add(stepLine(i + 1, sequence.get(i)));
-            }
-            return tooltip;
+            return moreStepsTooltip;
         }
 
         // 圈数
         int xOffset = isDeterministic(recipe) ? 0 : RANDOM_OFFSET;
-        if (recipe.getLoops() > 1
+        if (repeatTooltip != null
                 && mouseX >= REPEAT_HIT_X0 + xOffset && mouseX < REPEAT_HIT_X0 + REPEAT_HIT_W + xOffset
                 && mouseY >= REPEAT_HIT_Y0 && mouseY < REPEAT_HIT_Y1) {
-            tooltip.add(Component.translatable("create.recipe.assembly.repeat", recipe.getLoops())
-                    .withStyle(ChatFormatting.GRAY));
-            return tooltip;
+            return List.of(repeatTooltip);
         }
 
         // 单步说明：按列宽反查鼠标落在哪一列
         if (mouseY > STEP_HIT_Y0 && mouseY < STEP_HIT_Y1) {
-            int visible = Math.min(sequence.size(), MAX_STEPS);
-            double relativeX = mouseX - stepStartX(visible);
-            for (int i = 0; i < visible; i++) {
-                int columnWidth = columnFor(sequence.get(i)).getWidth();
-                if (relativeX >= 0 && relativeX < columnWidth) {
-                    tooltip.add(Component.translatable("create.recipe.assembly.step", i + 1));
-                    tooltip.add(stepDescription(sequence.get(i)).copy()
-                            .withStyle(ChatFormatting.DARK_GREEN));
-                    addByproductLines(tooltip, sequence.get(i));
-                    return tooltip;
+            double relativeX = mouseX - columnStartX;
+            for (int i = 0; i < columnWidths.length; i++) {
+                if (relativeX >= 0 && relativeX < columnWidths[i]) {
+                    return stepTooltips.get(i);
                 }
-                relativeX -= columnWidth + MARGIN;
+                relativeX -= columnWidths[i] + MARGIN;
             }
         }
 
-        return tooltip;
+        return List.of();
+    }
+
+    /**
+     * 把这条配方的所有悬停提示一次性建好（产物池 tooltip 不在这里 —— 它是槽位的
+     * {@code addRichTooltipCallback}，由 JEI 缓存）。
+     *
+     * <p>类别是单例、会服务所有配方，所以缓存带配方引用：换一条配方就整体重建，
+     * 同一条配方反复取用只做一次引用比较。{@code setRecipe} 里会先调一次把冷启动的
+     * 开销挪到布局阶段，{@code draw}/{@code getTooltipStrings} 里再调只是兜底。</p>
+     */
+    private void buildTooltips(HandMadeSequencedAssemblyRecipe recipe) {
+        if (tooltipRecipe == recipe) {
+            return;
+        }
+        tooltipRecipe = recipe;
+
+        List<SequencedRecipe<?>> sequence = recipe.getSequence();
+        int visible = Math.min(sequence.size(), MAX_STEPS);
+        columnStartX = stepStartX(visible);
+
+        // 每列一份：{@code 第 N 步} + 工具说明 + 该步副产物明细
+        int[] widths = new int[visible];
+        List<List<Component>> columns = new ArrayList<>(visible);
+        for (int i = 0; i < visible; i++) {
+            SequencedRecipe<?> step = sequence.get(i);
+            widths[i] = columnFor(step).getWidth();
+            List<Component> lines = new ArrayList<>(4);
+            lines.add(Component.translatable("create.recipe.assembly.step", i + 1));
+            lines.add(stepDescription(step).copy().withStyle(ChatFormatting.DARK_GREEN));
+            addByproductLines(lines, step);
+            columns.add(lines);
+        }
+        columnWidths = widths;
+        stepTooltips = columns;
+
+        // 被折叠的步骤：{@code +N} 的悬停列表与右上角那个 {@code +N} 文本
+        if (sequence.size() > MAX_STEPS) {
+            List<Component> more = new ArrayList<>(sequence.size() - MAX_STEPS + 1);
+            more.add(Component.translatable("create_hand_made.recipe.assembly.more_steps",
+                            sequence.size() - MAX_STEPS)
+                    .withStyle(ChatFormatting.GRAY));
+            for (int i = MAX_STEPS; i < sequence.size(); i++) {
+                more.add(stepLine(i + 1, sequence.get(i)));
+            }
+            moreStepsTooltip = more;
+            foldedLabel = Component.literal("+" + (sequence.size() - MAX_STEPS));
+        } else {
+            moreStepsTooltip = List.of();
+            foldedLabel = null;
+        }
+
+        // 圈数：悬停提示那一行 + 画在箭头上的 "xN"
+        boolean loops = recipe.getLoops() > 1;
+        repeatTooltip = loops
+                ? Component.translatable("create.recipe.assembly.repeat", recipe.getLoops())
+                        .withStyle(ChatFormatting.GRAY)
+                : null;
+        loopsLabel = loops ? Component.literal("x" + recipe.getLoops()) : null;
     }
 
     // ==================== 小工具 ====================

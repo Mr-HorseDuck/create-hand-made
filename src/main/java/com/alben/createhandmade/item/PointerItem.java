@@ -344,10 +344,35 @@ public class PointerItem extends Item {
      *
      * 返回类型是 Recipe<?>，因为 HandMadeRecipes.Application 不是
      * ItemApplicationRecipe 的子类。
+     *
+     * <p>★ 这条查询挂在「右键判定」上，客户端和服务端每次点击各跑一遍整表扫描，
+     * 而玩家对同一个置物台、同一件副手物品往往连点很多下（尤其是它在冷却窗口里被反复触发）。
+     * 所以外面套一层 1 条记忆的缓存，键 = (配方集身份, 配方池 epoch, 目标物品, 副手物品)；
+     * 只存一个不可变对象用 volatile 发布，客户端/服务端线程偶发竞争也不会读错配对。</p>
      */
     @Nullable
     public static Recipe<?> findRecipe(Level level, ItemStack target, ItemStack tool) {
         if (target.isEmpty()) return null;
+
+        MemoKey key = new MemoKey(level.getRecipeManager(), HandMadeRecipePool.cacheEpoch(),
+                target.copyWithCount(1), tool.copyWithCount(1));
+        MemoValue memo = RECIPE_MEMO;
+        if (memo != null && memo.key().equals(key)) {
+            return memo.recipe();
+        }
+        Recipe<?> found = findRecipeUncached(level, target, tool);
+        RECIPE_MEMO = new MemoValue(key, found);
+        return found;
+    }
+
+    private record MemoKey(Object manager, int epoch, ItemStack target, ItemStack tool) {}
+
+    private record MemoValue(MemoKey key, @Nullable Recipe<?> recipe) {}
+
+    private static volatile MemoValue RECIPE_MEMO;
+
+    @Nullable
+    private static Recipe<?> findRecipeUncached(Level level, ItemStack target, ItemStack tool) {
 
         // ---- 手搓序列组装（create_hand_made:hand_sequenced_assembly） ----
         // ★ 只有本模组工具会查这个桶，Create 机器永远读不到（见 HandMadeSequencedAssemblyRecipe）。
@@ -379,9 +404,12 @@ public class PointerItem extends Item {
         }
 
         // ---- 段 2 + 3：L1 ----
+        // ★ copy()：这里只是拿它当配方匹配的载体，但配方内部会把匹配槽的栈交给
+        //   RecipeWrapper / 后续的 shrink、hurtAndBreak 处理。塞活栈原引用的话，
+        //   匹配过程改的其实是玩家手里的真栈（工具会被凭空扣耐久、目标会被减数量）。
         ItemStackHandler tempInv = new ItemStackHandler(2);
-        tempInv.setStackInSlot(0, target);
-        tempInv.setStackInSlot(1, tool);
+        tempInv.setStackInSlot(0, target.copy());
+        tempInv.setStackInSlot(1, tool.copy());
         RecipeWrapper wrapper = new RecipeWrapper(tempInv);
 
         Recipe<?> result = null;

@@ -21,7 +21,9 @@ import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * ★ 风箱：熔炼 / 烟熏 / 缠魂 / 喷溅 / 第三方介质（本模组独占）。
@@ -33,6 +35,13 @@ import java.util.List;
  * 介质（燃料）用 {@link BellowsMediaRegistry#getMediaFor(ResourceLocation)} 展开成一组催化剂槽。</p>
  */
 final class BellowsEmi {
+
+    /** 介质槽最多列几格（再多也没人看）。 */
+    private static final int MAX_MEDIA_SLOTS = 8;
+    /** 「介质：」标签占的横向宽度，槽位从它右边开始排。 */
+    private static final int MEDIA_LABEL_W = 44;
+    /** 介质槽的行高（比 SLOT 略大，留一点间隙）。 */
+    private static final int MEDIA_ROW_H = 22;
 
     private BellowsEmi() {
     }
@@ -60,7 +69,7 @@ final class BellowsEmi {
                     continue;
                 }
                 ResourceLocation id = recipe.getId() != null
-                        ? EmiCategories.unique(recipe.getId())
+                        ? EmiCategories.unique(path, recipe.getId())
                         : EmiCategories.recipeId(path, index);
                 int arrowX = 30;
                 int outX = EmiLayouts.arrowEnd(arrowX);
@@ -92,7 +101,7 @@ final class BellowsEmi {
                 continue;
             }
             ResourceLocation id = recipe.getId() != null
-                    ? EmiCategories.unique(recipe.getId())
+                    ? EmiCategories.unique(path, recipe.getId())
                     : EmiCategories.recipeId(path, index);
             registry.addRecipe(EmiLayouts.processing(category, id, processing, true));
             index++;
@@ -113,6 +122,9 @@ final class BellowsEmi {
     private static void registerExclusive(EmiRegistry registry, Level level) {
         // 禁用第三方风箱兼容：分类页与配方都不注册
         if (com.alben.createhandmade.config.SyncedServerConfig.isBellowsThirdPartyDisabled()) return;
+        // 介质列表按鼓风类型缓存到本次注册内：一次 reload 里同一类型的几十条配方共用一份，
+        // 不必逐条重算（审计 E6）。只在 register 期间有效，reload 后自然重建，不会读到过期配置。
+        Map<ResourceLocation, List<ItemStack>> mediaCache = new HashMap<>();
         int index = 0;
         int total = 0;
         int typed = 0;
@@ -133,7 +145,8 @@ final class BellowsEmi {
             }
             thirdParty++;
             registry.addRecipe(withMedia(EmiCategories.BELLOWS_EXCLUSIVE,
-                    recipeIdOr(recipe, "bellows_exclusive", index), bellows, fanType));
+                    recipeIdOr(recipe, "bellows_exclusive", index), bellows,
+                    mediaFor(mediaCache, fanType)));
             index++;
         }
 
@@ -148,13 +161,15 @@ final class BellowsEmi {
                 continue;
             }
             typeCount++;
+            // 同一鼓风类型下的配方共用一份介质列表，循环内不再逐条问一次注册表
+            List<ItemStack> media = mediaFor(mediaCache, fanType);
             for (Recipe<?> recipe : recipesOf(level, recipeType)) {
                 if (!(recipe instanceof ProcessingRecipe<?> processing)
                         || processing.getRollableResults().isEmpty()) {
                     continue;
                 }
                 registry.addRecipe(withMedia(EmiCategories.BELLOWS_EXCLUSIVE,
-                        recipeIdOr(recipe, "bellows_exclusive", index), processing, fanType));
+                        recipeIdOr(recipe, "bellows_exclusive", index), processing, media));
                 index++;
                 mirrored++;
             }
@@ -182,25 +197,52 @@ final class BellowsEmi {
 
     private static ResourceLocation recipeIdOr(Recipe<?> recipe, String path, int index) {
         return recipe.getId() != null
-                ? EmiCategories.unique(recipe.getId())
+                ? EmiCategories.unique(path, recipe.getId())
                 : EmiCategories.recipeId(path, index);
+    }
+
+    /**
+     * 取某鼓风类型的介质列表，按类型缓存。
+     *
+     * <p>{@link BellowsMediaRegistry#getMediaFor(ResourceLocation)} 每次调用都会新建列表并重跑
+     * 「第三方屏蔽 / 自动发现 / 覆写规则」三趟，所以这里只按 fanType 问一次（审计 E6）。
+     * 缓存放在 {@code registerExclusive} 的局部变量里，不碰 {@code BellowsMediaRegistry} 的静态状态。</p>
+     */
+    private static List<ItemStack> mediaFor(Map<ResourceLocation, List<ItemStack>> cache,
+                                           ResourceLocation fanType) {
+        return cache.computeIfAbsent(fanType, key -> {
+            List<ItemStack> media = BellowsMediaRegistry.getMediaFor(key);
+            return media == null ? new ArrayList<>() : new ArrayList<>(media);
+        });
     }
 
     /** 主体排版 + 底部一行介质（催化剂）槽。 */
     private static HandMadeEmiRecipe withMedia(EmiRecipeCategory category, ResourceLocation id,
-                                              ProcessingRecipe<?> recipe, ResourceLocation fanType) {
-        List<ItemStack> media = new ArrayList<>(BellowsMediaRegistry.getMediaFor(fanType));
-        int mediaSlots = Math.min(media.size(), 8);
-        int extra = mediaSlots > 0 ? 22 : 0;
-        EmiLayouts.Geom geom = EmiLayouts.geometry(recipe, true);
-        HandMadeEmiRecipe emi = EmiLayouts.processing(category, id, recipe, true, extra);
+                                              ProcessingRecipe<?> recipe, List<ItemStack> media) {
+        // ★ 同一张配方以前在这里算两遍：先 geometry(recipe, true) 定宽度，再让 processing()
+        //   内部重算一次同样的尺寸（审计 E6）。现在只算一次 Layout，宽度与格子都从它取。
+        EmiLayouts.Layout layout = EmiLayouts.layout(recipe, true);
+        EmiLayouts.Geom geom = layout.geom();
+        int mediaSlots = Math.min(media.size(), MAX_MEDIA_SLOTS);
+        // ★ 介质槽排在标签右边，一行排不下就换行。以前是单排硬排（PAD+44+i*19），
+        //   8 格最右到 PAD+44+7*19 = PAD+177，而画布宽度只有 geom.width()（常见 100 上下），
+        //   后几格直接画到画布外面被裁掉。这里按画布宽度算每行能放几格。
+        int usable = geom.width() - EmiLayouts.PAD - MEDIA_LABEL_W - EmiLayouts.PAD;
+        int perRow = Math.max(1, usable / EmiLayouts.SLOT);
+        if (mediaSlots > 0) {
+            perRow = Math.min(perRow, mediaSlots);
+        }
+        int rows = mediaSlots <= 0 ? 0 : (mediaSlots + perRow - 1) / perRow;
+        HandMadeEmiRecipe emi = EmiLayouts.processing(category, id, layout, recipe,
+                rows * MEDIA_ROW_H);
         if (mediaSlots > 0) {
             int y = EmiLayouts.extrasTop(geom, recipe);
             emi.label(Component.translatable("emi.create_hand_made.bellows_media"),
                     EmiLayouts.PAD, y + 4);
             for (int i = 0; i < mediaSlots; i++) {
                 emi.catalyst(EmiStacks.item(media.get(i)),
-                        EmiLayouts.PAD + 44 + i * EmiLayouts.SLOT, y);
+                        EmiLayouts.PAD + MEDIA_LABEL_W + (i % perRow) * EmiLayouts.SLOT,
+                        y + (i / perRow) * MEDIA_ROW_H);
             }
         }
         return emi;

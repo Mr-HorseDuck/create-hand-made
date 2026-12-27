@@ -25,6 +25,10 @@ final class HandSawStonecuttingEmi {
     static void register(EmiRegistry registry, Level level) {
         int index = 0;
         for (Recipe<?> recipe : HandMadeRecipePool.getBaseRecipes(ToolType.HAND_SAW_STONECUTTING, level)) {
+            // 与服务端口径对齐：KubeJS 过滤 / 数据包禁用 / L3 关闭的配方不进查看器
+            if (!HandMadeRecipePool.isAvailable(ToolType.HAND_SAW_STONECUTTING, level, recipe)) {
+                continue;
+            }
             if (!(recipe instanceof SingleItemRecipe single)) {
                 continue;
             }
@@ -33,7 +37,7 @@ final class HandSawStonecuttingEmi {
                 continue;
             }
             ResourceLocation id = recipe.getId() != null
-                    ? EmiCategories.unique(recipe.getId())
+                    ? EmiCategories.unique("hand_saw_stonecutting", recipe.getId())
                     : EmiCategories.recipeId("hand_saw_stonecutting", index);
 
             int arrowX = 30;

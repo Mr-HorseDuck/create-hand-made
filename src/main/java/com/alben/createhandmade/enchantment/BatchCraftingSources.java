@@ -58,8 +58,10 @@ public final class BatchCraftingSources {
             return true;   // 配置尚未加载：按默认开启处理
         }
 
-        Boolean previous = LAST_LOGGED.put(sourceName, enabled);
+        // ★ 稳态不能每次调用都 put：isDiscoverable/isTradeable 会被 EnchantmentHelper 反复调用
+        Boolean previous = LAST_LOGGED.get(sourceName);
         if (previous == null || previous != enabled) {
+            LAST_LOGGED.put(sourceName, enabled);
             CreateHandMade.LOGGER.debug("batch_crafting: source '{}' {} by config",
                     sourceName, enabled ? "enabled" : "disabled");
         }

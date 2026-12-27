@@ -25,7 +25,6 @@ import com.simibubi.create.infrastructure.config.AllConfigs;
 import net.createmod.catnip.data.TriState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
@@ -265,13 +264,13 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
 
         PressParticlesPacket packet = new PressParticlesPacket(
                 pos, stacks, ParticleStyle.STIR);
-        double rangeSq = 64.0 * 64.0;
 
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // 与上面的 StirringStatePacket 同一口径：一次 NEAR 广播交给服务端按 TargetPoint
+        // 分发，不再自己遍历 players 逐个序列化同一个包（内容含整盆物品，逐玩家发代价最大）。
+        ModNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(
+                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        64.0, serverLevel.dimension())), packet);
     }
 
     // ================= 松手：清理缓存 =================
@@ -296,14 +295,18 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         STIRRING_TARGET_SERVER.remove(event.getEntity().getUUID());
     }
 
+    /** 客户端退出世界时的收尾（服务端事件在客户端不触发，见 PressHammerItem 同名方法）。 */
+    public static void clearClientState() {
+        STIRRING_TARGET_CLIENT.clear();
+    }
+
     // ================= 三层配方查询 =================
 
     @Nullable
     public static Recipe<?> findMatchingRecipe(Level level, BasinBlockEntity basin) {
         if (basin.isEmpty()) return null;
 
-        for (Recipe<?> r : level.getRecipeManager()
-                .getAllRecipesFor(HandMadeRecipeTypes.TOOL_RECIPE.get())) {
+        for (Recipe<?> r : ToolRecipeCache.all(level)) {
             if (!(r instanceof HandMadeRecipes.Tool htr)) continue;
             if (htr.getTool() != ToolType.STIRRING_STAFF) continue;
             if (!HandMadeRecipePool.isAvailable(ToolType.STIRRING_STAFF, level, r)) continue;

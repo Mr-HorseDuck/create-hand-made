@@ -31,12 +31,49 @@ public record MortarContents(ItemStack stack) {
     /** 从 ItemStack 的 NBT 中读取 MortarContents，不存在时返回 null */
     public static MortarContents fromStack(ItemStack holder) {
         CompoundTag tag = holder.getTagElement(NBT_KEY);
-        if (tag == null || !tag.contains(STACK_KEY)) return null;
+        if (tag == null || !tag.contains(STACK_KEY)) {
+            forgetMemo();
+            return null;
+        }
+        return readMemoized(holder, tag);
+    }
 
+    // ========================================================
+    // ★ 每 tick 读取缓存
+    // ========================================================
+    // 研钵/碾钵的 onUseTick 每 tick 读一次、渲染器每帧读一次，而 fromStack 每次都要
+    // getCompound + ItemStack.of（反序列化内层整栈，含 NBT 深拷贝）。手上的栈绝大多数
+    // 帧都没变，所以这里做单槽记忆，键 = (持有栈引用, 栈数量, 内容物子 tag 的引用)。
+    //
+    // 子 tag 引用是唯一可靠的"内容变没变"信号：writeToStack 每次都新建 CompoundTag，
+    // 客户端同步 / 工具提示重写也会换新对象，所以引用一变即视为内容可能变（宁可重算）。
+    //
+    // ★ 命中时返回同一个 MortarContents 实例，调用方只读不写。要把内层栈交出去保管
+    //   （placeItemBackInInventory 会把它减到 0）时必须先 copy()。
+    private static ItemStack memoHolder;
+    private static int memoCount;
+    private static CompoundTag memoTag;
+    private static MortarContents memoValue;
+
+    /** synchronized：客户端的渲染/tick 线程与服务端线程共用这一个槽位。 */
+    private static synchronized MortarContents readMemoized(ItemStack holder, CompoundTag tag) {
+        if (holder == memoHolder && holder.getCount() == memoCount && tag == memoTag) {
+            return memoValue;                    // 可能是 null（内容物被写成了空栈）
+        }
         ItemStack stored = ItemStack.of(tag.getCompound(STACK_KEY));
-        if (stored.isEmpty()) return null;
+        MortarContents parsed = stored.isEmpty() ? null : new MortarContents(stored);
+        memoHolder = holder;
+        memoCount = holder.getCount();
+        memoTag = tag;
+        memoValue = parsed;
+        return parsed;
+    }
 
-        return new MortarContents(stored);
+    private static synchronized void forgetMemo() {
+        memoHolder = null;
+        memoCount = 0;
+        memoTag = null;
+        memoValue = null;
     }
 
     /**

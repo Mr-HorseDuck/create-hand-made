@@ -16,11 +16,13 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.level.ItemLike;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 序列组装 JEI 步骤的「本模组」子类别：一列 = 一步。
@@ -62,6 +64,16 @@ public class HandMadeAssemblySubCategory extends SequencedAssemblySubCategory {
 
     public HandMadeAssemblySubCategory() {
         super(WIDTH);
+    }
+
+    /**
+     * 工具图标缓存：{@code draw()} 每帧都画一次图标，工具物品只有那几种，
+     * 按物品缓存一份 ItemStack 复用（渲染只读不写）。
+     */
+    private final Map<Item, ItemStack> toolStacks = new HashMap<>();
+
+    private ItemStack toolStack(Item tool) {
+        return toolStacks.computeIfAbsent(tool, ItemStack::new);
     }
 
     /**
@@ -118,7 +130,7 @@ public class HandMadeAssemblySubCategory extends SequencedAssemblySubCategory {
         if (!(recipe.getAsAssemblyRecipe() instanceof HandMadeAssemblyRecipe handmade)) {
             return;
         }
-        ItemLike toolItem = HandMadeAssembly.toolItem(handmade.getTool());
+        Item toolItem = HandMadeAssembly.toolItem(handmade.getTool());
         if (toolItem == null) {
             return;
         }
@@ -129,7 +141,7 @@ public class HandMadeAssemblySubCategory extends SequencedAssemblySubCategory {
         pose.pushPose();
         // 调用方已经把 pose 平移到本列左缘；这里只补列内偏移
         pose.translate(TOOL_DX, TOOL_Y, 0);
-        graphics.renderItem(new ItemStack(toolItem), 0, 0);
+        graphics.renderItem(toolStack(toolItem), 0, 0);
         pose.popPose();
     }
 }

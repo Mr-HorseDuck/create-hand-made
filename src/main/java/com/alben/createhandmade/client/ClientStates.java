@@ -78,7 +78,7 @@ public final class ClientStates {
             return out;
         }
 
-        /** 玩家断开时清空 */
+        /** 断线 / 换维度 / 换世界时清空（入口见 {@link Reset} 与 {@link LevelWatch}）。 */
         public static void clear() {
             ACTIVE.clear();
         }
@@ -163,6 +163,38 @@ public final class ClientStates {
             SyncedServerConfig.reset();
             Stirring.clear();
             PointerHighlightClient.clearAll();
+            LevelWatch.lastLevel = null;
+        }
+    }
+
+    /**
+     * 切维度 / 换世界时清掉按坐标记的客户端状态。
+     *
+     * <p>{@link Stirring} 的键是 BlockPos、值是 {@code level.getGameTime()}。换个维度后 gameTime
+     * 从新维度的值重新走（常常比旧时间戳还小），于是 {@code now - stamp > 5} 的过期判定暂时失效，
+     * 旧条目会带着<b>另一个维度的坐标</b>活到 gameTime 追上来为止——表现就是新维度里某个工作盆
+     * 「一进来就在搅拌」。{@code LoggingOut} 管不到这种同连接内的维度切换。</p>
+     *
+     * <p>Forge 1.20.1 没有专门的「客户端维度变了」事件（{@code ClientPlayerNetworkEvent.LoggingIn}
+     * 只在连上服务器时触发一次），所以直接盯 {@code Minecraft.level} 的实例——换维度时客户端会换成
+     * 一个新的 {@code ClientLevel}。放在 tick 开头做，比任何渲染/动画消费点都早。</p>
+     */
+    @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, value = Dist.CLIENT)
+    public static final class LevelWatch {
+
+        /** 上一 tick 看到的世界实例；包内可见，供 {@link Reset} 复位。 */
+        static Level lastLevel;
+
+        private LevelWatch() {}
+
+        @SubscribeEvent
+        public static void onClientTick(TickEvent.ClientTickEvent event) {
+            if (event.phase != TickEvent.Phase.START) return;
+            Level level = Minecraft.getInstance().level;
+            if (level == lastLevel) return;
+            // 换维度 / 换世界 / 退出世界（level 变 null）都会走到这里
+            lastLevel = level;
+            Stirring.clear();
         }
     }
 }

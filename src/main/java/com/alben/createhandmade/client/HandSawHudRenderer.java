@@ -9,8 +9,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
@@ -19,6 +21,7 @@ import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +88,39 @@ public class HandSawHudRenderer {
         return cached;
     }
 
+    /**
+     * 切削配方列表的 HUD 层备忘。
+     *
+     * <p>{@code HandSawItem.getCuttingRecipes} 内部已经按 (RecipeManager, epoch, 物品+NBT) 缓存，
+     * 但每帧仍要构造 Key、做一次深度 NBT 比较并查表。HUD 只可能对同一个副手物品连续重绘，
+     * 所以在更外层再记一层：物品 / RecipeManager 实例 / epoch 任一变化才真的回去查。</p>
+     *
+     * <p>只对<b>无 NBT</b>的栈启用这层备忘 —— 同一份 CompoundTag 可能被原地改写，靠引用比较
+     * 会漏判；有 NBT 时照常走 {@code getCuttingRecipes} 自己的深度比较。</p>
+     */
+    private static Item lastInputItem;
+    private static CompoundTag lastInputTag;
+    private static Object cuttingCacheManager;
+    private static int cuttingCacheEpoch = Integer.MIN_VALUE;
+    private static List<Recipe<?>> cuttingRecipes = List.of();
+
+    private static List<Recipe<?>> recipesFor(Level level, ItemStack off) {
+        Object manager = level.getRecipeManager();
+        int epoch = HandMadeRecipePool.cacheEpoch();
+        CompoundTag tag = off.getTag();
+        if (tag == null && lastInputTag == null && off.getItem() == lastInputItem
+                && manager == cuttingCacheManager && epoch == cuttingCacheEpoch) {
+            return cuttingRecipes;
+        }
+        List<Recipe<?>> recipes = HandSawItem.getCuttingRecipes(level, off);
+        lastInputItem = off.getItem();
+        lastInputTag = tag;
+        cuttingCacheManager = manager;
+        cuttingCacheEpoch = epoch;
+        cuttingRecipes = recipes;
+        return recipes;
+    }
+
     @SubscribeEvent
     public static void onRenderGui(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
@@ -102,9 +138,9 @@ public class HandSawHudRenderer {
         ItemStack off = player.getOffhandItem();
         if (off.isEmpty()) return;
 
-        // 查切削配方
+        // 查切削配方（HUD 层备忘，同一物品不重复查）
         Level level = player.level();
-        List<Recipe<?>> recipes = HandSawItem.getCuttingRecipes(level, off);
+        List<Recipe<?>> recipes = recipesFor(level, off);
         if (recipes.isEmpty()) return;
 
         // ★ 直接用 recipes 列表，不再单独收集 outputs。
@@ -204,10 +240,37 @@ public class HandSawHudRenderer {
      * 画一个滑动窗口指示符：{@code +N}（N = 该方向被窗口挡住的配方数）。
      */
     private static void drawIndicator(GuiGraphics graphics, Font font, int cellX, int cellY, int hiddenCount) {
-        String text = Component.translatable(MORE_LANG_KEY, hiddenCount).getString();
+        String text = indicatorText(hiddenCount);
         int x = cellX + SLOT_SIZE / 2 - font.width(text) / 2;
         int y = cellY + MORE_TEXT_Y_OFFSET;
         graphics.drawString(font, text, x, y, MORE_TEXT_COLOR, true);
+    }
+
+    /**
+     * {@code +N} 指示符文案缓存。
+     *
+     * <p>{@code translatable(..).getString()} 每次都要建组件、查语言表、跑格式化，而 N 只有
+     * 「被挡住的配方数」这么几种取值，缓存住即可。</p>
+     *
+     * <p>键里不带语言：这条文案在每一个 lang 文件里都是纯格式串 {@code "+%s"}（数字加号，任何
+     * 语言下分量一致），所以换语言不会让缓存变脏。真要哪天有人给它加了别的词，
+     * {@link #clearTextCache()} 就在那儿（推测：目前没有更便宜的语言变更信号可用，
+     * {@code options.languageCode} 未在本项目 API 参考里核对过，不敢直接读）。</p>
+     */
+    private static final Map<Integer, String> MORE_TEXT_CACHE = new HashMap<>();
+    private static final int MORE_TEXT_CACHE_LIMIT = 64;
+
+    private static String indicatorText(int hiddenCount) {
+        String cached = MORE_TEXT_CACHE.get(hiddenCount);
+        if (cached != null) return cached;
+        String text = Component.translatable(MORE_LANG_KEY, hiddenCount).getString();
+        if (MORE_TEXT_CACHE.size() < MORE_TEXT_CACHE_LIMIT) MORE_TEXT_CACHE.put(hiddenCount, text);
+        return text;
+    }
+
+    /** 语言/资源重载后作废 {@link #MORE_TEXT_CACHE}（当前没有调用方，留给将来的语言变更钩子）。 */
+    public static void clearTextCache() {
+        MORE_TEXT_CACHE.clear();
     }
 
     private static void renderSlot(GuiGraphics graphics, Font font, ItemStack stack,

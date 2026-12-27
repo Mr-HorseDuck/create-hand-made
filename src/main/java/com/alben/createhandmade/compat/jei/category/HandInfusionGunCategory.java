@@ -21,10 +21,13 @@ public class HandInfusionGunCategory extends CreateRecipeCategory<FillingRecipe>
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, FillingRecipe recipe, IFocusGroup focuses) {
-        builder
-                .addSlot(RecipeIngredientRole.INPUT, 27, 51)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        var ingredients = recipe.getIngredients();
+        if (!ingredients.isEmpty() && !ingredients.get(0).isEmpty()) {
+            builder
+                    .addSlot(RecipeIngredientRole.INPUT, 27, 51)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(ingredients.get(0));
+        }
 
         addFluidSlot(builder, 27, 32, recipe.getRequiredFluid());
 

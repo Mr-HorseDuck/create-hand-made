@@ -131,10 +131,13 @@ public final class EmiCategories {
     /**
      * 给已经有 id 的原配方换上 EMI 专属前缀。
      *
-     * <p>EMI 的配方 id 是全局唯一的；同一条 Create 配方可能同时出现在两个分类里
-     * （比如切削 vs 切石），直接复用原 id 会撞车，所以统一加 {@code emi/} 前缀。</p>
+     * <p>EMI 的配方 id 是全局唯一的；同一条原配方可能同时出现在两个分类里
+     * （比如原版合成配方既进合成手套「手动合成」页，又被冲压锤「自动压方」页镜像；
+     * 切削 vs 切石同理），所以除了 {@code emi/} 前缀还必须带上分类名，
+     * 否则两页拿到同一个 EMI 配方 id，后注册的那条会被 EMI 直接吞掉。</p>
      */
-    static ResourceLocation unique(ResourceLocation base) {
-        return new ResourceLocation(base.getNamespace(), "emi/" + base.getPath());
+    static ResourceLocation unique(String category, ResourceLocation base) {
+        return new ResourceLocation(base.getNamespace(),
+                "emi/" + category + "/" + base.getPath());
     }
 }

@@ -28,10 +28,13 @@ public class MortarMillingCategory extends CreateRecipeCategory<AbstractCrushing
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, AbstractCrushingRecipe recipe,
                           IFocusGroup focuses) {
-        builder
-                .addSlot(RecipeIngredientRole.INPUT, 27, 37)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        var ingredients = recipe.getIngredients();
+        if (!ingredients.isEmpty() && !ingredients.get(0).isEmpty()) {
+            builder
+                    .addSlot(RecipeIngredientRole.INPUT, 27, 37)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(ingredients.get(0));
+        }
 
         List<ProcessingOutput> results = recipe.getRollableResults();
         boolean single = results.size() == 1;

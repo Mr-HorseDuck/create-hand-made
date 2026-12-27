@@ -10,6 +10,7 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -30,9 +31,12 @@ public class BellowsCookingCategory extends CreateRecipeCategory<AbstractCooking
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, AbstractCookingRecipe recipe, IFocusGroup focuses) {
         // 输入槽
-        builder.addSlot(RecipeIngredientRole.INPUT, 27, 51)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        List<Ingredient> ingredients = recipe.getIngredients();
+        if (!ingredients.isEmpty() && !ingredients.get(0).isEmpty()) {
+            builder.addSlot(RecipeIngredientRole.INPUT, 27, 51)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(ingredients.get(0));
+        }
 
         // ★ 介质催化剂槽（输入槽上方）
         List<ItemStack> media = mediaSupplier.get();
@@ -42,12 +46,15 @@ public class BellowsCookingCategory extends CreateRecipeCategory<AbstractCooking
                     .addItemStacks(media);
         }
 
-        // 输出槽
+        // 输出槽：level 为空时也要摆（烹饪配方的 getResultItem 不读注册表），
+        // 以前这里直接 return，导致「进世界前预览」只剩半个页面。
         var level = Minecraft.getInstance().level;
-        if (level == null) return;
-        builder.addSlot(RecipeIngredientRole.OUTPUT, 132, 51)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addItemStack(recipe.getResultItem(level.registryAccess()));
+        ItemStack result = recipe.getResultItem(level == null ? null : level.registryAccess());
+        if (!result.isEmpty()) {
+            builder.addSlot(RecipeIngredientRole.OUTPUT, 132, 51)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addItemStack(result);
+        }
     }
 
     @Override

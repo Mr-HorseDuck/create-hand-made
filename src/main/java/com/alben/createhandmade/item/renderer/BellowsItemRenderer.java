@@ -19,7 +19,16 @@ import net.minecraft.world.item.ItemStack;
 
 public class BellowsItemRenderer extends CustomRenderedItemModelRenderer {
 
-    private static final int CHARGE_TICKS = 10;
+    /**
+     * 蓄力时长兜底值：真实值走 {@link com.alben.createhandmade.config.SyncedServerConfig#bellowsCharge()}
+     * （服务端权威 + 登录同步）。写死常量会让改了配置的服务器上动画进度和服务端对不上（审计 H8）。
+     */
+    private static final int DEFAULT_CHARGE_TICKS = 10;
+
+    private static int chargeTicks() {
+        int ticks = com.alben.createhandmade.config.SyncedServerConfig.bellowsCharge();
+        return ticks > 0 ? ticks : DEFAULT_CHARGE_TICKS;
+    }
 
     /** 副手最终位置（主手物品局部空间） */
     private static final float TARGET_X = -0.5f;
@@ -67,7 +76,7 @@ public class BellowsItemRenderer extends CustomRenderedItemModelRenderer {
                 if (resolved != null) {
                     showOffhand = true;
                     progress = Math.min(1f,
-                            player.getTicksUsingItem() / (float) CHARGE_TICKS);
+                            player.getTicksUsingItem() / (float) chargeTicks());
                 }
             }
         }

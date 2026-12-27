@@ -31,8 +31,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -98,7 +98,23 @@ public class InfusionGunItem extends Item {
     private static final Map<UUID, Boolean> EXTRACT_DAMAGED = new HashMap<>();
     private static final Set<UUID> PICKUP_TRIGGERED = new HashSet<>();
 
-    public record PressInfo(BlockPos pos, InteractionMode mode, Direction face) {
+    /**
+     * 抽液"需求额度"的硬上限（mB）。
+     *
+     * <p>为什么允许它超过 {@link InfusionGunContents#capacity()}：这个额度不是容量，
+     * 而是"这一轮长按累计想抽多少"的记账。玩家把准心从 A 罐挪到装着不同流体的 B 罐时，
+     * 会连续若干 tick 抽不到东西，额度先攒着；换回匹配的罐子后按
+     * {@code min(额度, 罐内量, 枪内剩余)} 一次结清。所以这里只需要一个防溢出的天花板，
+     * 真正的上限始终由 {@code contents.remaining()} 与源罐存量把住。
+     */
+    private static final int MAX_PENDING_EXTRACT = 10000;
+
+    /**
+     * 长按状态。{@code dimension} 是必需的：位置只在同一个维度里有意义，
+     * 玩家跨维度/死亡重生后旧坐标会指向另一个世界里的"同一个 BlockPos"。
+     */
+    public record PressInfo(BlockPos pos, InteractionMode mode, Direction face,
+                            ResourceKey<Level> dimension) {
         public enum InteractionMode { CONTAINER, FLUID_BLOCK }
     }
 
@@ -200,7 +216,7 @@ public class InfusionGunItem extends Item {
                 mode = PressInfo.InteractionMode.CONTAINER;   // 兜底
             }
 
-            PRESSING.put(player.getUUID(), new PressInfo(pos, mode, face));
+            PRESSING.put(player.getUUID(), new PressInfo(pos, mode, face, level.dimension()));
         }
 
         player.startUsingItem(hand);
@@ -273,6 +289,12 @@ public class InfusionGunItem extends Item {
 
         PressInfo info = PRESSING.get(player.getUUID());
         if (info == null) return;
+        if (!info.dimension().equals(level.dimension())) {
+            // 维度对不上 = 这条记录来自另一个世界（跨维度残留、重生后残留），
+            // 那个 BlockPos 在新维度里指向完全无关的方块，直接作废。
+            PRESSING.remove(player.getUUID());
+            return;
+        }
 
         int usedTicks = getUseDuration(stack) - remainingTicks;
         if (usedTicks < 3) return;
@@ -307,6 +329,9 @@ public class InfusionGunItem extends Item {
 
         PressInfo info = PRESSING.remove(player.getUUID());
         if (info == null) return;
+
+        // 与 onUseTick 同一判断：跨维度残留的记录在这里同样作废（坐标已在别的世界）
+        if (!info.dimension().equals(level.dimension())) return;
 
         int usedTicks = getUseDuration(stack) - timeLeft;
         if (usedTicks >= LONG_PRESS_THRESHOLD) return;
@@ -431,7 +456,7 @@ public class InfusionGunItem extends Item {
         InfusionGunContents contents = getContents(gun);
         if (contents.remaining() <= 0) return;
 
-        int pending = Math.min(PENDING_EXTRACT.getOrDefault(entity.getUUID(), 0) + rate, 10000);
+        int pending = Math.min(PENDING_EXTRACT.getOrDefault(entity.getUUID(), 0) + rate, MAX_PENDING_EXTRACT);
 
         FluidStack source = FluidStack.EMPTY;
         for (int i = 0; i < handler.getTanks(); i++) {
@@ -445,7 +470,11 @@ public class InfusionGunItem extends Item {
         }
 
         if (source.isEmpty()) {
-            PENDING_EXTRACT.remove(entity.getUUID());
+            // 这一 tick 抽不到东西（罐里空 / 罐里是另一种流体）。原来在这里把额度整笔丢掉，
+            // 于是"累计抽取"只在每 tick 都能命中匹配罐子时才成立 —— 准心在两种流体之间挪一下
+            // 额度就清零。改成保留：额度是这次长按的记账，等匹配的罐子出现再一次性结清。
+            // 结清量仍被 contents.remaining() 与源罐存量双重夹住，不会超装。
+            PENDING_EXTRACT.put(entity.getUUID(), pending);
             return;
         }
 
@@ -860,11 +889,29 @@ public class InfusionGunItem extends Item {
         }
     }
 
-    // ================= 玩家下线清理 =================
+    // ================= 玩家状态清理 =================
 
     @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        UUID uuid = event.getEntity().getUUID();
+        clearPlayerState(event.getEntity().getUUID());
+    }
+
+    /**
+     * 死亡重生：Clone 里实体是新对象但 UUID 不变，而上一条命按住的方块/抽液额度
+     * 都不该跟着重生 —— 尤其长按状态表里存的是坐标。
+     */
+    @SubscribeEvent
+    public static void onPlayerClone(PlayerEvent.Clone event) {
+        clearPlayerState(event.getOriginal().getUUID());
+    }
+
+    /** 跨维度：PRESSING 里的坐标换了坐标系，抽液额度也一并丢弃（不跨维度累计）。 */
+    @SubscribeEvent
+    public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        clearPlayerState(event.getEntity().getUUID());
+    }
+
+    private static void clearPlayerState(UUID uuid) {
         PRESSING.remove(uuid);
         PENDING_EXTRACT.remove(uuid);
         EXTRACT_DAMAGED.remove(uuid);
@@ -904,12 +951,12 @@ public class InfusionGunItem extends Item {
         if (fluid.isEmpty()) return;
 
         FluidParticlesPacket packet = new FluidParticlesPacket(pos, fluid.copy());
-        double rangeSq = 64.0 * 64.0;
 
-        for (ServerPlayer p : serverLevel.players()) {
-            if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-            }
-        }
+        // 就近广播（同 T6 口径）：一次 send 交给服务端按 TargetPoint 分发，
+        // 不再"一份流体内容 × 玩家数"逐个序列化。
+        ModNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
+                        pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                        64.0, serverLevel.dimension())),
+                packet);
     }
 }

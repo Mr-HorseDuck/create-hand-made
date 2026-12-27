@@ -15,13 +15,20 @@ public final class BatchCrafting {
     private BatchCrafting() {}
 
     /**
+     * 等级上限。3 级 = 8 份是设计上限；更高的等级只可能来自 NBT 手改或其他模组，
+     * 这里封顶到 8 级（256 份）：既避免 {@code 1 << level} 在 level ≥ 31 时溢出成负数
+     * 让整批加工静默失败，也避免一次操作把服务器卡住。
+     */
+    private static final int MAX_EFFECTIVE_LEVEL = 8;
+
+    /**
      * 读取手持物品上的批量附魔等级，返回本次应处理的最大份数。
      */
     public static int getBatchSize(ItemStack stack) {
         if (stack.isEmpty()) return 1;
         int level = stack.getEnchantmentLevel(ModRegistries.Enchantments.BATCH_CRAFTING.get());
         if (level <= 0) return 1;
-        return 1 << level;   // 2^level：1→2, 2→4, 3→8
+        return 1 << Math.min(level, MAX_EFFECTIVE_LEVEL);   // 2^level：1→2, 2→4, 3→8
     }
 
     /**

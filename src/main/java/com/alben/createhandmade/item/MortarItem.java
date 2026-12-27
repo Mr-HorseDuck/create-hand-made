@@ -193,7 +193,9 @@ public class MortarItem extends Item implements CustomUseEffectsItem {
         MortarContents contents = MortarContents.fromStack(stack);
         if (contents == null) return;
 
-        ItemStack input = contents.stack();
+        // ★ copy()：contents.stack() 是 MortarContents 每 tick 读取缓存里的共享实例，
+        //   而 placeItemBackInInventory 会把这栈减到 0 —— 直接交出去会把缓存改脏。
+        ItemStack input = contents.stack().copy();
         if (!input.isEmpty()) {
             player.getInventory().placeItemBackInInventory(input);
         }
@@ -232,8 +234,7 @@ public class MortarItem extends Item implements CustomUseEffectsItem {
         RecipeWrapper wrapper = null;
 
         // ---- 段 1：L3 独立 type ----
-        for (ProcessingRecipe<RecipeWrapper> r : level.getRecipeManager()
-                .getAllRecipesFor(HandMadeRecipeTypes.TOOL_RECIPE.get())) {
+        for (ProcessingRecipe<RecipeWrapper> r : ToolRecipeCache.all(level)) {
             if (!(r instanceof HandMadeToolRecipeLike like)) continue;
             if (like.getTool() != ToolType.MORTAR) continue;
             if (!HandMadeRecipePool.isAvailable(ToolType.MORTAR, level, r)) continue;

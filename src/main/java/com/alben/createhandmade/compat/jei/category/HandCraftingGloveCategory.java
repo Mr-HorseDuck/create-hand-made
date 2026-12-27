@@ -23,6 +23,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import org.lwjgl.opengl.GL11;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.ArrayList;
@@ -140,7 +141,7 @@ public class HandCraftingGloveCategory extends CreateRecipeCategory<CraftingReci
 
         int amount = 0;
         for (Ingredient ingredient : recipe.getIngredients()) {
-            if (Ingredient.EMPTY == ingredient)
+            if (ingredient == null || ingredient.isEmpty())
                 continue;
             amount++;
         }
@@ -167,12 +168,25 @@ public class HandCraftingGloveCategory extends CreateRecipeCategory<CraftingReci
             matrixStack.scale(scale, scale, scale);
 
             if (ingredient != null) {
+                // 深度测试是全局 GL 状态：开之前记下原值，finally 里恢复。
+                // 原来这里 enableDepthTest() 之后配的是一个 disableBlend() —— 开的一个、
+                // 关的另一个，深度测试就这么漏给了后面所有 GUI 绘制。
+                boolean depthTestWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+                boolean blendWasEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
                 RenderSystem.enableDepthTest();
-                Minecraft minecraft = Minecraft.getInstance();
-                Font font = getFontRenderer(minecraft, ingredient);
-                graphics.renderItem(ingredient, 0, 0);
-                graphics.renderItemDecorations(font, ingredient, 0, 0, null);
-                RenderSystem.disableBlend();
+                try {
+                    Minecraft minecraft = Minecraft.getInstance();
+                    Font font = getFontRenderer(minecraft, ingredient);
+                    graphics.renderItem(ingredient, 0, 0);
+                    graphics.renderItemDecorations(font, ingredient, 0, 0, null);
+                } finally {
+                    if (!depthTestWasEnabled) {
+                        RenderSystem.disableDepthTest();
+                    }
+                    if (!blendWasEnabled) {
+                        RenderSystem.disableBlend();
+                    }
+                }
             }
 
             matrixStack.popPose();

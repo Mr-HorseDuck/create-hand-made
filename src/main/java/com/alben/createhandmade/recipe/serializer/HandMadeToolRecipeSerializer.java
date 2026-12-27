@@ -85,9 +85,14 @@ public class HandMadeToolRecipeSerializer
     @Override
     public void toNetwork(FriendlyByteBuf buf, ProcessingRecipe<RecipeWrapper> recipe) {
         ToolType tool = ((HandMadeToolRecipeLike) recipe).getTool();
-        buf.writeEnum(tool != null ? tool : ToolType.HAND_SAW);
+        // ★ 线上格式必须自洽：原来 tool 为 null 时写的是 HAND_SAW，却按 null 去取 delegate
+        //   → 枚举写了、负载没写，客户端读的时候会拿 HAND_SAW 的 delegate 去读不存在的负载，
+        //   整条配方流的游标错位（审计 R11）。现在按「实际写进缓冲的那个 tool」取 delegate，
+        //   与 fromNetwork 的读法严格对称，格式不变、不需要升协议号。
+        ToolType wire = tool != null ? tool : ToolType.HAND_SAW;
+        buf.writeEnum(wire);
 
-        ProcessingRecipeSerializer<ProcessingRecipe<RecipeWrapper>> delegate = delegateFor(tool);
+        ProcessingRecipeSerializer<ProcessingRecipe<RecipeWrapper>> delegate = delegateFor(wire);
         if (delegate != null) {
             delegate.toNetwork(buf, recipe);
         }

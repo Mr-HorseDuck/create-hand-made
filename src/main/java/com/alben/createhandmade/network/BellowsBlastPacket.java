@@ -18,6 +18,9 @@ import java.util.List;
  */
 public class BellowsBlastPacket {
 
+    /** 解码时的物品条数上限：只用来挡「坏包按 2^31 预分配」这类 OOM，正常包远小于此。 */
+    private static final int MAX_STACKS = 1024;
+
     @Nullable
     private final BlockPos pos;
     private final double originX, originY, originZ;
@@ -59,7 +62,11 @@ public class BellowsBlastPacket {
         this.targetZ = buf.readDouble();
 
         // ★ List<ItemStack> 手动循环解码
+        //   先校验再预分配：varint 可以写任意大，坏包直接按 2^31 预分配就是一次 OOM（审计 C5）
         int stackCount = buf.readVarInt();
+        if (stackCount < 0 || stackCount > MAX_STACKS) {
+            throw new IllegalArgumentException("bellows blast packet: bad stack count " + stackCount);
+        }
         List<ItemStack> decoded = new ArrayList<>(stackCount);
         for (int i = 0; i < stackCount; i++) {
             decoded.add(buf.readItem());

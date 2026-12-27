@@ -91,8 +91,8 @@ public final class ModRegistries {
     }
 
     /**
-     * 限定「批量加工」只出现在 6 件支持批量处理的工具上：
-     * 手锯 / 冲压锤 / 研钵 / 碾钵 / 风箱 / 指杆。搅拌杖 / 灌注枪不在此类别。
+     * 限定「批量加工」只出现在 8 件支持批量处理的工具上：
+     * 手锯 / 冲压锤 / 研钵 / 碾钵 / 风箱 / 指杆 / 搅拌杖 / 灌注枪 —— 与下方 instanceof 列表逐条对应。
      */
     public static final class EnchantmentCategories {
 

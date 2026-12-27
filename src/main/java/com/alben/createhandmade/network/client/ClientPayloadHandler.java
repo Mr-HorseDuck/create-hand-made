@@ -5,6 +5,7 @@ import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.network.BellowsBlastPacket;
 import com.alben.createhandmade.network.ConfigSyncPacket;
 import com.alben.createhandmade.network.FluidParticlesPacket;
+import com.alben.createhandmade.network.FilterSyncPacket;
 import com.alben.createhandmade.network.HighlightBlockPacket;
 import com.alben.createhandmade.network.OpenConfigScreenPacket;
 import com.alben.createhandmade.network.PressParticlesPacket;
@@ -230,5 +231,13 @@ public class ClientPayloadHandler {
     /** 服务端配置镜像：所有客户端侧的时长参数都从这里取。 */
     public static void handleConfigSync(ConfigSyncPacket packet) {
         SyncedServerConfig.apply(packet.values());
+    }
+
+    /**
+     * 服务端的 L2 过滤表镜像：联机时客户端读不到服务端数据包，
+     * 只有靠这个包才能让 JEI/EMI 与服务端「哪些配方被屏蔽」保持一致。
+     */
+    public static void handleFilterSync(FilterSyncPacket packet) {
+        com.alben.createhandmade.recipe.HandMadeRecipePool.importFilters(packet.entries());
     }
 }

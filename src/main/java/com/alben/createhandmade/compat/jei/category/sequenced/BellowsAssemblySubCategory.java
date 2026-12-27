@@ -66,6 +66,16 @@ public class BellowsAssemblySubCategory extends SequencedAssemblySubCategory {
         super(WIDTH);
     }
 
+    /** 风箱图标：{@code draw()} 每帧都画，ItemStack 复用一份（渲染只读不写）。 */
+    private ItemStack bellowsStack;
+
+    private ItemStack bellowsStack() {
+        if (bellowsStack == null) {
+            bellowsStack = new ItemStack(ModItems.BELLOWS.get());
+        }
+        return bellowsStack;
+    }
+
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, SequencedRecipe<?> recipe, IFocusGroup focuses, int x) {
         if (!(recipe.getAsAssemblyRecipe() instanceof HandMadeRecipes.Bellows bellows)) {
@@ -121,7 +131,7 @@ public class BellowsAssemblySubCategory extends SequencedAssemblySubCategory {
         pose.pushPose();
         // 与手搓工具子类别（HandMadeAssemblySubCategory）保持同一水平带与缩放
         pose.translate(TOOL_DX, TOOL_Y, 0);
-        graphics.renderItem(new ItemStack(ModItems.BELLOWS.get()), 0, 0);
+        graphics.renderItem(bellowsStack(), 0, 0);
         pose.popPose();
     }
 }

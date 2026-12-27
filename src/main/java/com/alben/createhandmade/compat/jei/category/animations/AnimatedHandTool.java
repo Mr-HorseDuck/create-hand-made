@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import org.lwjgl.opengl.GL11;
 
 /**
  * JEI 配方页里那几把「手搓工具」的动画。
@@ -29,6 +30,46 @@ import net.minecraft.world.item.ItemStack;
 public final class AnimatedHandTool {
 
     private AnimatedHandTool() {
+    }
+
+    // ============ 渲染热路径复用的 ItemStack（整个类共用一份，不再每帧 new） ============
+
+    /*
+     * 下面这些堆栈只在渲染里当图标用，而 draw() 是每帧调用的：以前每帧 new ItemStack(...)，
+     * 等于每帧往 GC 里塞垃圾（一个配方页里同时有动画 + 若干步骤列，很容易堆起来）。
+     * 渲染对 ItemStack 只读不写，所以一份复用到底；首次用到时才构造 —— ModItems 的
+     * RegistryObject 必须等物品注册完成后才能 get()，静态初始化里直接造不安全。
+     */
+
+    private static ItemStack pressHammerStack;
+    private static ItemStack stirringStaffStack;
+    private static ItemStack bellowsStack;
+    private static ItemStack infusionGunStack;
+    private static ItemStack pointerStack;
+
+    private static ItemStack pressHammer() {
+        return pressHammerStack != null ? pressHammerStack
+                : (pressHammerStack = new ItemStack(ModItems.PRESS_HAMMER.get()));
+    }
+
+    private static ItemStack stirringStaff() {
+        return stirringStaffStack != null ? stirringStaffStack
+                : (stirringStaffStack = new ItemStack(ModItems.STIRRING_STAFF.get()));
+    }
+
+    private static ItemStack bellows() {
+        return bellowsStack != null ? bellowsStack
+                : (bellowsStack = new ItemStack(ModItems.BELLOWS.get()));
+    }
+
+    private static ItemStack infusionGun() {
+        return infusionGunStack != null ? infusionGunStack
+                : (infusionGunStack = new ItemStack(ModItems.INFUSION_GUN.get()));
+    }
+
+    private static ItemStack pointer() {
+        return pointerStack != null ? pointerStack
+                : (pointerStack = new ItemStack(ModItems.POINTER.get()));
     }
 
     // ===================== 贴图（研钵的杵是独立贴图，不在物品图标里） =====================
@@ -121,7 +162,7 @@ public final class AnimatedHandTool {
         ms.mulPose(Axis.ZP.rotationDegrees(HAMMER_ARC_BASE + amplitudeDeg * swing));
         ms.scale(scale, scale, 1f);
         ms.translate(-HANDLE_LOCAL_X, -HANDLE_LOCAL_Y, 0f);
-        GuiGameElement.of(new ItemStack(ModItems.PRESS_HAMMER.get()))
+        GuiGameElement.of(pressHammer())
                 .<GuiGameElement.GuiRenderBuilder>at(0f, 0f, 0f)
                 .scale(1)
                 .render(graphics);
@@ -138,7 +179,7 @@ public final class AnimatedHandTool {
         float angle = phase(24f) * (float) (Math.PI * 2.0);
         float dx = (float) (Math.sin(angle) * 3.5);
         float dy = (float) (Math.cos(angle) * 2.0 + 3.0);   // 常驻 +3：整体下探，杖头压进盆口
-        drawRotated(graphics, new ItemStack(ModItems.STIRRING_STAFF.get()), x, y, z, scale,
+        drawRotated(graphics, stirringStaff(), x, y, z, scale,
                 STAFF_HEAD_DOWN + 10f * (float) Math.sin(angle), dx, dy);
     }
 
@@ -166,7 +207,7 @@ public final class AnimatedHandTool {
         ms.mulPose(Axis.ZP.rotationDegrees(HAMMER_ARC_BASE + amplitudeDeg * swing));
         ms.scale(scale, scale, 1f);
         ms.translate(-HANDLE_LOCAL_X, -HANDLE_LOCAL_Y, 0f);
-        GuiGameElement.of(new ItemStack(ModItems.PRESS_HAMMER.get()))
+        GuiGameElement.of(pressHammer())
                 .<GuiGameElement.GuiRenderBuilder>at(0f, 0f, 0f)
                 .scale(1)
                 .render(graphics);
@@ -186,14 +227,14 @@ public final class AnimatedHandTool {
         ms.mulPose(Axis.ZP.rotationDegrees(STAFF_HEAD_DOWN + 10f * (float) Math.sin(angle)));
         ms.scale(scale, scale, 1f);
         ms.translate(-HANDLE_LOCAL_X, -HANDLE_LOCAL_Y, 0f);
-        GuiGameElement.of(new ItemStack(ModItems.STIRRING_STAFF.get()))
+        GuiGameElement.of(stirringStaff())
                 .<GuiGameElement.GuiRenderBuilder>at(0f, 0f, 0f)
                 .scale(1)
                 .render(graphics);
         ms.popPose();
     }
 
-    /** 用物品的 3D 模型（{@link ItemDisplayContext#FIXED}）画工具，并开启深度测试。 */
+    /** 用物品的 3D 模型（{@link ItemDisplayContext#FIXED}）画工具，只在这一段开启深度测试，画完恢复原状态。 */
     public static void drawItem3DInBasin(GuiGraphics graphics, ItemStack stack, float centerX, float centerY,
                                          float z, float pixelScale, float spinDegrees) {
         drawItem3DInBasin(graphics, stack, centerX, centerY, z, pixelScale, spinDegrees, 0f);
@@ -213,19 +254,29 @@ public final class AnimatedHandTool {
         Minecraft mc = Minecraft.getInstance();
         PoseStack ms = graphics.pose();
 
+        // 深度测试是全局 GL 状态：开之前先记下原值，finally 里恢复。
+        // 以前只开不关（也没有 depthMask 配对），一次绘制之后整个 JEI 页面的后续 GUI 绘制
+        // 都带着深度测试 —— 后画的东西会被先前写进深度缓冲的像素挡掉。
+        boolean depthTestWasEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         RenderSystem.enableDepthTest();
         ms.pushPose();
-        ms.translate(centerX, centerY, z);
-        applyBasinTilt(ms);
-        if (extraTiltXDeg != 0f) {
-            ms.mulPose(Axis.XP.rotationDegrees(extraTiltXDeg));
+        try {
+            ms.translate(centerX, centerY, z);
+            applyBasinTilt(ms);
+            if (extraTiltXDeg != 0f) {
+                ms.mulPose(Axis.XP.rotationDegrees(extraTiltXDeg));
+            }
+            ms.mulPose(Axis.ZP.rotationDegrees(spinDegrees));
+            ms.scale(pixelScale, pixelScale, pixelScale);
+            mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, 15728880,
+                    OverlayTexture.NO_OVERLAY, ms, graphics.bufferSource(), mc.level, 0);
+        } finally {
+            ms.popPose();
+            graphics.flush();
+            if (!depthTestWasEnabled) {
+                RenderSystem.disableDepthTest();
+            }
         }
-        ms.mulPose(Axis.ZP.rotationDegrees(spinDegrees));
-        ms.scale(pixelScale, pixelScale, pixelScale);
-        mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, 15728880,
-                OverlayTexture.NO_OVERLAY, ms, graphics.bufferSource(), mc.level, 0);
-        ms.popPose();
-        graphics.flush();
     }
 
     /**
@@ -251,7 +302,7 @@ public final class AnimatedHandTool {
         //   平面法线相对方向光的方向；去掉它法线背光，亮度掉一半。所以 Y 倾角不能删。
         // ★ 22 轮：保留 tilt，另绕 X 轴补一个小旋转（HAMMER_EXTRA_TILT_X）把面往玩家"立"起来，
         //   试试能不能既亮又不显得斜。参数为 0 时与本轮之前完全一致。
-        drawItem3DInBasin(graphics, new ItemStack(ModItems.PRESS_HAMMER.get()),
+        drawItem3DInBasin(graphics, pressHammer(),
                 centerX, centerY, z, pixelScale,
                 HAMMER_ARC_BASE + 180f + amplitudeDeg * swing,
                 HAMMER_EXTRA_TILT_X);
@@ -263,7 +314,7 @@ public final class AnimatedHandTool {
         float angle = phase(24f) * (float) (Math.PI * 2.0);
         float dx = (float) (Math.sin(angle) * 1.5);
         float dy = (float) (Math.cos(angle) * 1.0);
-        drawItem3DInBasin(graphics, new ItemStack(ModItems.STIRRING_STAFF.get()),
+        drawItem3DInBasin(graphics, stirringStaff(),
                 centerX + dx, centerY + dy, z, pixelScale,
                 STAFF_HEAD_DOWN + 180f + 10f * (float) Math.sin(angle));
     }
@@ -272,17 +323,17 @@ public final class AnimatedHandTool {
 
     /** 风箱：上下轻浮（幅度 2px，速度 0.4）。 */
     public static void drawBellows(GuiGraphics graphics, float x, float y, float z, float scale) {
-        drawFloating(graphics, new ItemStack(ModItems.BELLOWS.get()), x, y, z, scale, 2f);
+        drawFloating(graphics, bellows(), x, y, z, scale, 2f);
     }
 
     /** 灌注枪：上下轻浮（幅度 3px）。 */
     public static void drawInfusionGun(GuiGraphics graphics, float x, float y, float z, float scale) {
-        drawFloating(graphics, new ItemStack(ModItems.INFUSION_GUN.get()), x, y, z, scale, 3f);
+        drawFloating(graphics, infusionGun(), x, y, z, scale, 3f);
     }
 
     /** 指杆：上下轻浮（幅度 3px）。 */
     public static void drawPointer(GuiGraphics graphics, float x, float y, float z, float scale) {
-        drawFloating(graphics, new ItemStack(ModItems.POINTER.get()), x, y, z, scale, 3f);
+        drawFloating(graphics, pointer(), x, y, z, scale, 3f);
     }
 
     // ===================== 置物台（风箱 / 灌注枪 / 指杆 的配方页用） =====================

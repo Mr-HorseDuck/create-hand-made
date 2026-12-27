@@ -237,6 +237,11 @@ public class HandSawItem extends Item {
         FELL_PENDING.remove(id);
     }
 
+    /** 客户端退出世界时的收尾（服务端事件在客户端不一定触发，见 PressHammerItem 同名方法）。 */
+    public static void clearClientState() {
+        CUTTING_PLAYERS_CLIENT.clear();
+    }
+
     // ================= 左键 START：潜行 + 可锯方块 → 记录候选目标 =================
 
     @SubscribeEvent
@@ -333,6 +338,10 @@ public class HandSawItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack saw = player.getItemInHand(hand);
         ItemStack off = player.getOffhandItem();
+
+        // 副手举着的是「这把手锯自己」（玩家把手锯放副手用）时直接放弃：
+        // 否则下面的逻辑会去"切自己"，扣掉手锯的耐久、甚至把它当原料吃掉（审计 T2）
+        if (off == saw) return InteractionResultHolder.pass(saw);
 
         if (player.isShiftKeyDown() && !off.isEmpty()) {
             if (!level.isClientSide) {
@@ -482,6 +491,9 @@ public class HandSawItem extends Item {
 
         ItemStack off = entity.getOffhandItem();
         if (off.isEmpty()) return false;
+        // 目标就是手锯本身（副手使用 / 副手也放了手锯）时不算切削：
+        // 之前会把锯子当原料 shrink 掉，等于自食（审计 T2）
+        if (off == saw) return false;
 
         List<Recipe<?>> recipes = getCuttingRecipes(level, off);
         if (recipes.isEmpty()) return false;

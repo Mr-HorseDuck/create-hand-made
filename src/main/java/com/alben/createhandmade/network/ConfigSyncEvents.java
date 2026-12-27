@@ -29,6 +29,8 @@ public final class ConfigSyncEvents {
         public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
             if (event.getEntity() instanceof ServerPlayer player) {
                 ModNetwork.sendConfigSync(player);
+                // L2 过滤表也得发：客户端读不到服务端数据包，否则 JEI/EMI 会显示被屏蔽的配方
+                ModNetwork.sendFilterSync(player);
             }
         }
     }
@@ -36,14 +38,25 @@ public final class ConfigSyncEvents {
     @Mod.EventBusSubscriber(modid = CreateHandMade.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class ModBusEvents {
 
+        /**
+         * Forge 文件监视走 {@code Reloading}，而 {@code ConfigTracker#loadConfigs}（{@code /chm reload}、
+         * 存档载入）走的是 {@code Loading}。以前只订阅了后者，于是命令报「成功」但客户端拿不到新值、
+         * 配方/风箱缓存也不失效——同一个 toml 改两次还会看到「第一次没反应、第二次才对」。
+         */
+        @SubscribeEvent
+        public static void onConfigLoading(ModConfigEvent.Loading event) {
+            handle(event.getConfig().getType());
+        }
+
         @SubscribeEvent
         public static void onConfigReload(ModConfigEvent.Reloading event) {
-            ModConfig.Type type = event.getConfig().getType();
+            handle(event.getConfig().getType());
+        }
+
+        private static void handle(ModConfig.Type type) {
             // COMMON 里的禁用开关同样是服务端权威，重载后也要让缓存失效并重新同步
             if (type != ModConfig.Type.SERVER && type != ModConfig.Type.COMMON) return;
-            com.alben.createhandmade.recipe.HandMadeRecipePool.invalidateIdCache();
-            com.alben.createhandmade.bellows.BellowsMediaRegistry.clearResolveCache();
-            ModNetwork.broadcastConfigSync();
+            ModNetwork.onConfigReloaded();
         }
     }
 }

@@ -44,7 +44,13 @@ public final class EmiStacks {
 
     /** Create 的可概率产物：概率 < 1 时 EMI 会在槽位右下角显示百分比。 */
     public static EmiStack output(ProcessingOutput output) {
-        EmiStack stack = EmiStack.of(output.getStack());
+        ItemStack result = output.getStack();
+        // 空产物直接返回共享的 EMPTY：对它 setChance() 会污染那个单例，
+        // 后面所有空槽都会带上这个概率（审计 E8）。
+        if (result == null || result.isEmpty()) {
+            return EmiStack.EMPTY;
+        }
+        EmiStack stack = EmiStack.of(result);
         float chance = output.getChance();
         if (chance < 1.0F) {
             stack.setChance(chance);

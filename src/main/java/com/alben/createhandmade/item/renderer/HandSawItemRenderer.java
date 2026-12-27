@@ -9,9 +9,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +31,14 @@ public class HandSawItemRenderer extends CustomRenderedItemModelRenderer {
 
     /** 每个玩家"开始砍树姿态"时的 tickCount，用于做渐进 */
     private static final Map<UUID, Integer> FELL_START_TICK = new HashMap<>();
+
+    // ★ 跨存档 / 跨维度残留防护
+    //   表的值是 player.tickCount —— 那是"本次登录 / 本世界以来"的计数，换存档、掉线重连、
+    //   换维度都会归零，于是留着的旧 startTick 比当前 tickCount 还大，进度算出负数，
+    //   姿态会先反向偏一下再回来。client/ClientLogoutEvents 里有登出清理，但那条路只在
+    //   正常登出时触发；这里在渲染入口自检，玩家实例或维度一变就整表清空。
+    private static UUID lastPlayer;
+    private static ResourceKey<Level> lastDimension;
 
     // ================= 副手物品：独立玩家空间坐标 =================
     private static final float OFFHAND_START_X = -0.5f;
@@ -73,6 +83,8 @@ public class HandSawItemRenderer extends CustomRenderedItemModelRenderer {
         ItemStack offhand = ItemStack.EMPTY;
 
         if (firstPerson && player != null) {
+            forgetFellStartsIfWorldChanged(player);
+
             boolean rightUsing = player.isUsingItem()
                     && player.getUseItem() == stack
                     && player.getUsedItemHand() == InteractionHand.MAIN_HAND;
@@ -96,9 +108,13 @@ public class HandSawItemRenderer extends CustomRenderedItemModelRenderer {
                         && player.getMainHandItem() == stack;
 
                 if (shouldFell) {
-                    FELL_START_TICK.putIfAbsent(player.getUUID(), player.tickCount);
-                    int startTick = FELL_START_TICK.getOrDefault(player.getUUID(), player.tickCount);
-                    fellProgress = Math.min(1f, (player.tickCount - startTick) / FELL_WINDUP);
+                    int startTick = FELL_START_TICK.computeIfAbsent(player.getUUID(), k -> player.tickCount);
+                    // 掉线重连后 tickCount 归零，残留的 startTick 会比当前还大 —— 当成过期记录重开
+                    if (player.tickCount < startTick) {
+                        startTick = player.tickCount;
+                        FELL_START_TICK.put(player.getUUID(), startTick);
+                    }
+                    fellProgress = Math.min(1f, (float) (player.tickCount - startTick) / FELL_WINDUP);
                     felling = true;
                 } else {
                     FELL_START_TICK.remove(player.getUUID());
@@ -177,5 +193,15 @@ public class HandSawItemRenderer extends CustomRenderedItemModelRenderer {
                 model.getOriginalModel());
 
         ms.popPose();
+    }
+
+    /** 玩家实例或所在维度变了就把"砍树起手"表清空（换世界后 tickCount 会跟着归零）。 */
+    private static void forgetFellStartsIfWorldChanged(LocalPlayer player) {
+        ResourceKey<Level> dimension = player.level().dimension();
+        if (!player.getUUID().equals(lastPlayer) || !dimension.equals(lastDimension)) {
+            FELL_START_TICK.clear();
+            lastPlayer = player.getUUID();
+            lastDimension = dimension;
+        }
     }
 }

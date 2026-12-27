@@ -61,7 +61,8 @@ public class HandMadeKubeJS extends KubeJSPlugin {
         // ★ 这里读的是 COMMON 配置本身，不是同步镜像：registerRecipeSchemas 在
         //   FMLLoadCompleteEvent（KubeJS 的 RecipeNamespace.getAll()）里一次性触发，
         //   早于 SERVER 配置加载，只有 COMMON 配置此时已加载。改了要重启游戏。
-        if (com.alben.createhandmade.config.CommonConfig.INSTANCE.disableKubeJs.get()) return;
+        if (com.alben.createhandmade.config.CommonConfig.SPEC.isLoaded()
+                && com.alben.createhandmade.config.CommonConfig.INSTANCE.disableKubeJs.get()) return;
         HandMadeKubeSchemas.registerSchemas(event);
     }
 

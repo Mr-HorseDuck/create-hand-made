@@ -22,8 +22,9 @@ import java.util.List;
  *
  * <p>数据源用 {@link HandMadeRecipePool#collectCraftingGlove(Level)}：原版 crafting →
  * Create 的 {@code mechanical_crafting} → 本模组的 {@code crafting_glove_recipe}，
- * 与手套实际匹配用的是同一份候选集，再过一遍 {@link HandMadeRecipePool#isAvailable}
- * （L2 过滤 + L3 开关），所以「EMI 有、游戏里做不出来」不会出现。</p>
+ * 与手套实际匹配用的是同一份候选集，再整体过一遍 {@link HandMadeRecipePool#applyFilter}
+ * （L2 数据包 / KubeJS 过滤；L3 关闭时候选集里本来就不含 L3 配方），
+ * 所以「EMI 有、游戏里做不出来」不会出现。</p>
  *
  * <p>分流规则与 JEI 侧一致：L3 配方按 {@code mode} 分页，L1 配方按
  * {@code mechanical_crafting} 与否分页；手动合成页只列 shaped + 单原料 shapeless
@@ -42,14 +43,15 @@ final class CraftingGloveEmi {
     }
 
     static void register(EmiRegistry registry, Level level) {
-        List<Recipe<?>> recipes = HandMadeRecipePool.collectCraftingGlove(level);
+        // ★ 过滤只做一次（审计 E7）：以前在循环里逐条问 isAvailable，每条都要走
+        //   「配方 → id 反查 → 三张过滤表」。applyFilter 用同一套 L2 判定，但三张表只遍历一遍；
+        //   L3 关闭时 collectCraftingGlove 已经不收 L3 配方，这里不必再补 isL3Blocked。
+        List<Recipe<?>> recipes = HandMadeRecipePool.applyFilter(ToolType.CRAFTING_GLOVE, level,
+                HandMadeRecipePool.collectCraftingGlove(level));
         int manualIndex = 0;
         int motorlessIndex = 0;
         for (Recipe<?> recipe : recipes) {
             if (!(recipe instanceof CraftingRecipe crafting)) {
-                continue;
-            }
-            if (!HandMadeRecipePool.isAvailable(ToolType.CRAFTING_GLOVE, level, recipe)) {
                 continue;
             }
             boolean isL3 = recipe instanceof HandMadeCraftingGloveRecipe;
@@ -87,7 +89,7 @@ final class CraftingGloveEmi {
         int shownH = Math.min(gridH, MAX_DISPLAY);
 
         ResourceLocation id = recipe.getId() != null
-                ? EmiCategories.unique(recipe.getId())
+                ? EmiCategories.unique(categoryKey, recipe.getId())
                 : EmiCategories.recipeId(categoryKey, index);
 
         int gridX = EmiLayouts.PAD;

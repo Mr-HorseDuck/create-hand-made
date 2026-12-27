@@ -148,8 +148,16 @@ public class HandMadeCommands {
             MinecraftServer server = source.getServer();
             Path serverConfigDir = server.getWorldPath(new LevelResource("serverconfig"));
             ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.SERVER, serverConfigDir);
+
+            // COMMON（禁用分区：kubejs / l3_recipes / bellows_third_party）在 config/ 下，
+            // 是所有存档共用的。以前只重载 SERVER，这三项改完执行命令毫无反应，
+            // 还会让人以为「改的是本地文件、服务端不认」。
+            ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.COMMON,
+                    net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get());
+
             CreateHandMade.LOGGER.info(
-                    "[HandMade] Server configs reloaded from {}", serverConfigDir);
+                    "[HandMade] Server configs reloaded from {} (common: {})",
+                    serverConfigDir, net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get());
         } catch (Throwable t) {
             CreateHandMade.LOGGER.error("[HandMade] Config reload failed", t);
             source.sendFailure(Component.translatable(

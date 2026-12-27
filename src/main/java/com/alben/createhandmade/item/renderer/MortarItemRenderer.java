@@ -88,8 +88,10 @@ public class MortarItemRenderer extends CustomRenderedItemModelRenderer {
         return stack.getItem() instanceof CrusherMortarItem;
     }
 
-    private static int lastPoundCountInUse = 0;
-    private static int totalPounds = 0;
+    // ★ 内容物的旋转进度不再用静态累加器记账（旧写法 lastPoundCountInUse / totalPounds 是
+    //   static，跨存档、跨玩家、跨两个研钵共享，而且只在"正在使用"时才复位，长期玩下去
+    //   会一路累加到巨大值）。现在每帧用当前栈的使用进度重新算：poundCount 本身就是
+    //   "这次按住砸了多少下"，纯函数，没有残留状态。
 
     @Override
     protected void render(ItemStack stack, CustomRenderedItemModel model, PartialItemModelRenderer renderer,
@@ -115,6 +117,8 @@ public class MortarItemRenderer extends CustomRenderedItemModelRenderer {
         float windup = 0f;
         float pound = 0f;
         int poundCount = 0;
+        // 内容物旋转用的"砸了多少下"：每帧由当前使用进度重算，不跨帧 / 跨存档累加
+        int totalPounds = 0;
 
         if (using) {
             boolean crusher = isCrusherMortar(stack);
@@ -133,12 +137,7 @@ public class MortarItemRenderer extends CustomRenderedItemModelRenderer {
             poundCount = poundTicks / cycleTicks;
             pound = poundCurve((poundTicks % cycleTicks) / (float) cycleTicks) * windup;
 
-            totalPounds += poundCount >= lastPoundCountInUse
-                    ? poundCount - lastPoundCountInUse
-                    : poundCount;
-            lastPoundCountInUse = poundCount;
-        } else {
-            lastPoundCountInUse = 0;
+            totalPounds = poundCount;
         }
 
         BakedModel pestle = params.pestleModel().get();

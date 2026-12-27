@@ -25,6 +25,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -56,6 +57,50 @@ public class HandMadeRecipePool {
     public static void resetData() {
         FILTER_MAP.clear();
         // 资源重载 = 配方集可能已变，反查表必须一起失效
+        invalidateIdCache();
+    }
+
+    /**
+     * 导出数据包层过滤表，格式 {@code "<tool id>|<配方 id>"}。
+     *
+     * <p>只给同步用（见 {@code FilterSyncPacket}）：客户端联机时读不到服务端的数据包，
+     * 必须由服务端把这张表发过去，否则 JEI/EMI 会把被屏蔽的配方当成可用。</p>
+     */
+    public static List<String> exportFilters() {
+        List<String> out = new ArrayList<>();
+        FILTER_MAP.forEach((tool, ids) -> {
+            if (tool == null || ids == null) return;
+            for (ResourceLocation id : ids) {
+                if (id == null) continue;
+                out.add(tool.id + "|" + id);
+            }
+        });
+        // 排序只为让包体稳定（同一张表每次发出来的字节一样，便于排查）
+        out.sort(String::compareTo);
+        return List.copyOf(out);
+    }
+
+    /**
+     * 客户端收到同步后<b>整体替换</b>数据包层过滤表。
+     *
+     * <p>服务端是权威：本地（客户端）本来就不该有自己的数据包过滤，
+     * 所以这里是「清空 + 重建」而不是「累加」。</p>
+     */
+    public static void importFilters(Collection<String> entries) {
+        FILTER_MAP.clear();
+        if (entries != null) {
+            for (String entry : entries) {
+                if (entry == null) continue;
+                int bar = entry.indexOf('|');
+                if (bar <= 0 || bar == entry.length() - 1) continue;
+                ToolType tool = ToolType.byId(entry.substring(0, bar));
+                if (tool == null) continue;
+                ResourceLocation id = ResourceLocation.tryParse(entry.substring(bar + 1));
+                if (id == null) continue;
+                FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(id);
+            }
+        }
+        // 过滤结果变了：反查表与上层缓存一起作废
         invalidateIdCache();
     }
 
@@ -100,21 +145,22 @@ public class HandMadeRecipePool {
     //     manager 实例不变、内容变了，只靠身份比对会读到过期表，所以必须显式失效。
 
     /**
-     * 「配方 → ID」反查表的一次性快照：manager 实例与表绑在同一个对象里。
+     * 「配方 → ID」反查表，<b>按 manager 分成多槽</b>。
      *
-     * <p>之前是两个独立的 volatile 字段，读侧先读表、后读 manager，写侧先写表、后写
-     * manager —— 存在读到「新表 + 旧 manager」并误判命中的窗口。现在一次发布一个
-     * record，读到的永远是一对一致的值。</p>
+     * <p>原来是单个 volatile 槽：单人存档里集成服务端与客户端是两个不同的 RecipeManager，
+     * 两边交替查询会把对方的表顶掉，于是每次切换都要重建整张表（几千条哈希）。
+     * 现在按 manager 身份分槽，用 {@link WeakHashMap} 兜住生命周期——manager 被回收，
+     * 对应的表跟着消失，不会把旧存档的表攒在内存里。</p>
+     *
+     * <p>并发写同一个 key 时可能各建一份，{@code putIfAbsent} 语义上只留第一份，
+     * 内容等价，不存在「半成品被读到」的窗口。</p>
      */
-    private record IdCache(RecipeManager manager, Map<Recipe<?>, ResourceLocation> map) {
-    }
-
-    @Nullable
-    private static volatile IdCache idCache;
+    private static final Map<RecipeManager, Map<Recipe<?>, ResourceLocation>> ID_CACHES =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     /** 让「配方 → ID」反查表失效，下次 applyFilter 重新构建。 */
     public static void invalidateIdCache() {
-        idCache = null;
+        ID_CACHES.clear();
         // 顺带丢掉基础配方缓存：配方对象本身也会被整批换掉，留着只是白占内存。
         // （正确性不依赖这一行 —— epoch 已经变了，下次查询同样会重建。）
         BASE_CACHE.clear();
@@ -131,14 +177,14 @@ public class HandMadeRecipePool {
     private static Map<Recipe<?>, ResourceLocation> idMapOf(Level level) {
         RecipeManager manager = level.getRecipeManager();
 
-        IdCache cached = idCache;
-        if (cached != null && cached.manager() == manager) return cached.map();
+        Map<Recipe<?>, ResourceLocation> cached = ID_CACHES.get(manager);
+        if (cached != null) return cached;
 
         Map<Recipe<?>, ResourceLocation> built = new IdentityHashMap<>();
         manager.getRecipeIds().forEach(id -> manager.byKey(id).ifPresent(r -> built.put(r, id)));
 
-        // 单个 volatile 一次发布：读者要么看不到，要么拿到 manager 与表一致的快照。
-        idCache = new IdCache(manager, built);
+        // 先算后写：并发时最多多建一份，读者拿到的永远是建完的表。
+        ID_CACHES.put(manager, built);
         return built;
     }
 
@@ -348,17 +394,17 @@ public class HandMadeRecipePool {
     /**
      * 合成手套的完整候选集（JEI 与外部查询用）：原版 crafting + Create 机械合成 + L3 手套配方。
      *
-     * <p>等价于 {@code getBaseRecipes(ToolType.CRAFTING_GLOVE, level)}，但返回可读的
-     * {@code List<Recipe<?>>} 且不受缓存/过滤影响 —— JEI 的两个手套页要按来源把候选拆成两堆，
-     * 直接拿这份原始候选自己分派即可。</p>
+     * <p>等价于 {@code getBaseRecipes(ToolType.CRAFTING_GLOVE, level)}，直接走 {@code BASE_CACHE} ——
+     * 之前这里每次都重新 scan 一遍整张 crafting 表，而 JEI/EMI 的两个手套页各要一份，
+     * 每次界面刷新就重复扫四遍（审计 R6）。</p>
+     *
+     * <p>★ 返回的是缓存里的<b>不可变</b>列表，调用方只读；要改自己拷贝。</p>
      */
     public static List<Recipe<?>> collectCraftingGlove(Level level) {
-        List<Recipe<?>> result = new ArrayList<>();
         if (level == null) {
-            return result;
+            return List.of();
         }
-        collectCraftingGlove(level, result);
-        return result;
+        return getBaseRecipes(ToolType.CRAFTING_GLOVE, level);
     }
 
     /**

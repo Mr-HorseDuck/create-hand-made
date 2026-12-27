@@ -22,8 +22,8 @@ import java.util.List;
  * 摆成左右两列，尺寸按数量自动算。
  *
  * <p>坐标常量都在这儿，各分类不再各算一套，改一次全站生效。
- * 需要额外往下加内容（比如风箱的介质槽）时用 {@link #geometry} 先算尺寸，
- * 再用带 {@code extraHeight} 的重载把画布撑高。</p>
+ * 需要额外往下加内容（比如风箱的介质槽）时先调 {@link #layout} 拿一次尺寸与格子，
+ * 再用吃 {@link Layout} 与 {@code extraHeight} 的重载把画布撑高——别自己再算一遍尺寸。</p>
  *
  * <p>两个版本踩过的坑，别改回去：</p>
  * <ul>
@@ -52,6 +52,17 @@ final class EmiLayouts {
                 int inCols, int outCols, int bodyBottom) {
     }
 
+    /**
+     * 一张配方的全套排版素材：尺寸 + 已经按渲染口径过滤好的输入 / 输出列表。
+     *
+     * <p>格子数直接取这两个列表的长度，于是「画布算出来的格子数」与「真正画出来的格子数」
+     * 永远是同一批对象。以前 {@link #geometry} 按 {@code getFluidIngredients().size()} 计数，
+     * 而 {@link #inputStacks} 却跳过转不出栈的空流体原料 —— 两边口径不一致，空原料的配方
+     * 会多算一列 / 后续格子错位（审计 E10）。</p>
+     */
+    record Layout(Geom geom, List<EmiIngredient> inputs, List<EmiStack> outputs) {
+    }
+
     /** 箭头占掉的横向空间（宽度 + 间距），产物列从这个偏移起。 */
     static int arrowSpan() {
         return ARROW_W + ARROW_GAP;
@@ -62,12 +73,22 @@ final class EmiLayouts {
         return arrowX + arrowSpan();
     }
 
-    static Geom geometry(ProcessingRecipe<?> recipe, boolean withFluids) {
-        int inputCount = recipe.getIngredients().size()
-                + (withFluids ? recipe.getFluidIngredients().size() : 0);
-        int outputCount = recipe.getRollableResults().size()
-                + (withFluids ? recipe.getFluidResults().size() : 0);
+    /**
+     * 算一张配方的全套排版素材（尺寸 + 输入 / 输出列表）。
+     *
+     * <p>一张配方只调一次，结果可以传给
+     * {@link #processing(EmiRecipeCategory, ResourceLocation, Layout, ProcessingRecipe, int)} 复用：
+     * 需要先看 {@code geom} 才能决定额外高度的调用方（风箱介质槽）以前会自己算一次
+     * {@link #geometry}、再被 {@code processing} 内部算第二次（审计 E6）。</p>
+     */
+    static Layout layout(ProcessingRecipe<?> recipe, boolean withFluids) {
+        List<EmiIngredient> inputs = inputStacks(recipe, withFluids);
+        List<EmiStack> outputs = outputStacks(recipe, withFluids);
+        return new Layout(geometry(inputs.size(), outputs.size()), inputs, outputs);
+    }
 
+    /** 纯算术：按要画的格子数算尺寸，不碰配方。 */
+    static Geom geometry(int inputCount, int outputCount) {
         int inCols = columns(inputCount);
         int inRows = rows(inputCount, inCols);
         int outCols = columns(outputCount);
@@ -91,13 +112,19 @@ final class EmiLayouts {
      */
     static HandMadeEmiRecipe processing(EmiRecipeCategory category, ResourceLocation id,
                                         ProcessingRecipe<?> recipe, boolean withFluids) {
-        return processing(category, id, recipe, withFluids, 0);
+        return processing(category, id, layout(recipe, withFluids), recipe, 0);
     }
 
-    /** 同上，但画布底部多留 {@code extraHeight} 像素（放介质槽之类的额外内容）。 */
+    /**
+     * 同上，但直接吃一份已经算好的 {@link Layout}，并且画布底部多留 {@code extraHeight} 像素
+     * （放介质槽之类的额外内容）。
+     *
+     * <p>风箱第三方页要先拿到尺寸才能算出介质槽占几行，所以它自己先调 {@link #layout}，
+     * 再走这里复用同一份 geom 与输入 / 输出列表（审计 E6：以前同一张配方的尺寸算了两遍）。</p>
+     */
     static HandMadeEmiRecipe processing(EmiRecipeCategory category, ResourceLocation id,
-                                        ProcessingRecipe<?> recipe, boolean withFluids, int extraHeight) {
-        Geom geom = geometry(recipe, withFluids);
+                                        Layout layout, ProcessingRecipe<?> recipe, int extraHeight) {
+        Geom geom = layout.geom();
         HeatCondition heat = heatOf(recipe);
         int extras = extraHeight + (heat == HeatCondition.NONE ? 0 : HEAT_ROW_H);
 
@@ -105,13 +132,13 @@ final class EmiLayouts {
                 Math.max(geom.height() + extras, 44));
         emi.arrow(geom.arrowX(), geom.arrowY());
 
-        List<EmiIngredient> inputs = inputStacks(recipe, withFluids);
+        List<EmiIngredient> inputs = layout.inputs();
         for (int i = 0; i < inputs.size(); i++) {
             emi.input(inputs.get(i),
                     PAD + (i % geom.inCols()) * SLOT, PAD + (i / geom.inCols()) * SLOT);
         }
 
-        List<EmiStack> outputs = outputStacks(recipe, withFluids);
+        List<EmiStack> outputs = layout.outputs();
         for (int i = 0; i < outputs.size(); i++) {
             emi.output(outputs.get(i),
                     geom.outX() + (i % geom.outCols()) * SLOT, PAD + (i / geom.outCols()) * SLOT);
@@ -154,12 +181,21 @@ final class EmiLayouts {
         return heatOf(recipe) == HeatCondition.NONE ? y : y + HEAT_ROW_H;
     }
 
-    /** 物品原料在前、流体原料在后（顺序与 {@link #geometry} 的计数一致）。 */
+    /**
+     * 物品原料在前、流体原料在后。
+     *
+     * <p>★ 空栈一律跳过，计数由 {@link #layout} 取「列表长度」，两边口径因此天然一致
+     * （审计 E10）。注意 {@code EmiIngredient.of(Ingredient)} 对空 Ingredient 返回
+     * {@code EmiStack.EMPTY}，跳过它不影响别的原料。</p>
+     */
     static List<EmiIngredient> inputStacks(ProcessingRecipe<?> recipe, boolean withFluids) {
         List<Ingredient> items = recipe.getIngredients();
         List<EmiIngredient> list = new ArrayList<>(items.size() + 2);
         for (Ingredient item : items) {
-            list.add(EmiStacks.ingredient(item));
+            EmiIngredient stack = EmiStacks.ingredient(item);
+            if (!stack.isEmpty()) {
+                list.add(stack);
+            }
         }
         if (withFluids) {
             for (FluidIngredient fluid : recipe.getFluidIngredients()) {
@@ -172,15 +208,21 @@ final class EmiLayouts {
         return list;
     }
 
-    /** 物品产物在前、流体产物在后。 */
+    /** 物品产物在前、流体产物在后；空产物同样跳过（与 {@link #inputStacks} 口径一致）。 */
     static List<EmiStack> outputStacks(ProcessingRecipe<?> recipe, boolean withFluids) {
         List<ProcessingOutput> results = recipe.getRollableResults();
         List<EmiStack> list = new ArrayList<>(results.size() + 2);
         for (ProcessingOutput result : results) {
-            list.add(EmiStacks.output(result));
+            EmiStack stack = EmiStacks.output(result);
+            if (!stack.isEmpty()) {
+                list.add(stack);
+            }
         }
         if (withFluids) {
             for (FluidStack fluid : recipe.getFluidResults()) {
+                if (fluid == null || fluid.isEmpty()) {
+                    continue;
+                }
                 list.add(EmiStacks.fluid(fluid));
             }
         }

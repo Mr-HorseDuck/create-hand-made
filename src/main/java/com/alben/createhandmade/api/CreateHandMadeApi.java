@@ -360,11 +360,13 @@ public final class CreateHandMadeApi {
     /**
      * 手锯在某输入上可用的切削配方（L1 + L3，顺序即游戏内优先顺序）。
      *
-     * <p><b>返回的列表不可变</b>（内部按「配方表 + 输入物品」缓存，直接复用同一实例，
-     * 所以调用方不要就地修改）。想改顺序请自己拷贝一份。</p>
+     * <p><b>返回的列表不可变</b>，且是内部缓存列表的一份浅拷贝：调用方随便改，
+     * 改不到手锯自己的缓存（审计 C6；反过来也不能指望改这份列表影响游戏行为）。</p>
      */
     public static List<Recipe<?>> handSawRecipes(Level level, ItemStack input) {
-        return HandSawItem.getCuttingRecipes(level, input);
+        List<Recipe<?>> internal = HandSawItem.getCuttingRecipes(level, input);
+        // 不用 List.copyOf：内部列表允许 null 元素（见 HandSawItem 里的说明）
+        return java.util.Collections.unmodifiableList(new java.util.ArrayList<>(internal));
     }
 
     // ==================== 冲压锤 ====================

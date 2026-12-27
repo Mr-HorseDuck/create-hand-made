@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 风箱的「副手介质」注册表：把<b>物品</b>映射到<b>鼓风类型的 id</b>。
@@ -64,6 +66,13 @@ public class BellowsMediaRegistry {
     private static volatile Map<ResourceLocation, List<Fluid>> AUTO_FLUID_MEDIA = Map.of();
     private static volatile Map<ResourceLocation, Integer> PRIORITY_OVERRIDES = Map.of();
     private static volatile Map<Item, List<ResourceLocation>> AUTO_MAP = Map.of();
+    /**
+     * 自动发现是否<b>跑过</b>。
+     *
+     * <p>原来用 {@code AUTO_MAP.isEmpty()} 当「还没扫」的标志：整合包一条触媒标签都没有时
+     * 结果本来就是空表，于是每一次查询都会重扫一遍全部标签（渲染/冷却窗口每帧都走这里，审计 V4）。</p>
+     */
+    private static volatile boolean autoDiscovered;
 
     // ================= 解析结果缓存 =================
     // resolveAll 每次调用都要新建一个 LinkedHashSet + 再 List.copyOf 一份，
@@ -80,7 +89,19 @@ public class BellowsMediaRegistry {
 
     private static final int RESOLVE_CACHE_LIMIT = 256;
 
-    private static volatile Map<Item, List<ResourceLocation>> resolveCache = Map.of();
+    /**
+     * 缓存值带上写入时的 epoch。
+     *
+     * <p>作废（{@link #invalidateResolveCache()}）只递增 epoch + 清表：即使并发线程在清表之后
+     * 又塞进一条用旧快照算出来的结果，它携带的也是旧 epoch，读的时候直接判失效 —— 不会再出现
+     * 「拿旧表的结果当真」的窗口。</p>
+     */
+    private record Resolved(List<ResourceLocation> ids, long epoch) {}
+
+    /** 原地写（{@link ConcurrentHashMap}），插入时不再复制整张表。 */
+    private static final Map<Item, Resolved> resolveCache = new ConcurrentHashMap<>();
+    private static final AtomicLong resolveEpoch = new AtomicLong();
+
     private static volatile List<Binding> resolveCacheEntries;
     private static volatile Map<Item, List<ResourceLocation>> resolveCacheAuto;
     private static volatile Set<ResourceLocation> resolveCacheDisabled;
@@ -91,13 +112,22 @@ public class BellowsMediaRegistry {
 
     /**
      * 强制作废解析缓存（配置 / 服务端同步值变化后调用）。
-     * 把快照 key 置空即可让下一轮 {@link #cachedResolve} 判定失配并重建。
+     * 快照 key 置空 + epoch 递增，下一轮 {@link #cachedResolve} 必然判定失配并重建。
      */
     public static void clearResolveCache() {
         resolveCacheEntries = null;
         resolveCacheAuto = null;
         resolveCacheDisabled = null;
-        resolveCache = Map.of();
+        invalidateResolveCache();
+        invalidateMediaCache();
+        TYPE_ID_INDEX = Map.of();
+        rebuildFluidIndex();
+    }
+
+    /** 只让条目失效，不动快照（快照已被新表替换时用）。 */
+    private static void invalidateResolveCache() {
+        resolveEpoch.incrementAndGet();
+        resolveCache.clear();
     }
 
     /** 命中返回缓存的列表；未命中返回 null（注册表换了表也会顺手把缓存清空）。 */
@@ -114,23 +144,22 @@ public class BellowsMediaRegistry {
             resolveCacheEntries = entries;
             resolveCacheAuto = auto;
             resolveCacheDisabled = disabled;
-            resolveCache = Map.of();
+            invalidateResolveCache();
             return null;
         }
-        return resolveCache.get(stack.getItem());
+        Resolved resolved = resolveCache.get(stack.getItem());
+        if (resolved == null || resolved.epoch() != resolveEpoch.get()) return null;
+        return resolved.ids();
     }
 
     private static void putResolve(ItemStack stack, List<ResourceLocation> ids) {
         // 带 NBT / 掉过耐久的栈结果不可按 Item 复用，压根不记
         if (!cacheable(stack)) return;
 
-        Map<Item, List<ResourceLocation>> cache = resolveCache;
         // 上限只是防止第三方模组的物品把表撑爆；到顶后只是不再记新的，结果依旧正确。
-        if (cache.size() >= RESOLVE_CACHE_LIMIT) return;
+        if (resolveCache.size() >= RESOLVE_CACHE_LIMIT) return;
 
-        Map<Item, List<ResourceLocation>> next = new HashMap<>(cache);
-        next.put(stack.getItem(), ids);
-        resolveCache = next;
+        resolveCache.put(stack.getItem(), new Resolved(ids, resolveEpoch.get()));
     }
 
     // ================= 内置写死规则 =================
@@ -198,9 +227,6 @@ public class BellowsMediaRegistry {
             }
 
             // catalysts
-            file.catalysts().ifPresent(rawTag -> {
-                // 这里用局部变量是为了配合 lambda
-            });
             Optional<String> rawTag = file.catalysts();
             if (rawTag.isPresent()) {
                 withCatalysts++;
@@ -239,6 +265,7 @@ public class BellowsMediaRegistry {
         DATA_ENTRIES = List.copyOf(flat);
         PRIORITY_OVERRIDES = Map.copyOf(priorities);
         DATA_FLUID_MEDIA = freezeFluids(dataFluids);
+        rebuildFluidIndex();
         CreateHandMade.LOGGER.info(
                 "Loaded {} bellows media entries ({} with catalysts, {} catalyst items, {} fluid media "
                         + "({} without bucket item), {} priority overrides)",
@@ -276,6 +303,7 @@ public class BellowsMediaRegistry {
         map.forEach((item, ids) -> frozen.put(item, List.copyOf(ids)));
         AUTO_MAP = Map.copyOf(frozen);
         AUTO_FLUID_MEDIA = freezeFluids(fluids);
+        autoDiscovered = true;
 
         // 诊断
         if (Config.INSTANCE.debugEnabled.get()) {
@@ -304,6 +332,7 @@ public class BellowsMediaRegistry {
             CreateHandMade.LOGGER.info("[HandMade-Debug] built-in media mappings: {}", builtIn);
         }
 
+        rebuildFluidIndex();
         reportConflicts();
     }
 
@@ -323,63 +352,57 @@ public class BellowsMediaRegistry {
     /** 遍历所有 block/item/fluid 标签，名字像触媒的展开。 */
     private static void scanCatalystTags(Map<Item, List<ResourceLocation>> map,
                                          Map<ResourceLocation, List<Fluid>> fluids) {
-        int tagCount = 0;
-        int itemCountBefore = map.size();
-        int noItemBlocks = 0;
-        int bucketlessFluids = 0;
-
         // block tags
         for (TagKey<Block> tagKey : ForgeRegistries.BLOCKS.tags().getTagNames().toList()) {
-    ResourceLocation tagId = tagKey.location();
-    ResourceLocation typeId = catalystTypeIdFor(tagId);
-    if (typeId == null) continue;
-    if (!isRegisteredFanType(typeId)) continue;
-    if (isThirdPartyBlocked(typeId)) continue;
-    tagCount++;
+            ResourceLocation typeId = catalystTypeOrNull(tagKey);
+            if (typeId == null) continue;
 
-    for (Holder<Block> h : BuiltInRegistries.BLOCK.getTagOrEmpty(tagKey)) {
-        Item item = itemForBlock(h.value());
-        if (item == Items.AIR) {
-            noItemBlocks++;
-            continue;
+            for (Holder<Block> h : BuiltInRegistries.BLOCK.getTagOrEmpty(tagKey)) {
+                Item item = itemForBlock(h.value());
+                if (item == Items.AIR) continue;
+                addTypeId(map, item, typeId);
+            }
         }
-        addTypeId(map, item, typeId);
-    }
-}
 
         // item tags
         for (TagKey<Item> tagKey : ForgeRegistries.ITEMS.tags().getTagNames().toList()) {
-    ResourceLocation tagId = tagKey.location();
-    ResourceLocation typeId = catalystTypeIdFor(tagId);
-    if (typeId == null) continue;
-    if (!isRegisteredFanType(typeId)) continue;
-    if (isThirdPartyBlocked(typeId)) continue;
-    tagCount++;
+            ResourceLocation typeId = catalystTypeOrNull(tagKey);
+            if (typeId == null) continue;
 
-    for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(tagKey)) {
-        if (h.value() != Items.AIR) addTypeId(map, h.value(), typeId);
-    }
-}
+            for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(tagKey)) {
+                if (h.value() != Items.AIR) addTypeId(map, h.value(), typeId);
+            }
+        }
 
         // fluid tags
         for (TagKey<Fluid> tagKey : ForgeRegistries.FLUIDS.tags().getTagNames().toList()) {
-    ResourceLocation tagId = tagKey.location();
-    ResourceLocation typeId = catalystTypeIdFor(tagId);
-    if (typeId == null) continue;
-    if (!isRegisteredFanType(typeId)) continue;
-    if (isThirdPartyBlocked(typeId)) continue;
-    tagCount++;
+            ResourceLocation typeId = catalystTypeOrNull(tagKey);
+            if (typeId == null) continue;
 
-    for (Holder<Fluid> h : BuiltInRegistries.FLUID.getTagOrEmpty(tagKey)) {
-        Item bucket = h.value().getBucket();
-        if (bucket != Items.AIR) {
-            addTypeId(map, bucket, typeId);
-        } else {
-            bucketlessFluids++;
-            addFluid(fluids, typeId, h.value());
+            for (Holder<Fluid> h : BuiltInRegistries.FLUID.getTagOrEmpty(tagKey)) {
+                Item bucket = h.value().getBucket();
+                if (bucket != Items.AIR) {
+                    addTypeId(map, bucket, typeId);
+                } else {
+                    addFluid(fluids, typeId, h.value());
+                }
+            }
         }
     }
-}
+
+    /**
+     * 触媒标签 → 鼓风类型 id。
+     *
+     * <p>不是触媒标签 / 类型没注册 / 第三方类型被配置禁用，一律返回 {@code null}。
+     * 原先 block、item、fluid 三个循环各自抄了一遍这段五行守卫（重复枚举）。</p>
+     */
+    @Nullable
+    private static ResourceLocation catalystTypeOrNull(TagKey<?> tagKey) {
+        ResourceLocation typeId = catalystTypeIdFor(tagKey.location());
+        if (typeId == null) return null;
+        if (!isRegisteredFanType(typeId)) return null;
+        if (isThirdPartyBlocked(typeId)) return null;
+        return typeId;
     }
 
     /** 按 id 后缀识别染料桶。 */
@@ -456,6 +479,7 @@ public class BellowsMediaRegistry {
         // 自动发现的表是懒加载的，先确保它就位：否则这一轮算出的快照 key
         // 和下一轮对不上，缓存永远不命中。
         ensureAutoDiscovered();
+        ensureRules();
 
         List<ResourceLocation> cached = cachedResolve(stack);
         if (cached != null) return cached;
@@ -518,11 +542,73 @@ public class BellowsMediaRegistry {
         return getMediaFor(typeId);
     }
 
+    // ---- 介质反查缓存 ----
+    //
+    // getMediaFor 原本每次被调用都要完整扫一遍 AUTO_MAP 并新分配三套集合；JEI/EMI 建类别时
+    // 一次就查十几回。现在按 typeId 缓存结果，输入表身份一变整体作废（与 cachedResolve 同款语义）。
+    // 缓存里存的是「模板栈」，对外一律返回 copy —— 调用方想怎么改都不会污染缓存。
+
+    private static final int MEDIA_CACHE_LIMIT = 128;
+
+    private static final Map<ResourceLocation, List<ItemStack>> mediaCache = new ConcurrentHashMap<>();
+    private static volatile List<Binding> mediaCacheEntries;
+    private static volatile Map<Item, List<ResourceLocation>> mediaCacheAuto;
+    private static volatile List<OverrideRule> mediaCacheRules;
+    private static volatile Set<ResourceLocation> mediaCacheDisabled;
+
+    private static void invalidateMediaCache() {
+        mediaCacheEntries = null;
+        mediaCacheAuto = null;
+        mediaCacheRules = null;
+        mediaCacheDisabled = null;
+        mediaCache.clear();
+    }
+
+    /**
+     * 快照是否与缓存建立时一致。
+     *
+     * @return {@code true} 表示可以安全读缓存；{@code false} 表示刚换了表，缓存已被清空
+     */
+    private static boolean mediaCacheCurrent() {
+        List<Binding> entries = DATA_ENTRIES;
+        Map<Item, List<ResourceLocation>> auto = AUTO_MAP;
+        List<OverrideRule> rules = RULE_CACHE;
+        Set<ResourceLocation> disabled = DISABLED_TYPES;
+
+        if (entries == mediaCacheEntries && auto == mediaCacheAuto
+                && rules == mediaCacheRules && disabled == mediaCacheDisabled) {
+            return true;
+        }
+        mediaCacheEntries = entries;
+        mediaCacheAuto = auto;
+        mediaCacheRules = rules;
+        mediaCacheDisabled = disabled;
+        mediaCache.clear();
+        return false;
+    }
+
+    private static List<ItemStack> copyStacks(List<ItemStack> templates) {
+        List<ItemStack> out = new ArrayList<>(templates.size());
+        for (ItemStack stack : templates) out.add(stack.copy());
+        return out;
+    }
+
     /** 新 API：按 typeId 反查介质。 */
     public static List<ItemStack> getMediaFor(ResourceLocation typeId) {
         if (isThirdPartyBlocked(typeId)) return List.of();
         ensureAutoDiscovered();
+        ensureRules();
 
+        List<ItemStack> templates = mediaCacheCurrent() ? mediaCache.get(typeId) : null;
+        if (templates == null) {
+            templates = computeMediaFor(typeId);
+            if (mediaCache.size() < MEDIA_CACHE_LIMIT) mediaCache.put(typeId, templates);
+        }
+        return copyStacks(templates);
+    }
+
+    /** 真正的全量扫描：只在缓存未命中时跑一次。 */
+    private static List<ItemStack> computeMediaFor(ResourceLocation typeId) {
         List<ItemStack> result = new ArrayList<>();
         Set<Item> seen = new HashSet<>();
 
@@ -552,7 +638,7 @@ public class BellowsMediaRegistry {
             if (seen.add(builtIn)) result.add(new ItemStack(builtIn));
         }
 
-        return result;
+        return List.copyOf(result);
     }
 
     public static boolean isMedia(ItemStack stack) {
@@ -609,15 +695,18 @@ public class BellowsMediaRegistry {
 
     @Nullable
     public static Integer priorityOverride(ResourceLocation typeId) {
+        ensureRules();
         return PRIORITY_OVERRIDES.get(typeId);
     }
 
     @Nullable
     public static Integer typePriorityOverride(ResourceLocation typeId) {
+        ensureRules();
         return TYPE_PRIORITY.get(typeId);
     }
 
     public static boolean isTypeDisabled(ResourceLocation typeId) {
+        ensureRules();
         return DISABLED_TYPES.contains(typeId);
     }
 
@@ -650,8 +739,7 @@ public class BellowsMediaRegistry {
     private static volatile Map<ResourceLocation, Integer> TYPE_PRIORITY = Map.of();
     private static volatile String CONFLICT_SIGNATURE = "";
 
-    private static List<OverrideRule> rules() {
-        List<? extends String> raw;
+    private static List<OverrideRule> rules() {        List<? extends String> raw;
         try {
             raw = Config.INSTANCE.bellowsTypeOverrides.get();
         } catch (Exception e) {
@@ -743,6 +831,19 @@ public class BellowsMediaRegistry {
         RULE_CACHE = List.copyOf(parsed);
         RULE_SOURCE = raw;
         return RULE_CACHE;
+    }
+
+    /**
+     * 确保配置覆盖规则已经解析过。
+     *
+     * <p>{@link #rules()} 原本只被 {@link #mediaFor(ResourceLocation)} 调一次，结果是：
+     * 只改了 {@code tools.bellows.bellows_type_overrides} 的存档（比如单机改了 toml 重启），
+     * 只要玩家没开 JEI（不触发 mediaFor），覆盖规则就一直没进 {@link #OVERRIDE_INDEX}，
+     * 风箱实际吹的仍是老触媒 —— 表现为「这个开关要开一次 JEI 才生效」。
+     * 现在所有读入口先调它；内部就是一次 volatile 引用比较，没开销。</p>
+     */
+    private static void ensureRules() {
+        rules();
     }
 
     @Nullable
@@ -952,27 +1053,74 @@ public class BellowsMediaRegistry {
         return CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id);
     }
 
+    /**
+     * {@code FanProcessingType → typeId} 的反向索引。
+     *
+     * <p>注册表在游戏启动后就冻结，所以索引只增不改；万一在注册期被调用导致某个类型漏建，
+     * 查询会退回一次线性扫描并把结果补进索引 —— 不会出现「永久查不到」。</p>
+     */
+    private static volatile Map<FanProcessingType, ResourceLocation> TYPE_ID_INDEX = Map.of();
+
     @Nullable
     public static ResourceLocation getTypeId(FanProcessingType type) {
         if (type == null) return null;
+        ResourceLocation id = TYPE_ID_INDEX.get(type);
+        if (id == null) {
+            id = scanTypeId(type);
+            if (id == null) return null;
+            Map<FanProcessingType, ResourceLocation> next = new HashMap<>(TYPE_ID_INDEX);
+            next.put(type, id);
+            TYPE_ID_INDEX = next;
+        }
+        return isThirdPartyBlocked(id) ? null : id;
+    }
+
+    @Nullable
+    private static ResourceLocation scanTypeId(FanProcessingType type) {
         for (ResourceLocation id : CreateBuiltInRegistries.FAN_PROCESSING_TYPE.keySet()) {
-            if (CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id) == type) {
-                return isThirdPartyBlocked(id) ? null : id;
-            }
+            if (CreateBuiltInRegistries.FAN_PROCESSING_TYPE.get(id) == type) return id;
         }
         return null;
     }
 
     private static void ensureAutoDiscovered() {
-        if (AUTO_MAP.isEmpty()) autoDiscover();
+        if (!autoDiscovered) autoDiscover();
+    }
+
+    /**
+     * 数据包 + 自动发现合并后的「类型 → 流体」只读表。
+     *
+     * <p>原先 {@link #getFluidsFor} 每次调用都新建 {@code LinkedHashSet} 再合并两张表；现在
+     * 在这两张表被替换的地方（{@link #reloadData} / {@link #autoDiscover} / {@link #clearResolveCache()}）
+     * 一次性算好，查询退化成一次 map 查找。</p>
+     */
+    private static volatile Map<ResourceLocation, List<Fluid>> FLUID_MEDIA_MERGED = Map.of();
+
+    private static void rebuildFluidIndex() {
+        Map<ResourceLocation, List<Fluid>> data = DATA_FLUID_MEDIA;
+        Map<ResourceLocation, List<Fluid>> auto = AUTO_FLUID_MEDIA;
+        if (data.isEmpty() && auto.isEmpty()) {
+            FLUID_MEDIA_MERGED = Map.of();
+            return;
+        }
+
+        Map<ResourceLocation, List<Fluid>> merged = new LinkedHashMap<>();
+        data.forEach((typeId, list) -> merged.computeIfAbsent(typeId, k -> new ArrayList<>()).addAll(list));
+        auto.forEach((typeId, list) -> {
+            List<Fluid> target = merged.computeIfAbsent(typeId, k -> new ArrayList<>());
+            for (Fluid fluid : list) {
+                if (!target.contains(fluid)) target.add(fluid);
+            }
+        });
+
+        Map<ResourceLocation, List<Fluid>> frozen = new HashMap<>();
+        merged.forEach((typeId, list) -> frozen.put(typeId, List.copyOf(list)));
+        FLUID_MEDIA_MERGED = Map.copyOf(frozen);
     }
 
     public static List<Fluid> getFluidsFor(ResourceLocation typeId) {
         if (isThirdPartyBlocked(typeId)) return List.of();
-        Set<Fluid> out = new LinkedHashSet<>();
-        out.addAll(DATA_FLUID_MEDIA.getOrDefault(typeId, List.of()));
-        out.addAll(AUTO_FLUID_MEDIA.getOrDefault(typeId, List.of()));
-        return List.copyOf(out);
+        return FLUID_MEDIA_MERGED.getOrDefault(typeId, List.of());
     }
 
     
@@ -981,6 +1129,7 @@ public class BellowsMediaRegistry {
     * 类型未注册时返回 {@link Integer#MIN_VALUE}。
     */
     public static int getEffectivePriority(ResourceLocation typeId) {
+        ensureRules();
         FanProcessingType type = getType(typeId);
         if (type == null) return Integer.MIN_VALUE;
         return getPriority(type, typeId);

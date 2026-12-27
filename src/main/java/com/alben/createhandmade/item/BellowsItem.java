@@ -83,7 +83,10 @@ import net.minecraftforge.network.PacketDistributor;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 @Mod.EventBusSubscriber
@@ -100,6 +103,19 @@ public class BellowsItem extends Item {
     private static final long BELLOWS_RAY_MAX_DISTANCE_SQR = 64L * 64L;
 
     private static final Vec3 BELLOWS_MUZZLE_OFFSET = new Vec3(0.55, -0.25, 0.7);
+
+    /**
+     * 同一 tick 内的"已经施加过这个风扇效果"表，键是 (实体 UUID, 效果 id)，值是施加时的 gameTime。
+     * 只在内存里活着——不需要存盘，也不该存盘：一条记录的有效期只有一个 tick。
+     *
+     * <p>用 UUID 而不是 Entity 引用做键，是为了不把实体对象钉在静态表里（实体会卸载/换维度）。</p>
+     */
+    private static final Map<AppliedKey, Long> FAN_APPLIED = new ConcurrentHashMap<>();
+
+    /** 表涨到这个规模就做一次清理（正常情况下每次清理后只剩本 tick 的条目）。 */
+    private static final int FAN_APPLIED_PRUNE_THRESHOLD = 4096;
+
+    private record AppliedKey(UUID entity, ResourceLocation type) {}
 
     /**
      * 选中的介质类型，存在吹风器自己的 NBT 上——和手锯的
@@ -654,12 +670,19 @@ public class BellowsItem extends Item {
     ResourceLocation typeId = BellowsMediaRegistry.getTypeId(type);
     if (typeId == null) return;
 
-    // ★ 同一 tick 内同一个 type 只施加一次
-    CompoundTag data = entity.getPersistentData();
-    String key = "HandMadeFanApplied_" + typeId;
+    // ★ 同一 tick 内同一个 (实体, type) 只施加一次
+    //   早先把这个标记写进 entity.getPersistentData()，那会跟着实体一起存盘：表只增不减，
+    //   每对 (实体, 类型) 一条 NBT，长跑的存档里越攒越多，而它只对"当前 tick"有意义。
+    //   改成内存表：值是该次施加时的 gameTime，判定仍然精确到 tick 级。
     long now = level.getGameTime();
-    if (data.getLong(key) == now) return;
-    data.putLong(key, now);
+    AppliedKey appliedKey = new AppliedKey(entity.getUUID(), typeId);
+    Long appliedAt = FAN_APPLIED.get(appliedKey);
+    if (appliedAt != null && appliedAt.longValue() == now) return;
+    if (FAN_APPLIED.size() >= FAN_APPLIED_PRUNE_THRESHOLD) {
+        // 只留本 tick 写进去的那些；跨 tick 的条目一律无用，顺手把表压回这个 tick 的规模。
+        FAN_APPLIED.values().removeIf(at -> at.longValue() != now);
+    }
+    FAN_APPLIED.put(appliedKey, now);
 
     String ns = typeId.getNamespace();
     String path = typeId.getPath();
@@ -788,7 +811,10 @@ public class BellowsItem extends Item {
 }
 
 /**
- * 把实体替换为目标类型，保留位置、朝向、血量。
+ * 把实体替换为目标类型，保留位置、朝向、血量，以及装备、自定义名、持久数据。
+ *
+ * <p>后三项是这次补上的：早先只搬位置/朝向/血量，于是铁砧改过名的怪、穿着甲的僵尸、
+ * 第三方模组在 persistentData 上挂了状态的实体，被吹纹一次就全丢了。</p>
  */
 private static void transformEntity(Entity entity, EntityType<?> targetType, Level level) {
     if (level.isClientSide) return;
@@ -801,6 +827,24 @@ private static void transformEntity(Entity entity, EntityType<?> targetType, Lev
             entity.getYRot(), entity.getXRot());
     if (entity instanceof LivingEntity living && newEntity instanceof LivingEntity newLiving) {
         newLiving.setHealth(Math.min(living.getHealth(), newLiving.getMaxHealth()));
+        // ★ 装备：逐槽搬，空槽不写（写空栈会把新实体的默认装备清掉）
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack equipped = living.getItemBySlot(slot);
+            if (!equipped.isEmpty()) {
+                newLiving.setItemSlot(slot, equipped.copy());
+            }
+        }
+    }
+
+    // ★ 自定义名（命名牌 / 铁砧）：不搬的话新实体一律叫默认名
+    if (entity.hasCustomName()) {
+        newEntity.setCustomName(entity.getCustomName());
+    }
+
+    // ★ 持久数据：第三方模组常把状态挂在这里，转换时必须跟着走（copy 以免共用一个 tag 树）
+    CompoundTag persistent = entity.getPersistentData();
+    if (!persistent.isEmpty()) {
+        newEntity.getPersistentData().merge(persistent.copy());
     }
 
     entity.discard();

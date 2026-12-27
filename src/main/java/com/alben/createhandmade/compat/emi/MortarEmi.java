@@ -33,6 +33,10 @@ final class MortarEmi {
                                        EmiRecipeCategory category, String path) {
         int index = 0;
         for (Recipe<?> recipe : HandMadeRecipePool.getBaseRecipes(tool, level)) {
+            // 与服务端口径对齐：KubeJS 过滤 / 数据包禁用 / L3 关闭的配方不进查看器
+            if (!HandMadeRecipePool.isAvailable(tool, level, recipe)) {
+                continue;
+            }
             if (!(recipe instanceof ProcessingRecipe<?> processing)) {
                 continue;
             }
@@ -41,7 +45,7 @@ final class MortarEmi {
                 continue;
             }
             ResourceLocation id = recipe.getId() != null
-                    ? EmiCategories.unique(recipe.getId())
+                    ? EmiCategories.unique(path, recipe.getId())
                     : EmiCategories.recipeId(path, index);
             registry.addRecipe(EmiLayouts.processing(category, id, processing, true));
             index++;

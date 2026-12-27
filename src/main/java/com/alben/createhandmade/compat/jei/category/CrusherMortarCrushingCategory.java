@@ -21,6 +21,8 @@ import java.util.List;
 @ParametersAreNonnullByDefault
 public class CrusherMortarCrushingCategory extends CreateRecipeCategory<AbstractCrushingRecipe> {
 
+    /** 第一行产物槽的 y（背景 177×70；产物按行往上排，见 {@link OutputSlotLimit}）。 */
+    private static final int OUTPUT_Y = 37;
 
     public CrusherMortarCrushingCategory(Info<AbstractCrushingRecipe> info) {
         super(info);
@@ -28,24 +30,34 @@ public class CrusherMortarCrushingCategory extends CreateRecipeCategory<Abstract
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, AbstractCrushingRecipe recipe, IFocusGroup focuses) {
-        builder
-                .addSlot(RecipeIngredientRole.INPUT, 27, 37)
-                .setBackground(getRenderedSlot(), -1, -1)
-                .addIngredients(recipe.getIngredients().get(0));
+        var ingredients = recipe.getIngredients();
+        if (!ingredients.isEmpty() && !ingredients.get(0).isEmpty()) {
+            builder
+                    .addSlot(RecipeIngredientRole.INPUT, 27, 37)
+                    .setBackground(getRenderedSlot(), -1, -1)
+                    .addIngredients(ingredients.get(0));
+        }
 
         List<ProcessingOutput> results = recipe.getRollableResults();
         boolean single = results.size() == 1;
-        int i = 0;
-        for (ProcessingOutput output : results) {
+        // 上限：产物按 (i/2)*-19 往上排，超过画布的行不画（否则顶出背景外）
+        int visible = Math.min(results.size(),
+                OutputSlotLimit.visibleSlots(OUTPUT_Y, getBackground().getHeight()));
+        for (int i = 0; i < visible; i++) {
+            ProcessingOutput output = results.get(i);
             int xOffset = i % 2 == 0 ? 0 : 19;
             int yOffset = (i / 2) * -19;
             builder
                     .addSlot(RecipeIngredientRole.OUTPUT,
-                            single ? 132 : 126 + xOffset, 37 + yOffset)
+                            single ? 132 : 126 + xOffset, OUTPUT_Y + yOffset)
                     .setBackground(getRenderedSlot(output), -1, -1)
                     .addItemStack(output.getStack())
                     .addRichTooltipCallback(addStochasticTooltip(output));
-            i++;
+        }
+        // 画布放不下的产物注册成隐藏产物：看不见，但 JEI 的「用途查询」照样能反查到这条配方
+        for (int i = visible; i < results.size(); i++) {
+            builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
+                    .addItemStack(results.get(i).getStack());
         }
     }
 

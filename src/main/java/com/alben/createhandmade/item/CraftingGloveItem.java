@@ -22,7 +22,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -380,8 +379,7 @@ public class CraftingGloveItem extends Item {
     @Nullable
     private static Recipe<?> findRecipe(Level level, CraftingContainer input) {
         try {
-            List<Recipe<?>> candidates = new ArrayList<>(collectCandidates(level));
-            candidates.sort((a, b) -> Integer.compare(area(b), area(a)));
+            List<Recipe<?>> candidates = sortedCandidates(level);
             for (Recipe<?> recipe : candidates) {
                 if (matchesGrid(recipe, input, level)) return recipe;
             }
@@ -389,6 +387,31 @@ public class CraftingGloveItem extends Item {
             // 畸形配方不应中断整次合成（与冲压锤一致）
         }
         return null;
+    }
+
+    /**
+     * 候选集 + 排序结果，按「配方集身份 + 配方池 epoch」缓存。
+     *
+     * <p>★ 批量加工（附魔 2/4/8 轮）每轮都会重找配方，而每轮都重建候选集意味着
+     * 把整个 crafting 表遍历 + 过滤 + 排序 8 遍；候选集只取决于配方集，
+     * 一轮之内不会变（扣料不影响候选），所以这里缓存到配方集或过滤规则变化为止。</p>
+     */
+    private record CandidateCache(Object manager, int epoch, List<Recipe<?>> sorted) {}
+
+    private static volatile CandidateCache CANDIDATE_CACHE;
+
+    private static List<Recipe<?>> sortedCandidates(Level level) {
+        Object manager = level.getRecipeManager();
+        int epoch = HandMadeRecipePool.cacheEpoch();
+        CandidateCache cached = CANDIDATE_CACHE;
+        if (cached != null && cached.manager() == manager && cached.epoch() == epoch) {
+            return cached.sorted();
+        }
+        List<Recipe<?>> list = new ArrayList<>(collectCandidates(level));
+        list.sort((a, b) -> Integer.compare(area(b), area(a)));
+        List<Recipe<?>> sorted = List.copyOf(list);
+        CANDIDATE_CACHE = new CandidateCache(manager, epoch, sorted);
+        return sorted;
     }
 
     /**
@@ -578,18 +601,19 @@ public class CraftingGloveItem extends Item {
      */
     private static void broadcastParticles(Level level, BlockPos[] cellOrigins, List<ItemStack> items) {
         if (!(level instanceof ServerLevel serverLevel)) return;
-        double rangeSq = 64.0 * 64.0;
         for (int i = 0; i < items.size(); i++) {
             ItemStack s = items.get(i);
             BlockPos pos = cellOrigins[i];
             if (s.isEmpty() || pos == null) continue;
 
             PressParticlesPacket packet = new PressParticlesPacket(pos, s, ParticleStyle.PRESS);
-            for (ServerPlayer p : serverLevel.players()) {
-                if (p.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= rangeSq) {
-                    ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), packet);
-                }
-            }
+            // 就近广播：一次 send 由服务端按 TargetPoint 分发，取代「遍历 players 逐个发包」
+            // （与冲压锤/搅拌杖同一口径）。手套一次合成有多个格子，逐玩家发会被放大成
+            // 「格子数 × 玩家数」次序列化。
+            ModNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                    () -> new PacketDistributor.TargetPoint(
+                            pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                            64.0, serverLevel.dimension())), packet);
         }
     }
 

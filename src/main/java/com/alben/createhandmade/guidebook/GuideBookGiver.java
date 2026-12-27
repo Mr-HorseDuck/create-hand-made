@@ -79,8 +79,17 @@ public final class GuideBookGiver {
      */
     @SubscribeEvent
     public static void onPlayerClone(PlayerEvent.Clone event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // ★ 先把「已赠送」标记搬过去：1.20.1 的 PlayerEvent.Clone 不保证 ForgeData 一定
+        //   随玩家数据复制（不同死因/换维度路径不一样），丢了标记就会在下次登录再送一本
+        //   （审计 C8）。标记搬完就直接返回，不给第二本。
+        CompoundTag oldData = event.getOriginal().getPersistentData();
+        if (oldData.getBoolean(GIVEN_TAG)) {
+            player.getPersistentData().putBoolean(GIVEN_TAG, true);
+            return;
+        }
         if (event.isWasDeath()) return;
-        if (event.getEntity() instanceof ServerPlayer player) {
+        if (event.getEntity() instanceof ServerPlayer) {
             tryGive(player, false);
         }
     }
@@ -157,12 +166,9 @@ public final class GuideBookGiver {
             return fromApi;
         }
 
-        Item dedicated = ForgeRegistries.ITEMS.getValue(BOOK_ID);
-        if (dedicated != null) {
-            logSource("独立物品 " + BOOK_ID);
-            return new ItemStack(dedicated);
-        }
-
+        // ★ 这里原来还有一段「独立物品 create_hand_made:handbook」分支，恒为 null：
+        //   本模组从不注册这本书的物品（手册内容全在 Patchouli 的 book.json 里），
+        //   而物品无法由数据包添加，所以那条路径永远走不到（审计 C10）。已删除。
         Item generic = ForgeRegistries.ITEMS.getValue(new ResourceLocation("patchouli", "guide_book"));
         if (generic != null) {
             ItemStack stack = new ItemStack(generic);

@@ -4,6 +4,7 @@ import com.alben.createhandmade.Config;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.config.ClientConfig;
 import com.alben.createhandmade.config.CommonConfig;
+import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.network.ModNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -46,14 +47,19 @@ public final class ConfigScreens {
         Config c = Config.INSTANCE;
 
         categories.add(new ConfigCategorySpec(tr("hand_saw"), List.of(
-                bool("hand_saw.enable_tree_felling", true, c.enableTreeFelling),
-                integer("hand_saw.windup_ticks", 0, 200, 10, c.handSawWindupTicks),
-                integer("hand_saw.cut_ticks", 1, 200, 20, c.handSawCutTicks)
+                bool("hand_saw.enable_tree_felling", true, c.enableTreeFelling,
+                        SyncedServerConfig::isTreeFellingEnabled),
+                integer("hand_saw.windup_ticks", 0, 200, 10, c.handSawWindupTicks,
+                        SyncedServerConfig::handSawWindup),
+                integer("hand_saw.cut_ticks", 1, 200, 20, c.handSawCutTicks,
+                        SyncedServerConfig::handSawCut)
         )));
 
         categories.add(new ConfigCategorySpec(tr("press_hammer"), List.of(
-                integer("press_hammer.charge_ticks", 1, 200, 15, c.pressHammerChargeTicks),
-                integer("press_hammer.charge_window_ticks", 1, 200, 20, c.pressHammerChargeWindowTicks),
+                integer("press_hammer.charge_ticks", 1, 200, 15, c.pressHammerChargeTicks,
+                        SyncedServerConfig::pressHammerCharge),
+                integer("press_hammer.charge_window_ticks", 1, 200, 20, c.pressHammerChargeWindowTicks,
+                        SyncedServerConfig::pressHammerChargeWindow),
                 integer("press_hammer.crit_damage_percent", 100, 500, 150, c.pressHammerCritDamagePercent)
         )));
 
@@ -63,7 +69,8 @@ public final class ConfigScreens {
         )));
 
         categories.add(new ConfigCategorySpec(tr("bellows"), List.of(
-                integer("bellows.charge_ticks", 1, 200, 10, c.bellowsChargeTicks),
+                integer("bellows.charge_ticks", 1, 200, 10, c.bellowsChargeTicks,
+                        SyncedServerConfig::bellowsCharge),
                 bool("bellows.process_full_stack", false, c.bellowsProcessFullStack),
                 integer("bellows.push_strength", 0, 20, 5, c.bellowsPushStrength),
                 integer("bellows.blast_ignite_seconds", 0, 30, 6, c.bellowsBlastIgniteSeconds),
@@ -72,24 +79,33 @@ public final class ConfigScreens {
         )));
 
         categories.add(new ConfigCategorySpec(tr("mortar"), List.of(
-                integer("mortar.windup_ticks", 0, 200, 20, c.mortarWindupTicks),
-                integer("mortar.processing_ticks", 1, 400, 100, c.mortarProcessingTicks),
-                integer("mortar.pound_cycle_ticks", 1, 100, 10, c.mortarPoundCycleTicks)
+                integer("mortar.windup_ticks", 0, 200, 20, c.mortarWindupTicks,
+                        SyncedServerConfig::mortarWindup),
+                integer("mortar.processing_ticks", 1, 400, 100, c.mortarProcessingTicks,
+                        SyncedServerConfig::mortarProcessing),
+                integer("mortar.pound_cycle_ticks", 1, 100, 10, c.mortarPoundCycleTicks,
+                        SyncedServerConfig::mortarPoundCycle)
         )));
 
         categories.add(new ConfigCategorySpec(tr("crusher_mortar"), List.of(
-                integer("crusher_mortar.windup_ticks", 0, 200, 20, c.crusherMortarWindupTicks),
-                integer("crusher_mortar.processing_ticks", 1, 400, 50, c.crusherMortarProcessingTicks),
-                integer("crusher_mortar.pound_cycle_ticks", 1, 100, 10, c.crusherMortarPoundCycleTicks)
+                integer("crusher_mortar.windup_ticks", 0, 200, 20, c.crusherMortarWindupTicks,
+                        SyncedServerConfig::crusherMortarWindup),
+                integer("crusher_mortar.processing_ticks", 1, 400, 50, c.crusherMortarProcessingTicks,
+                        SyncedServerConfig::crusherMortarProcessing),
+                integer("crusher_mortar.pound_cycle_ticks", 1, 100, 10, c.crusherMortarPoundCycleTicks,
+                        SyncedServerConfig::crusherMortarPoundCycle)
         )));
 
         categories.add(new ConfigCategorySpec(tr("stirring_staff"), List.of(
-                integer("stirring_staff.windup_ticks", 0, 200, 8, c.stirringStaffWindupTicks),
-                integer("stirring_staff.processing_ticks", 1, 400, 60, c.stirringStaffProcessingTicks)
+                integer("stirring_staff.windup_ticks", 0, 200, 8, c.stirringStaffWindupTicks,
+                        SyncedServerConfig::stirringStaffWindup),
+                integer("stirring_staff.processing_ticks", 1, 400, 60, c.stirringStaffProcessingTicks,
+                        SyncedServerConfig::stirringStaffProcessing)
         )));
 
         categories.add(new ConfigCategorySpec(tr("crafting_glove"), List.of(
-                integer("crafting_glove.charge_ticks", 1, 200, 16, c.craftingGloveChargeTicks),
+                integer("crafting_glove.charge_ticks", 1, 200, 16, c.craftingGloveChargeTicks,
+                        SyncedServerConfig::craftingGloveCharge),
                 integer("crafting_glove.max_depots", 1, 4096, 256, c.craftingGloveMaxDepots)
         )));
 
@@ -109,13 +125,15 @@ public final class ConfigScreens {
         )));
 
         // ==================== 禁用分区 ====================
-        // 服务端权威页（COMMON 文件）：联机时只读，值由服务端同步
+        // COMMON 文件：各端各自加载（不是服务端下发的文件）。所以这里给的是「本机可改」页，
+        // 联机时改的是自己这份 toml；真正生效的值由 SyncedServerConfig 从服务端同步过来，
+        // 界面显示的是本地文件值，不是服务端在用的值。
         CommonConfig cc = CommonConfig.INSTANCE;
         categories.add(new ConfigCategorySpec(tr("disable"), List.of(
                 bool("disable.kubejs", false, cc.disableKubeJs),
                 bool("disable.l3_recipes", false, cc.disableL3Recipes),
                 bool("disable.bellows_third_party", false, cc.disableBellowsThirdParty)
-        )));
+        ), false));
 
         // 本机页（CLIENT 文件）：多人游戏里也能直接改自己的查看器开关
         ClientConfig cl = ClientConfig.INSTANCE;
@@ -133,16 +151,61 @@ public final class ConfigScreens {
 
     // ==================== 选项构造 ====================
 
+    /**
+     * 选项的读值统一走这里：{@code value.get()} 在对应 toml 还没加载时会抛
+     * {@code IllegalStateException("Cannot get config value before config is loaded.")}。
+     * 典型场景是多人游戏：客户端根本不加载 SERVER 文件（那是服务端独有的），
+     * 而界面照样要渲染这一页 —— 以前一进配置界面就崩。
+     * 读不到时回落到 {@code mirror}（服务端同步镜像或默认值）。
+     */
     private static ConfigOption.Bool bool(String path, boolean defaultValue,
                                           net.minecraftforge.common.ForgeConfigSpec.BooleanValue value) {
-        return new ConfigOption.Bool(label(path), tooltip(path),
-                defaultValue, value::get, value::set);
+        return bool(path, defaultValue, value, () -> defaultValue);
+    }
+
+    private static ConfigOption.Bool bool(String path, boolean defaultValue,
+                                          net.minecraftforge.common.ForgeConfigSpec.BooleanValue value,
+                                          java.util.function.BooleanSupplier mirror) {
+        return new ConfigOption.Bool(label(path), tooltip(path), defaultValue,
+                () -> {
+                    try {
+                        return value.get();
+                    } catch (Throwable t) {
+                        return mirror.getAsBoolean();
+                    }
+                },
+                v -> {
+                    try {
+                        value.set(v);
+                    } catch (Throwable ignored) {
+                        // 文件未加载（多人客户端）：只读页，改了也没地方存，直接忽略
+                    }
+                });
     }
 
     private static ConfigOption.Int integer(String path, int min, int max, int defaultValue,
                                             net.minecraftforge.common.ForgeConfigSpec.IntValue value) {
-        return new ConfigOption.Int(label(path), tooltip(path),
-                min, max, defaultValue, value::get, value::set);
+        return integer(path, min, max, defaultValue, value, () -> defaultValue);
+    }
+
+    private static ConfigOption.Int integer(String path, int min, int max, int defaultValue,
+                                            net.minecraftforge.common.ForgeConfigSpec.IntValue value,
+                                            java.util.function.IntSupplier mirror) {
+        return new ConfigOption.Int(label(path), tooltip(path), min, max, defaultValue,
+                () -> {
+                    try {
+                        return value.get();
+                    } catch (Throwable t) {
+                        return mirror.getAsInt();
+                    }
+                },
+                v -> {
+                    try {
+                        value.set(v);
+                    } catch (Throwable ignored) {
+                        // 同上
+                    }
+                });
     }
 
     private static Component label(String path) {

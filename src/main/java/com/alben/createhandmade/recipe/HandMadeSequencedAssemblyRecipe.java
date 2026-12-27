@@ -14,6 +14,7 @@ import com.simibubi.create.content.processing.sequenced.IAssemblyRecipe;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipe;
 import com.simibubi.create.content.processing.sequenced.SequencedAssemblyRecipeSerializer;
 import com.simibubi.create.content.processing.sequenced.SequencedRecipe;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
@@ -25,10 +26,13 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.common.crafting.conditions.ICondition;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 手搓专属序列组装（{@code create_hand_made:hand_sequenced_assembly}）。
@@ -215,9 +219,9 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
             return;
         }
         CreateHandMade.LOGGER.warn(
-                "[hand_sequenced_assembly] step #{} declares {} results but {} only supports {} -- the whole recipe "
-                        + "will be DROPPED on load (ProcessingRecipe#validate). results[0] is the transitional item, "
-                        + "so at most {} byproduct(s) can be listed here.",
+                "[hand_sequenced_assembly] step #{} declares {} results but {} only supports {} -- "
+                        + "results[0] is the transitional item, so at most {} byproduct(s) can be listed here. "
+                        + "(1.20.1 ProcessingRecipe#validate only logs this; the recipe still loads.)",
                 stepIndex + 1, declared, stepRecipe.getClass().getSimpleName(), limit, Math.max(limit - 1, 0));
     }
 
@@ -245,7 +249,11 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
         if (!input.hasTag() || !input.getTag().contains(NBT_ASSEMBLY)) {
             return 0;
         }
-        return input.getTag().getCompound(NBT_ASSEMBLY).getInt("Step");
+        int step = input.getTag().getCompound(NBT_ASSEMBLY).getInt("Step");
+        // 钳位：/give 手改的 NBT、或者配方改过步骤数之后的旧物品，Step 可能是负数或超出步骤数，
+        // 直接拿去 getSequence().get(step) 就是一次 IndexOutOfBounds（审计 R8）。
+        int max = Math.max(0, getSequence().size() - 1);
+        return Math.min(Math.max(0, step), max);
     }
 
     /** 这个物品是否属于本食谱（已在流程中 → 看 id；否则看起始原料）。 */
@@ -330,6 +338,70 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
         // 禁用三层配方系统：整条手搓流水线不再推进（调用方回落到 Create 原生路径）
         if (HandMadeRecipePool.isL3RecipesDisabled()) return Optional.empty();
 
+        StepHit hit = lookupStep(level, item, recipeClass).orElse(null);
+        if (hit == null) {
+            return Optional.empty();
+        }
+
+        // 「强制下一产物」是一次性的：被 rollResults 取走的同时立刻自清。
+        // 之前只挂不清，Create 的 rollResults 读 forcedResult 后不重置，于是这份残值
+        // 会留在**共享的**步骤配方实例上；任何别的路径（候选匹配里的 rollResults、
+        // 只看 fan_type 的只读查询）再滚这条配方，就会拿到上一步的过渡物品。
+        // ★ 这一步不能进缓存：supplier 捕获的是「这一次的物品」，而缓存是跨物品复用的。
+        ProcessingRecipe<?> step = hit.step();
+        HandMadeSequencedAssemblyRecipe owner = hit.recipe();
+        step.enforceNextResult(() -> {
+            ItemStack advanced = owner.advance(item);
+            step.enforceNextResult(null);
+            return advanced;
+        });
+        return Optional.of(recipeClass.cast(step));
+    }
+
+    // ==================== 查询缓存（审计 R5） ====================
+    // getStepRecipe 原来每次调用都 getAllRecipesFor(recipeType()) —— 把整个手搓流水线桶
+    // 拷一份 —— 再逐条 appliesTo。它挂在「工具每次使用」和「物品还能不能再推进一步」上，
+    // 严重点每 tick 都问。结果只取决于（RecipeManager 实例，配方集版本，输入物品，步骤类）
+    // 四者，所以按这四者缓存「命中哪条配方」；命中之后那步 enforceNextResult 仍每次重挂。
+
+    private record StepHit(HandMadeSequencedAssemblyRecipe recipe, ProcessingRecipe<?> step) {}
+
+    private record StepLookup(Object manager, int epoch, Map<String, Optional<StepHit>> hits) {}
+
+    /** 一次缓存最多记多少种输入；到顶整表丢弃重建（避免被大量中间物品撑爆）。 */
+    private static final int STEP_CACHE_MAX = 256;
+
+    private static volatile StepLookup stepLookup;
+
+    private static Optional<StepHit> lookupStep(Level level, ItemStack item, Class<?> recipeClass) {
+        RecipeManager manager = level.getRecipeManager();
+        int epoch = HandMadeRecipePool.cacheEpoch();
+
+        StepLookup cache = stepLookup;
+        if (cache == null || cache.manager() != manager || cache.epoch() != epoch) {
+            // 换了 manager 或配方集/过滤器变了：整表作废重来
+            cache = new StepLookup(manager, epoch, new ConcurrentHashMap<>());
+            stepLookup = cache;
+        }
+        Map<String, Optional<StepHit>> hits = cache.hits();
+
+        String key = recipeClass.getSimpleName() + '|'
+                + BuiltInRegistries.ITEM.getKey(item.getItem()) + '|'
+                + (item.hasTag() ? item.getTag().toString() : "");
+        Optional<StepHit> cached = hits.get(key);
+        if (cached != null) {
+            return cached;
+        }
+
+        Optional<StepHit> computed = computeStep(level, item, recipeClass);
+        if (hits.size() >= STEP_CACHE_MAX) {
+            hits.clear();
+        }
+        hits.put(key, computed);
+        return computed;
+    }
+
+    private static Optional<StepHit> computeStep(Level level, ItemStack item, Class<?> recipeClass) {
         List<HandMadeSequencedAssemblyRecipe> all =
                 level.getRecipeManager().getAllRecipesFor(recipeType());
 
@@ -345,16 +417,7 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
             if (!recipeClass.isInstance(step)) {
                 continue;
             }
-            // 「强制下一产物」是一次性的：被 rollResults 取走的同时立刻自清。
-            // 之前只挂不清，Create 的 rollResults 读 forcedResult 后不重置，于是这份残值
-            // 会留在**共享的**步骤配方实例上；任何别的路径（候选匹配里的 rollResults、
-            // 只看 fan_type 的只读查询）再滚这条配方，就会拿到上一步的过渡物品。
-            step.enforceNextResult(() -> {
-                ItemStack advanced = recipe.advance(item);
-                step.enforceNextResult(null);
-                return advanced;
-            });
-            return Optional.of(recipeClass.cast(step));
+            return Optional.of(new StepHit(recipe, step));
         }
         return Optional.empty();
     }
@@ -378,15 +441,67 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
 
     // ==================== 网络同步（供 serializer 直接搬字段） ====================
 
-    /** 写入序列的公共字段（顺序与 Create 的 {@code writeToBuffer} 一致）。 */
+    /** 写入序列的公共字段（字段布局与 {@link #fromNetwork} 一一对应）。 */
     public void writeFieldsTo(net.minecraft.network.FriendlyByteBuf buffer) {
         getIngredient().toNetwork(buffer);
         buffer.writeVarInt(getSequence().size());
-        getSequence().forEach(step -> step.writeToBuffer(buffer));
+        getSequence().forEach(step -> writeStep(buffer, step));
         buffer.writeVarInt(resultPool.size());
         resultPool.forEach(output -> output.write(buffer));
         transitionalItem.write(buffer);
         buffer.writeInt(getLoops());
+    }
+
+    /**
+     * 写一个步骤：只写「步骤配方自己的 serializer id + 该 serializer 的负载」。
+     *
+     * <p><b>为什么不用 Create 的 {@code SequencedRecipe#writeToBuffer}：</b>它内部把
+     * {@code recipe.getSerializer()} 强转成 {@code ProcessingRecipeSerializer} 再写，而本模组的
+     * {@code create_hand_made:tool_recipe} / {@code bellows_recipe} 的 serializer 只是普通的
+     * {@code RecipeSerializer}（按 tool 字段分派到家族 delegate，见 {@code HandMadeToolRecipeSerializer}）。
+     * 那样写会在配方包编码时抛 {@code ClassCastException}（读回侧 Create 的
+     * {@code readFromBuffer} 还会按 {@code instanceof ProcessingRecipeSerializer} 直接拒绝），
+     * 客户端登录 / {@code /reload} 时就是断连。这里改成按已注册的 serializer 走通用
+     * {@code toNetwork/fromNetwork}，两边都只认自己写下的格式。</p>
+     */
+    private static void writeStep(net.minecraft.network.FriendlyByteBuf buffer, SequencedRecipe<?> step) {
+        Recipe<?> wrapped = step.getRecipe();
+        RecipeSerializer<?> serializer = wrapped.getSerializer();
+        ResourceLocation serializerId = ForgeRegistries.RECIPE_SERIALIZERS.getKey(serializer);
+        if (serializerId == null) {
+            throw new JsonParseException("step recipe uses an unregistered serializer: "
+                    + serializer.getClass().getName());
+        }
+        buffer.writeResourceLocation(serializerId);
+        writeStepPayload(buffer, serializer, wrapped);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void writeStepPayload(net.minecraft.network.FriendlyByteBuf buffer,
+                                         RecipeSerializer<?> serializer, Recipe<?> recipe) {
+        ((RecipeSerializer) serializer).toNetwork(buffer, recipe);
+    }
+
+    /** 读一个步骤，与 {@link #writeStep} 对称。 */
+    private static SequencedRecipe<?> readStep(net.minecraft.network.FriendlyByteBuf buffer) {
+        ResourceLocation serializerId = buffer.readResourceLocation();
+        RecipeSerializer<?> serializer = ForgeRegistries.RECIPE_SERIALIZERS.getValue(serializerId);
+        if (serializer == null) {
+            throw new JsonParseException("unknown step recipe serializer: " + serializerId);
+        }
+        Recipe<?> wrapped = readStepPayload(buffer, serializer, serializerId);
+        if (!(wrapped instanceof ProcessingRecipe<?> processing)) {
+            throw new JsonParseException("step recipe is not a ProcessingRecipe: " + serializerId);
+        }
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        SequencedRecipe<?> step = new SequencedRecipe(processing);
+        return step;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Recipe<?> readStepPayload(net.minecraft.network.FriendlyByteBuf buffer,
+                                             RecipeSerializer<?> serializer, ResourceLocation serializerId) {
+        return (Recipe<?>) ((RecipeSerializer) serializer).fromNetwork(serializerId, buffer);
     }
 
     /** 从网络包读回（顺序与 {@link #writeFieldsTo} 一致；同样必须写在子类里才能写 protected 字段）。 */
@@ -398,7 +513,7 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
 
         int size = buffer.readVarInt();
         for (int i = 0; i < size; i++) {
-            recipe.getSequence().add(SequencedRecipe.readFromBuffer(buffer));
+            recipe.getSequence().add(readStep(buffer));
         }
         size = buffer.readVarInt();
         for (int i = 0; i < size; i++) {
