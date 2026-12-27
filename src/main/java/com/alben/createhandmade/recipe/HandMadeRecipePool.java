@@ -17,10 +17,12 @@ import com.zurrtum.create.infrastructure.config.AllConfigs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.item.crafting.StonecutterRecipe;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -29,7 +31,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * 手工工具的「基础配方池」——游戏内工具与 JEI 类别的统一配方来源。
@@ -41,46 +46,124 @@ public final class HandMadeRecipePool {
     private HandMadeRecipePool() {
     }
 
-    public static List<RecipeHolder<?>> getBaseRecipes(HandMadeTool tool, Level level) {
-        List<RecipeHolder<?>> base = level == null
-                ? new ArrayList<>()
-                : switch (tool) {
-                    case PRESS_HAMMER_BASIN -> collectPressHammerBasin(level);
-                    case PRESS_HAMMER_AUTO_SQUARE -> collectPressHammerAutoSquare(level);
-                    case PRESS_HAMMER_DEPOT -> collectPressHammerDepot(level);
-                    case MORTAR -> collectMortar(level);
-                    case CRUSHER_MORTAR -> collectCrusherMortar(level);
-                    case HAND_SAW -> collectHandSaw(level);
-                    case HAND_SAW_STONECUTTING -> collectHandSawStonecutting(level);
-                    case STIRRING_STAFF -> collectStirringStaff(level);
-                    case STIRRING_STAFF_AUTO_SHAPELESS -> collectStirringStaffAutoShapeless(level);
-                    case STIRRING_STAFF_AUTO_BREWING -> collectStirringStaffAutoBrewing(level);
-                    case POINTER -> collectPointer(level);
-                    case INFUSION_GUN -> collectInfusionGun(level);
-                    case CRAFTING_GLOVE -> collectCraftingGlove(level);
-                };
+    /** 候选池的排列顺序。 */
+    public enum Order {
+        /**
+         * 配方管理器的全局顺序，序列组装步骤前置
+         * （{@link #prioritizeSequencedSteps}）—— 等价于改造前所有工具的默认行为。
+         */
+        GLOBAL,
+        /** 按「宽×高」降序：合成手套要「最大配方优先」。 */
+        AREA_DESC
+    }
 
-        if (level != null) {
-            collectExclusiveRecipes(tool, level, base);
+    /**
+     * 池缓存的键。
+     *
+     * <p>三个维度缺一不可：工具决定收集规则；{@link HandMadeRecipeFilters#revision()} 管
+     * 过滤表增删与数据包重载；{@link RecipeManager} 的身份管换存档 / 重开服务器
+     * （配方管理器的对象换了，配方表就是另一份）。{@code order} 也进键，因为同一工具的
+     * 两种排列会得到不同列表。</p>
+     */
+    private record PoolKey(HandMadeTool tool, int revision, int managerId, Order order) {
+    }
+
+    private static final Map<PoolKey, List<RecipeHolder<?>>> POOL_CACHE = new ConcurrentHashMap<>();
+    private static final int POOL_CACHE_LIMIT = 64;
+
+    public static List<RecipeHolder<?>> getBaseRecipes(HandMadeTool tool, Level level) {
+        return getBaseRecipes(tool, level, Order.GLOBAL);
+    }
+
+    /**
+     * 手工工具的候选配方池（带缓存）。
+     *
+     * <p>命中后返回不可变列表：调用方要排序就自己 {@code new ArrayList<>(...)}，
+     * 要过滤就自己再包一层 —— 千万别原地改，那是全局共享的那一份。</p>
+     *
+     * <p>唯一的失效盲区是 Create 自己的服务端配置（{@code allowShapedSquareInPress} 等）：
+     * 它们由 Create 在启动时读取，运行期改动不会经过本缓存，与改造前的行为差异仅在
+     * 「改完不重启」这一种情况下才有意义。</p>
+     */
+    public static List<RecipeHolder<?>> getBaseRecipes(HandMadeTool tool, Level level, Order order) {
+        if (level == null) {
+            return List.of();
         }
+        RecipeManager manager = recipeManager(level);
+        PoolKey key = new PoolKey(tool, HandMadeRecipeFilters.revision(),
+                manager == null ? 0 : System.identityHashCode(manager), order);
+        List<RecipeHolder<?>> cached = POOL_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        List<RecipeHolder<?>> built = buildBaseRecipes(tool, level, order);
+        if (POOL_CACHE.size() > POOL_CACHE_LIMIT) {
+            // 与 HandSawRecipeCache 同样的策略：满了整体清空，不维护 LRU。
+            POOL_CACHE.clear();
+        }
+        List<RecipeHolder<?>> prior = POOL_CACHE.putIfAbsent(key, built);
+        return prior != null ? prior : built;
+    }
+
+    private static List<RecipeHolder<?>> buildBaseRecipes(HandMadeTool tool, Level level, Order order) {
+        List<RecipeHolder<?>> base = switch (tool) {
+            case PRESS_HAMMER_BASIN -> collectPressHammerBasin(level);
+            case PRESS_HAMMER_AUTO_SQUARE -> collectPressHammerAutoSquare(level);
+            case PRESS_HAMMER_DEPOT -> collectPressHammerDepot(level);
+            case MORTAR -> collectMortar(level);
+            case CRUSHER_MORTAR -> collectCrusherMortar(level);
+            case HAND_SAW -> collectHandSaw(level);
+            case HAND_SAW_STONECUTTING -> collectHandSawStonecutting(level);
+            case STIRRING_STAFF -> collectStirringStaff(level);
+            case STIRRING_STAFF_AUTO_SHAPELESS -> collectStirringStaffAutoShapeless(level);
+            case STIRRING_STAFF_AUTO_BREWING -> collectStirringStaffAutoBrewing(level);
+            case POINTER -> collectPointer(level);
+            case INFUSION_GUN -> collectInfusionGun(level);
+            case CRAFTING_GLOVE -> collectCraftingGlove(level);
+        };
+
+        collectExclusiveRecipes(tool, level, base);
 
         int beforeAppend = base.size();
         base = HandMadeRecipeRegistry.appendExclusive(tool, base);
         int beforeFilter = base.size();
         base.removeIf(holder -> !isSequencedStep(holder)
                 && HandMadeRecipeFilters.isDisabled(tool, holder.id().identifier()));
-        verboseRecipe("getBaseRecipes " + tool + ": collected=" + beforeAppend
-                + ", afterExclusive=" + beforeFilter + ", afterL2Filter=" + base.size());
+        int afterFilter = base.size();
+        verboseRecipe(() -> "getBaseRecipes " + tool + ": collected=" + beforeAppend
+                + ", afterExclusive=" + beforeFilter + ", afterL2Filter=" + afterFilter);
         CreateHandMade.debug("getBaseRecipes {}: {} -> {} (L2 filter {} -> {})",
-                tool, beforeAppend, base.size(), beforeFilter, base.size());
-        return prioritizeSequencedSteps(base);
+                tool, beforeAppend, afterFilter, beforeFilter, afterFilter);
+
+        List<RecipeHolder<?>> ordered = order == Order.AREA_DESC
+                ? sortedByAreaDesc(base)
+                : prioritizeSequencedSteps(base);
+        return List.copyOf(ordered);
     }
 
-    /** 配方查询详细日志，仅当 {@code debug.verbose_recipe = true} 时输出。 */
-    private static void verboseRecipe(String message) {
+    /** 「最大配方优先」：按 宽×高 降序排一遍（合成手套用）。 */
+    private static List<RecipeHolder<?>> sortedByAreaDesc(List<RecipeHolder<?>> base) {
+        List<RecipeHolder<?>> copy = new ArrayList<>(base);
+        copy.sort((a, b) -> Integer.compare(area(b.value()), area(a.value())));
+        return copy;
+    }
+
+    /** 配方的「宽×高」；无序合成记 1（占一格），其它配方记 0（排最后）。 */
+    private static int area(Recipe<?> recipe) {
+        if (recipe instanceof ShapedRecipe shaped) {
+            return Math.max(1, shaped.getWidth() * shaped.getHeight());
+        }
+        if (recipe instanceof ShapelessRecipe) {
+            return 1;
+        }
+        return 0;
+    }
+
+    /** 配方查询详细日志，仅当 {@code debug.verbose_recipe = true} 时才拼字符串。 */
+    private static void verboseRecipe(Supplier<String> message) {
         try {
             if (ServerConfig.INSTANCE.debugVerboseRecipe.get()) {
-                CreateHandMade.LOGGER.info("[HandMade-Debug] {}", message);
+                CreateHandMade.LOGGER.info("[HandMade-Debug] {}", message.get());
             }
         } catch (Throwable ignored) {
             // 配置未加载：静默

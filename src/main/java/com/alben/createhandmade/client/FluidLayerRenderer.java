@@ -1,5 +1,6 @@
 package com.alben.createhandmade.client;
 
+import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.item.InfusionGunContents;
 import com.alben.createhandmade.item.InfusionGunItem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -71,7 +72,11 @@ final class FluidLayerRenderer implements SpecialModelRenderer<FluidStack> {
         FluidModel model;
         try {
             model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state);
-        } catch (Throwable t) {
+        } catch (IllegalStateException | NullPointerException e) {
+            // 第三方流体的 still 材质还没烘好时这里会拿不到模型。只吞这两种「可预期的缺失」，
+            // 其余异常照旧往上报 —— 改造前是 catch Throwable，把真 bug 也一起吞了，只留下一句
+            // 「液体层不显示」的黑箱现象，日志里什么都查不到。
+            warnMissingModelOnce(state, e);
             return;
         }
 
@@ -83,6 +88,19 @@ final class FluidLayerRenderer implements SpecialModelRenderer<FluidStack> {
 
         submitNodeCollector.submitCustomGeometry(poseStack, Sheets.translucentItemSheet(),
                 (pose, buffer) -> emitQuad(buffer, pose, sprite, fill, red, green, blue, lightCoords, overlayCoords));
+    }
+
+    /** 缺模型只报一次，避免逐帧刷日志。 */
+    private static boolean warnedMissingModel;
+
+    private static void warnMissingModelOnce(FluidState state, RuntimeException cause) {
+        if (warnedMissingModel) {
+            return;
+        }
+        warnedMissingModel = true;
+        CreateHandMade.LOGGER.warn(
+                "Fluid layer skipped: no baked fluid model for {} ({}) -- later occurrences are silent",
+                state.getType(), cause.toString());
     }
 
     /**

@@ -89,6 +89,13 @@ public final class BellowsItemModel implements ItemModel {
     private final QuadCollection quads;
     private final ModelRenderProperties properties;
     private final Matrix4fc transformation;
+
+    /**
+     * 逐帧矩阵用的可复用实例（{@code LayerRenderState#setLocalTransform} 内部 {@code set()} 复制，
+     * 所以传同一个实例是安全的）。改造前每帧 {@code new Matrix4f(...)}，第一人称每帧 2 次分配。
+     */
+    private final Matrix4f bodyScratch = new Matrix4f();
+    private final Matrix4f mediaScratch = new Matrix4f();
     private final Supplier<Vector3fc[]> extents;
 
     private BellowsItemModel(QuadCollection quads, ModelRenderProperties properties, Matrix4fc transformation) {
@@ -118,7 +125,7 @@ public final class BellowsItemModel implements ItemModel {
         // ---- 图层 1：风箱本体（旧渲染器的 M = 单位阵） ----
         ItemStackRenderState.LayerRenderState bodyLayer = output.newLayer();
         bodyLayer.setExtents(this.extents);
-        bodyLayer.setLocalTransform(new Matrix4f(this.transformation));
+        bodyLayer.setLocalTransform(this.bodyScratch.set(this.transformation));
         this.properties.applyToLayer(bodyLayer, displayContext);
         // 26.3 起 LayerRenderState 不再暴露可变 quad 列表，改为整体 setQuads(ItemQuads)；
         // ItemQuads.split 会按材质把 quad 分成 solid / translucent 两桶（与 Create Fly 的模型同一写法）。
@@ -145,7 +152,7 @@ public final class BellowsItemModel implements ItemModel {
 
             // 见类注释「坐标系」：先 T(+0.5) 把原点搬回贴图左下角；
             // **不要**补尾部 T(-0.5) —— FIXED 变换自带
-            Matrix4f mediaMatrix = new Matrix4f(this.transformation)
+            Matrix4f mediaMatrix = this.mediaScratch.set(this.transformation)
                     .translate(0.5f, 0.5f, 0.5f)
                     .translate(tx, ty, tz)
                     .scale(scale)

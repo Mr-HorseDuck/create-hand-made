@@ -193,15 +193,19 @@ public class HandMadeCraftingGloveRecipe extends ShapedRecipe {
     /**
      * 网格判定。
      *
-     * <p>{@code acceptMirrored} 为 true 时直接用原版对称匹配；否则照
-     * {@code MechanicalCraftingRecipe#matches} 的写法：滑窗逐格比对，只有完全对齐才匹配。
-     * 先做了尺寸快速拒绝（输入比配方小就不可能匹配）。</p>
+     * <p>统一走「滑窗 + 可选左右翻转」这一条路径：</p>
+     * <ul>
+     *   <li>滑窗：玩家把 2×2 的小配方摆在 3×3 连通块里的任意位置都算匹配
+     *       （原版工作台就是这个语义，写法照 {@code MechanicalCraftingRecipe#matches}）；</li>
+     *   <li>翻转：只有 {@code accept_mirrored} 为 true 的配方才多试一次镜像摆放。</li>
+     * </ul>
+     *
+     * <p>改造前 {@code accept_mirrored} 分支直接交回 {@code pattern.matches(input)}，
+     * 而那条原版路径对「打了镜像标记的配方」要求<b>位置完全对齐</b>，于是同一个配方
+     * 只有不镜像时能错位摆放、镜像时必须对齐，手感上自相矛盾。</p>
      */
     @Override
     public boolean matches(CraftingInput input, Level level) {
-        if (acceptMirrored) {
-            return pattern.matches(input);
-        }
         int width = getWidth();
         int height = getHeight();
         if (input.width() < width || input.height() < height) {
@@ -209,7 +213,10 @@ public class HandMadeCraftingGloveRecipe extends ShapedRecipe {
         }
         for (int offsetX = 0; offsetX <= input.width() - width; offsetX++) {
             for (int offsetY = 0; offsetY <= input.height() - height; offsetY++) {
-                if (matchesAt(input, offsetX, offsetY)) {
+                if (matchesAt(input, offsetX, offsetY, false)) {
+                    return true;
+                }
+                if (acceptMirrored && matchesAt(input, offsetX, offsetY, true)) {
                     return true;
                 }
             }
@@ -217,8 +224,12 @@ public class HandMadeCraftingGloveRecipe extends ShapedRecipe {
         return false;
     }
 
-    /** 在给定偏移处逐格比对（非镜像）；配方范围外的格必须为空。 */
-    private boolean matchesAt(CraftingInput input, int offsetX, int offsetY) {
+    /**
+     * 在给定偏移处逐格比对；{@code mirrored} 时把配方列序左右翻转。
+     *
+     * <p>配方范围外的格必须为空 —— 否则「3×3 里摆了 2×2 配方 + 一堆多余材料」会误判。</p>
+     */
+    private boolean matchesAt(CraftingInput input, int offsetX, int offsetY, boolean mirrored) {
         int width = getWidth();
         int height = getHeight();
         List<Optional<Ingredient>> ingredients = pattern.ingredients();
@@ -230,7 +241,8 @@ public class HandMadeCraftingGloveRecipe extends ShapedRecipe {
                 int l = j - offsetY;
                 Optional<Ingredient> expected = Optional.empty();
                 if (k >= 0 && l >= 0 && k < width && l < height) {
-                    expected = ingredients.get(k + l * width);
+                    int srcX = mirrored ? width - 1 - k : k;
+                    expected = ingredients.get(srcX + l * width);
                 }
                 if (!Ingredient.testOptionalIngredient(expected, input.getItem(i + j * inputWidth))) {
                     return false;

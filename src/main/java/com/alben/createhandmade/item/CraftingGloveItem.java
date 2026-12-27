@@ -319,14 +319,17 @@ public class CraftingGloveItem extends Item {
             depot.notifyUpdate();
         }
 
-        // 给玩家：背包，塞不下就掉在脚下
-        if (!player.getInventory().add(result)) {
-            player.drop(result, false, Prediction.SERVER_ONLY);
-        } else {
+        // 给玩家：背包，塞不下就掉在脚下。
+        // ★ Inventory#add 在「只装进去一部分」时也返回 true，且把没装进去的余量写回传入的栈
+        //   （addResource 之后 stack.setCount(剩余)）。所以判据是 result 是否空了，不是返回值。
+        player.getInventory().add(result);
+        if (result.isEmpty()) {
             // 吸收音效（物品直接进背包，这里补一个拾取音）
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2f,
                     1.0f + level.getRandom().nextFloat() * 0.4f);
+        } else {
+            player.drop(result, false, Prediction.SERVER_ONLY);
         }
 
         broadcastParticles(level, cellOrigins, items);
@@ -339,28 +342,23 @@ public class CraftingGloveItem extends Item {
         return recipe.assemble(input);
     }
 
-    /** 「最大配方优先」：候选按 宽×高 降序排一遍再试，第一条命中的就用。 */
+    /**
+     * 「最大配方优先」：候选按 宽×高 降序再试，第一条命中的就用。
+     *
+     * <p>排序在配方池里做（{@link HandMadeRecipePool.Order#AREA_DESC}）并跟着池一起缓存，
+     * 这里不再复制、不再排序 —— 每次合成都重排几千条是白烧 CPU。</p>
+     */
     @Nullable
     private static RecipeHolder<?> findRecipe(Level level, CraftingInput input) {
         try {
-            List<RecipeHolder<?>> candidates =
-                    new ArrayList<>(HandMadeRecipePool.getBaseRecipes(HandMadeTool.CRAFTING_GLOVE, level));
-            candidates.sort((a, b) -> Integer.compare(area(b.value()), area(a.value())));
-            for (RecipeHolder<?> holder : candidates) {
+            for (RecipeHolder<?> holder : HandMadeRecipePool.getBaseRecipes(
+                    HandMadeTool.CRAFTING_GLOVE, level, HandMadeRecipePool.Order.AREA_DESC)) {
                 if (matchesGrid(holder.value(), input, level)) return holder;
             }
         } catch (Exception ignored) {
             // 畸形配方不应中断整次合成
         }
         return null;
-    }
-
-    /** 配方的网格面积（宽×高），排序用的；不是 shaped 的按 0 算（排最后）。 */
-    private static int area(Object recipe) {
-        if (recipe instanceof ShapedRecipe shaped) {
-            return shaped.getWidth() * shaped.getHeight();
-        }
-        return 0;
     }
 
     /** 网格匹配：按配方类分派。 */

@@ -109,9 +109,10 @@ public final class HandMadeAssemblySubCategory {
             return;
         }
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, x + (WIDTH - CONNECT_W) / 2, CONNECT_Y);
-        GuiGameElement.of(new ItemStack(tool))
-                .<GuiGameElement.GuiItemRenderBuilder>at(x + TOOL_DX, TOOL_Y, 0)
-                .render(graphics);
+        // scale = 1 且无旋转时 GuiGameElement 内部就是 2D 直画（graphics.item），但它要先建一个
+        // ItemTransformRenderKey（里面有 appendItemLayers 解析）—— 这里直接走 2D 路径，
+        // 并且用物品自带的共享实例，每帧零分配。
+        graphics.item(tool.getDefaultInstance(), x + TOOL_DX, TOOL_Y);
     }
 
     /** 步骤归属的工具物品；没有工具（或工具未映射物品）返回 {@code null}。 */

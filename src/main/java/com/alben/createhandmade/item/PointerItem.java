@@ -437,8 +437,11 @@ public class PointerItem extends Item {
         ItemStack leftover = remainder != null ? remainder.convertInto().create() : ItemStack.EMPTY;
         tool.shrink(1);
         if (!leftover.isEmpty()) {
-            if (!player.getInventory().add(leftover.copy())) {
-                player.drop(leftover.copy(), false, Prediction.SERVER_ONLY);
+            // add() 只装进去一部分时，余量会写回传入的栈 —— 判据是它是否空了，不是返回值。
+            // 26.3 起 Player#drop(ItemStack, boolean) 被删，掉包走三参形态 + SERVER_ONLY 预测。
+            player.getInventory().add(leftover);
+            if (!leftover.isEmpty()) {
+                player.drop(leftover, false, Prediction.SERVER_ONLY);
             }
         }
     }

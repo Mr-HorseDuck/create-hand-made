@@ -76,6 +76,13 @@ public record HandMadeSequencedAssemblyRecipe(SequencedAssemblyRecipe delegate)
     }
 
     private static DataResult<HandMadeSequencedAssemblyRecipe> fromDecoded(SequencedAssemblyRecipe delegate) {
+        // 空 sequence 的配方永远推不动（getStepRecipe 拿不到任何步骤），留在表里只会让查看器
+        // 拿着空列表去取下标。直接丢弃这一条：DataResult.error 只影响当前配方，
+        // 与「抛异常让整个 RecipeManager 加载失败」是两件事。
+        if (delegate.sequence().isEmpty()) {
+            return DataResult.error(() -> "[hand_sequenced_assembly] empty 'sequence' -- recipe dropped, "
+                    + "it can never advance");
+        }
         warnAboutBadSteps(delegate);
         return DataResult.success(new HandMadeSequencedAssemblyRecipe(delegate));
     }
@@ -184,6 +191,22 @@ public record HandMadeSequencedAssemblyRecipe(SequencedAssemblyRecipe delegate)
     /** 原始步骤数（去掉 {@code loops} 的重复）。 */
     public int baseStepCount() {
         List<Recipe<?>> sequence = delegate.sequence();
+        int loops = Math.max(1, delegate.loops());
+        return Math.max(1, sequence.size() / loops);
+    }
+
+    /**
+     * 可以安全展开的步骤数：空序列返回 0。
+     *
+     * <p>{@link #baseStepCount()} 的 {@code Math.max(1, ...)} 是给「能推进但只声明了 0 步」的
+     * 畸形数据兜底用的，查看器不能拿它当访问上界 —— 空序列配 1 就会 {@code get(0)} 越界。
+     * 渲染/提示这类场景一律走这里。</p>
+     */
+    public int safeStepCount() {
+        List<Recipe<?>> sequence = delegate.sequence();
+        if (sequence.isEmpty()) {
+            return 0;
+        }
         int loops = Math.max(1, delegate.loops());
         return Math.max(1, sequence.size() / loops);
     }

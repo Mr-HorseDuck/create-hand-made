@@ -486,10 +486,14 @@ public class HandSawItem extends Item {
 
             for (ItemStack result : results) {
                 if (result.isEmpty()) continue;
-                if (!player.getInventory().add(result.copy())) {
-                    // 26.3 起 Player#drop(ItemStack, boolean) 被删，改走 LivingEntity 上的三参形态；
-                    // 背包满时掉在脚下是服务端权威行为，用 SERVER_ONLY 预测模式。
-                    player.drop(result.copy(), false, Prediction.SERVER_ONLY);
+                // add() 可能只装进去一部分：余量写回传入的栈，判据是它是否空了。
+                // 传副本，免得背包把 results 里的原件改掉。
+                // 26.3 起 Player#drop(ItemStack, boolean) 被删，掉包走 LivingEntity 的三参形态，
+                // 背包满时掉在脚下是服务端权威行为，用 SERVER_ONLY 预测模式。
+                ItemStack toInsert = result.copy();
+                player.getInventory().add(toInsert);
+                if (!toInsert.isEmpty()) {
+                    player.drop(toInsert, false, Prediction.SERVER_ONLY);
                 }
             }
         }

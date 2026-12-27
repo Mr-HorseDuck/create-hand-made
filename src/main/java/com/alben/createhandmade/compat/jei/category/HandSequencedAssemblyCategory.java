@@ -164,7 +164,7 @@ public class HandSequencedAssemblyCategory
                 .add(recipe.ingredient());
 
         // 步骤列（居中，25px + 3px 间隙）
-        int steps = Math.min(recipe.baseStepCount(), MAX_STEPS);
+        int steps = Math.min(recipe.safeStepCount(), MAX_STEPS);
         int startX = stepStartX(steps);
         for (int i = 0; i < steps; i++) {
             int x = startX + i * (STEP_WIDTH + MARGIN);
@@ -200,7 +200,11 @@ public class HandSequencedAssemblyCategory
         var font = Minecraft.getInstance().font;
         boolean deterministic = recipe.result().chance() >= 1F;
         int xOffset = deterministic ? 0 : RANDOM_OFFSET;
-        int seqSize = recipe.baseStepCount();
+        int seqSize = recipe.safeStepCount();
+        if (seqSize == 0) {
+            // 空序列的配方在加载期已被丢弃；这里再守一道，避免坏数据包直连查看器时取下标越界。
+            return;
+        }
         int steps = Math.min(seqSize, MAX_STEPS);
 
         Matrix3x2fStack pose = graphics.pose();
@@ -251,7 +255,10 @@ public class HandSequencedAssemblyCategory
     public void getTooltip(ITooltipBuilder tooltip, RecipeHolder<HandMadeSequencedAssemblyRecipe> holder,
                            IRecipeSlotsView slotsView, double mouseX, double mouseY) {
         HandMadeSequencedAssemblyRecipe recipe = holder.value();
-        int seqSize = recipe.baseStepCount();
+        int seqSize = recipe.safeStepCount();
+        if (seqSize == 0) {
+            return;
+        }
 
         // ①「+N」：把被折叠掉的步骤逐条列出来
         if (seqSize > MAX_STEPS

@@ -104,6 +104,14 @@ public final class HandSawItemModel implements ItemModel {
     private final QuadCollection quads;
     private final ModelRenderProperties properties;
     private final Matrix4fc transformation;
+
+    /**
+     * 逐帧矩阵用的可复用实例（{@code LayerRenderState#setLocalTransform} 内部会 {@code set()} 复制，
+     * 所以同一个实例可以在同一帧里给不同图层用）。改造前每帧 3 次 {@code new Matrix4f(...)}。
+     */
+    private final Matrix4f baseScratch = new Matrix4f();
+    private final Matrix4f offhandScratch = new Matrix4f();
+    private final Matrix4f bodyScratch = new Matrix4f();
     private final Supplier<Vector3fc[]> extents;
 
     private HandSawItemModel(QuadCollection quads, ModelRenderProperties properties, Matrix4fc transformation) {
@@ -131,7 +139,7 @@ public final class HandSawItemModel implements ItemModel {
         }
 
         // 见类注释「坐标系」：先把原点从贴图中心搬回左下角，各图层末尾再搬回去。
-        Matrix4f base = new Matrix4f(this.transformation).translate(0.5f, 0.5f, 0.5f);
+        Matrix4f base = this.baseScratch.set(this.transformation).translate(0.5f, 0.5f, 0.5f);
 
         // ---- 图层 1：副手原料预览（切削中才画） ----
         if (anim.cutting() && !anim.offhand().isEmpty()) {
@@ -153,7 +161,7 @@ public final class HandSawItemModel implements ItemModel {
             ty += shake;
 
             // 注意：**不要**补 T(-0.5) —— FIXED 变换自带（见类注释）
-            Matrix4f offhandMatrix = new Matrix4f(base)
+            Matrix4f offhandMatrix = this.offhandScratch.set(base)
                     .translate(tx, ty, tz)
                     .scale(OFFHAND_SCALE)
                     .rotateY(degrees(OFFHAND_YAW * modifier));
@@ -165,7 +173,7 @@ public final class HandSawItemModel implements ItemModel {
         }
 
         // ---- 图层 2：锯子本体 ----
-        Matrix4f body = new Matrix4f(base);
+        Matrix4f body = this.bodyScratch.set(base);
         if (anim.fell() > 0f) {
             float fell = anim.fell();
             // 实测确定（与切削同规律）：X/Y 不镜像、Z 镜像
