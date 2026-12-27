@@ -128,36 +128,40 @@ public class CrusherMortarItem extends Item {
         //   与研钵同规则：第一次用已装的那一件，之后从另一只手按同一摞继续取，
         //   物品不同或取空就提前停（不跨堆叠、不跨物品）。
         RecipeHolder<?> recipe = findRecipe(level, contents.stack());
-        if (recipe != null && recipe.value() instanceof CreateSingleStackRollableRecipe rollable) {
-            int batch = BatchCrafting.batchSize(level, stack);
-            ItemStack current = contents.stack();
-            InteractionHand otherHand = (entity.getUsedItemHand() == InteractionHand.MAIN_HAND)
-                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-            for (int i = 0; i < batch; i++) {
-                if (i > 0) {
-                    ItemStack next = player.getItemInHand(otherHand);
-                    if (next.isEmpty() || !ItemStack.isSameItemSameComponents(next, current)) {
-                        break;
-                    }
-                    next.shrink(1);
-                    player.setItemInHand(otherHand, next);
-                    current = next.copyWithCount(1);
+        if (recipe == null || !(recipe.value() instanceof CreateSingleStackRollableRecipe rollable)) {
+            // ★ 与研钵同规则：没有可用配方时原样返回，不清内容也不掉耐久（改造前会白吃一件）。
+            return stack;
+        }
+
+        // ★ 批量加工附魔：一次完整研磨连做 N 次，耐久仍只扣 1 点。
+        //   与研钵同规则：第一次用已装的那一件，之后从另一只手按同一摞继续取，
+        //   物品不同或取空就提前停（不跨堆叠、不跨物品）。
+        int batch = BatchCrafting.batchSize(level, stack);
+        ItemStack current = contents.stack();
+        InteractionHand otherHand = (entity.getUsedItemHand() == InteractionHand.MAIN_HAND)
+                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        for (int i = 0; i < batch; i++) {
+            if (i > 0) {
+                ItemStack next = player.getItemInHand(otherHand);
+                if (next.isEmpty() || !ItemStack.isSameItemSameComponents(next, current)) {
+                    break;
                 }
-                SingleRecipeInput recipeInput = new SingleRecipeInput(current);
-                List<ItemStack> results = rollable.assemble(recipeInput, level.getRandom());
-                for (ItemStack result : results) {
-                    if (!result.isEmpty()) {
-                        player.getInventory().placeItemBackInInventory(result);
-                    }
+                next.shrink(1);
+                player.setItemInHand(otherHand, next);
+                current = next.copyWithCount(1);
+            }
+            SingleRecipeInput recipeInput = new SingleRecipeInput(current);
+            List<ItemStack> results = rollable.assemble(recipeInput, level.getRandom());
+            for (ItemStack result : results) {
+                if (!result.isEmpty()) {
+                    player.getInventory().placeItemBackInInventory(result);
                 }
             }
         }
 
         stack.remove(ModDataComponents.MORTAR_CONTENTS);
         stack.hurtAndBreak(1, entity, entity.getUsedItemHand());
-        if (recipe != null) {
-            ToolUseEvents.post(HandMadeTool.CRUSHER_MORTAR, level, entity.blockPosition(), stack, ItemStack.EMPTY);
-        }
+        ToolUseEvents.post(HandMadeTool.CRUSHER_MORTAR, level, entity.blockPosition(), stack, ItemStack.EMPTY);
 
         // 本件一次捶捣音都没真的响过才补（音效/音量/音调与周期音完全一致）
         boolean cycleSoundPlayed = phase >= 0 && CycleSoundWindow.hasCycleTick(

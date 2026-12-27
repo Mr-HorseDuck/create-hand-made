@@ -3,3 +3,10 @@
 # are changed when only line endings change.
 src/generated/**/.cache/* text eol=lf
 src/generated/**/*.json text eol=lf
+
+# 统一行尾：三个版本线来回同步时 CRLF/LF 混用会产生成百行假差异（.bat 保持 CRLF，不加规则）。
+*.java text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.properties text eol=lf
+*.gradle text eol=lf

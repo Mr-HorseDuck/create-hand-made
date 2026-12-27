@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -68,6 +69,36 @@ public final class BellowsMediaRegistry {
     private static volatile Map<Item, List<Identifier>> AUTO_MAP = Map.of();
     /** 自动发现：类型 id → 流体 id 列表。 */
     private static volatile Map<Identifier, List<String>> AUTO_FLUIDS = Map.of();
+
+    /**
+     * 数据修订号：数据包重载 / 自动发现完成时自增。
+     *
+     * <p>{@link #resolveAll} 的结果缓存在 {@link #RESOLVE_CACHE} 里，键带上这个号，
+     * 重载后旧条目自然失效（不需要精确地逐条清除）。</p>
+     */
+    private static volatile int dataRevision;
+
+    /**
+     * {@link #resolveAll} 的解析缓存。
+     *
+     * <p>为什么需要：{@code BellowsItemModel} 与 {@code ItemInHandRendererMixin} 每帧都会
+     * 问一次「手上这件物品是哪些类型的介质」，而解析要遍历数据包条目 + 流体表 + 催化剂标签表
+     * （装了第三方鼓风模组后接近 200 条）—— 60 FPS 下就是每秒上万次全表扫描。物品就那么几十种，
+     * 结果又是纯函数（物品 + 覆盖规则 + 只认原版开关 + 数据修订号），缓存下来即可。</p>
+     *
+     * <p>键里不放 {@link ItemStack} 的组件：介质匹配（{@code matchesSelector}）只看物品 id
+     * 与物品标签，同一物品无论带什么组件结果都一样。</p>
+     */
+    private record MediaKey(Item item, int overridesHash, boolean vanillaOnly, int revision) {
+    }
+
+    private static final Map<MediaKey, List<Identifier>> RESOLVE_CACHE = new ConcurrentHashMap<>();
+    private static final int RESOLVE_CACHE_LIMIT = 512;
+
+    private static void bumpDataRevision() {
+        dataRevision = dataRevision + 1;
+        RESOLVE_CACHE.clear();
+    }
 
     /** 由 Create 自己的鼓风催化剂标签自动发现的类型 → 标签（保序，四种内置）。 */
     private static final Map<Identifier, TagKey<Block>> BUILT_IN_BLOCK_TAGS = new LinkedHashMap<>();
@@ -194,6 +225,7 @@ public final class BellowsMediaRegistry {
         catalystTags.forEach((k, v) -> frozenTags.put(k, List.copyOf(new LinkedHashSet<>(v))));
         DATA_CATALYST_TAGS = Map.copyOf(frozenTags);
         PRIORITY_OVERRIDES = Map.copyOf(priorities);
+        bumpDataRevision();
 
         String extra = skippedUnknown > 0 ? " (" + skippedUnknown + " with unqualified namespace)" : "";
         CreateHandMade.LOGGER.info("Loaded {} bellows media entries from {} file(s){}",
@@ -290,6 +322,7 @@ public final class BellowsMediaRegistry {
         items.forEach((item, types) -> frozenItems.put(item, List.copyOf(new LinkedHashSet<>(types))));
         AUTO_MAP = Map.copyOf(frozenItems);
         AUTO_FLUIDS = freezeLists(fluids);
+        bumpDataRevision();
 
         CreateHandMade.LOGGER.debug("bellows auto-discovery: {} items, {} fluid types, {} third-party types",
                 frozenItems.size(), fluids.size(), discoveredTypes);
@@ -373,7 +406,16 @@ public final class BellowsMediaRegistry {
         if (stack == null || stack.isEmpty()) {
             return List.of();
         }
+        // 先做一次自动发现（幂等），再算键 —— 否则第一次调用时 revision 还没稳定。
+        ensureAutoDiscovered();
+
         Item item = stack.getItem();
+        MediaKey key = new MediaKey(item, overridesHash(), vanillaFanOnly(), dataRevision);
+        List<Identifier> cached = RESOLVE_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+
         LinkedHashSet<Identifier> ids = new LinkedHashSet<>();
 
         for (MediaBinding binding : DATA_ENTRIES) {
@@ -409,7 +451,21 @@ public final class BellowsMediaRegistry {
         if (vanillaFanOnly()) {
             ids.removeIf(id -> !isFanTypeAccepted(id));
         }
-        return List.copyOf(ids);
+        List<Identifier> resolved = List.copyOf(ids);
+        if (RESOLVE_CACHE.size() >= RESOLVE_CACHE_LIMIT) {
+            RESOLVE_CACHE.clear();
+        }
+        RESOLVE_CACHE.put(key, resolved);
+        return resolved;
+    }
+
+    /** 配置里 {@code bellows_type_overrides} 的指纹（配置改了缓存键就变）。 */
+    private static int overridesHash() {
+        try {
+            return ServerConfig.INSTANCE.bellowsTypeOverrides.get().hashCode();
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /**

@@ -28,6 +28,15 @@ final class FixedItemRenderer implements SpecialModelRenderer<ItemStack> {
 
     static final FixedItemRenderer INSTANCE = new FixedItemRenderer();
 
+    /**
+     * 复用的渲染状态。
+     *
+     * <p>{@code ItemModelResolver#updateForTopItem} 一进来就先 {@code state.clear()}，
+     * 所以同一个实例逐帧反复 update 是安全的（原版自己也是这么复用的）；
+     * 改造前每帧 {@code new ItemStackRenderState()}，副手预览可见时等于每帧一次分配。</p>
+     */
+    private final ItemStackRenderState state = new ItemStackRenderState();
+
     private FixedItemRenderer() {
     }
 
@@ -39,7 +48,6 @@ final class FixedItemRenderer implements SpecialModelRenderer<ItemStack> {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        ItemStackRenderState state = new ItemStackRenderState();
         minecraft.getItemModelResolver().updateForTopItem(state, argument,
                 ItemDisplayContext.FIXED, minecraft.level, null, 0);
         state.submit(poseStack, submitNodeCollector, lightCoords, overlayCoords, outlineColor);

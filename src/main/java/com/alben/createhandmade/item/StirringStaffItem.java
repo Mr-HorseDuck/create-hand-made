@@ -163,11 +163,12 @@ public class StirringStaffItem extends Item {
 
         // 再检测一次（防中途玩家挪动盆内容）
         // ★ 批量加工附魔：一次完成按等级连搅 N 次（2/4/8），每轮都重新找配方 ——
-        //   盆内容在每轮 apply 后都会变，不能复用上一轮的匹配结果。耐久仍只扣 1 点。
+        //   盆内容在每轮 apply 后都会变，不能复用上一轮的匹配结果；但候选池不变，算一次即可。
         int batch = BatchCrafting.batchSize(level, stack);
+        List<RecipeHolder<?>> pool = stirringPool(level);
         boolean any = false;
         for (int round = 0; round < batch; round++) {
-            RecipeHolder<?> matched = findMatchingRecipe(level, basin);
+            RecipeHolder<?> matched = findMatchingRecipe(level, basin, pool);
             if (matched == null || !BasinRecipeCompat.apply(new BasinInput(basin), matched.value(), level)) {
                 break;
             }
@@ -266,42 +267,53 @@ public class StirringStaffItem extends Item {
 
     // ================= 配方查找：MIXING + 无序合成 + 自动酿造 =================
 
+    /**
+     * 搅拌的候选池：三类工具类型的并集，按配方管理器的全局顺序合并。
+     *
+     * <p>池本身由 {@link HandMadeRecipePool} 缓存，所以批量循环里只需要算一次 ——
+     * 改造前是「每轮重算」，满级一批（8 次 × 4 张表）要扫 32 遍配方表。</p>
+     */
+    private static List<RecipeHolder<?>> stirringPool(Level level) {
+        return HandMadeRecipePool.mergeInGlobalOrder(level,
+                HandMadeRecipePool.getBaseRecipes(HandMadeTool.STIRRING_STAFF, level),
+                HandMadeRecipePool.getBaseRecipes(HandMadeTool.STIRRING_STAFF_AUTO_SHAPELESS, level),
+                HandMadeRecipePool.getBaseRecipes(HandMadeTool.STIRRING_STAFF_AUTO_BREWING, level));
+    }
+
     @Nullable
     public static RecipeHolder<?> findMatchingRecipe(Level level, BasinBlockEntity basin) {
+        return findMatchingRecipe(level, basin, stirringPool(level));
+    }
+
+    /**
+     * 用现成的候选池找配方（批量加工时由调用方复用同一个池）。
+     *
+     * <p>三类候选都来自统一配方池，并按配方管理器的全局顺序合并 —— 与改造前
+     * {@code RecipeFinder.get(level, predicate)} 的遍历顺序一致。
+     * 注意：Create Fly 把“自动酿造”改成了真正的 POTION 配方类型（PotionRecipe），
+     * 因此不再需要原来 {@code PotionMixingRecipes.sortRecipesByItem} 的特例路径。</p>
+     *
+     * <p>try/catch 刻意保留：任何一条畸形配方抛异常都不应该让整个搅拌流程中断。</p>
+     */
+    @Nullable
+    private static RecipeHolder<?> findMatchingRecipe(Level level, BasinBlockEntity basin,
+                                                      List<RecipeHolder<?>> pool) {
         if (basin.isEmpty()) {
             return null;
         }
 
-        // 三类候选都来自统一配方池，并按配方管理器的全局顺序合并 ——
-        // 与改造前 RecipeFinder.get(level, predicate) 的遍历顺序一致。
-        //
-        // 注意：Create Fly 把“自动酿造”改成了真正的 POTION 配方类型（PotionRecipe），
-        // 因此不再需要原来 PotionMixingRecipes.sortRecipesByItem 的特例路径。
-        //
-        // try/catch 刻意保留：任何一条畸形配方抛异常都不应该让整个搅拌流程中断。
         try {
-            List<RecipeHolder<?>> mixing =
-                    HandMadeRecipePool.getBaseRecipes(HandMadeTool.STIRRING_STAFF, level);
-            List<RecipeHolder<?>> shapeless =
-                    HandMadeRecipePool.getBaseRecipes(HandMadeTool.STIRRING_STAFF_AUTO_SHAPELESS, level);
-            List<RecipeHolder<?>> brewing =
-                    HandMadeRecipePool.getBaseRecipes(HandMadeTool.STIRRING_STAFF_AUTO_BREWING, level);
-            List<RecipeHolder<?>> merged =
-                    HandMadeRecipePool.mergeInGlobalOrder(level, mixing, shapeless, brewing);
             BasinInput input = new BasinInput(basin);
-            for (RecipeHolder<?> holder : merged) {
+            for (RecipeHolder<?> holder : pool) {
                 if (BasinRecipeCompat.matches(input, holder.value(), level)) {
                     if (DEBUG_RECIPES) {
-                        debugRecipes(basin, "MATCH " + holder.id().identifier()
-                                + " (mixing=" + mixing.size() + ", shapeless=" + shapeless.size()
-                                + ", brewing=" + brewing.size() + ", merged=" + merged.size() + ")");
+                        debugRecipes(basin, "MATCH " + holder.id().identifier() + " (pool=" + pool.size() + ")");
                     }
                     return holder;
                 }
             }
             if (DEBUG_RECIPES) {
-                debugRecipes(basin, "no match (mixing=" + mixing.size() + ", shapeless=" + shapeless.size()
-                        + ", brewing=" + brewing.size() + ", merged=" + merged.size() + ")");
+                debugRecipes(basin, "no match (pool=" + pool.size() + ")");
             }
         } catch (Exception e) {
             // 防御畸形配方导致整个搅拌中断

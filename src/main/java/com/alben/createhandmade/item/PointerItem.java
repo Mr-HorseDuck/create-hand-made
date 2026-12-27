@@ -436,8 +436,10 @@ public class PointerItem extends Item {
         ItemStack leftover = remainder != null ? remainder.convertInto().create() : ItemStack.EMPTY;
         tool.shrink(1);
         if (!leftover.isEmpty()) {
-            if (!player.getInventory().add(leftover.copy())) {
-                player.drop(leftover.copy(), false);
+            // add() 只装进去一部分时，余量会写回传入的栈 —— 判据是它是否空了，不是返回值。
+            player.getInventory().add(leftover);
+            if (!leftover.isEmpty()) {
+                player.drop(leftover, false);
             }
         }
     }
