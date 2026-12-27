@@ -99,6 +99,9 @@ public final class StirringStaffItemModel implements ItemModel {
     private final QuadCollection quads;
     private final ModelRenderProperties properties;
     private final Matrix4fc transformation;
+
+    /** 逐帧矩阵用的可复用实例（{@code setLocalTransform} 内部复制，传同一实例安全）。 */
+    private final Matrix4f baseScratch = new Matrix4f();
     private final Supplier<Vector3fc[]> extents;
 
     private StirringStaffItemModel(QuadCollection quads, ModelRenderProperties properties,
@@ -128,7 +131,7 @@ public final class StirringStaffItemModel implements ItemModel {
         }
 
         // 见类注释「坐标系」：先把原点从贴图中心搬回左下角，末尾再搬回去
-        Matrix4f base = new Matrix4f(this.transformation).translate(0.5f, 0.5f, 0.5f);
+        Matrix4f base = this.baseScratch.set(this.transformation).translate(0.5f, 0.5f, 0.5f);
 
         if (anim.active()) {
             float progress = anim.progress();

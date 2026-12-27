@@ -485,8 +485,12 @@ public class HandSawItem extends Item {
 
             for (ItemStack result : results) {
                 if (result.isEmpty()) continue;
-                if (!player.getInventory().add(result.copy())) {
-                    player.drop(result.copy(), false);
+                // add() 可能只装进去一部分：余量写回传入的栈，判据是它是否空了。
+                // 传副本，免得背包把 results 里的原件改掉。
+                ItemStack toInsert = result.copy();
+                player.getInventory().add(toInsert);
+                if (!toInsert.isEmpty()) {
+                    player.drop(toInsert, false);
                 }
             }
         }

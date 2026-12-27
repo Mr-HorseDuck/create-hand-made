@@ -169,38 +169,40 @@ public class MortarItem extends Item {
         int duration = getUseDuration(stack, entity);
 
         RecipeHolder<?> recipe = findMillingRecipe(level, new SingleRecipeInput(contents.stack()));
-        if (recipe != null && recipe.value() instanceof CreateSingleStackRollableRecipe rollable) {
-            // ★ 批量加工附魔：一次完整研磨连续做 N 次（N = 2/4/8），耐久仍只扣 1 点。
-            //   第一次用研钵里已装的那一件，之后从另一只手按「同一摞」继续取：
-            //   物品不同或那摞取空就提前停 —— 不跨堆叠、不跨物品。
-            int batch = BatchCrafting.batchSize(level, stack);
-            ItemStack current = contents.stack();
-            InteractionHand otherHand = (entity.getUsedItemHand() == InteractionHand.MAIN_HAND)
-                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-            for (int i = 0; i < batch; i++) {
-                if (i > 0) {
-                    ItemStack next = player.getItemInHand(otherHand);
-                    if (next.isEmpty() || !ItemStack.isSameItemSameComponents(next, current)) {
-                        break;
-                    }
-                    next.shrink(1);
-                    player.setItemInHand(otherHand, next);
-                    current = next.copyWithCount(1);
+        if (recipe == null || !(recipe.value() instanceof CreateSingleStackRollableRecipe rollable)) {
+            // ★ 没有可用配方时不能清内容、也不能掉耐久 —— 改造前是「先清组件扣耐久、再判配方」，
+            //   玩家磨错一次东西就白丢一件。这里原样返回，内容还留在研钵里。
+            return stack;
+        }
+
+        // ★ 批量加工附魔：一次完整研磨连续做 N 次（N = 2/4/8），耐久仍只扣 1 点。
+        //   第一次用研钵里已装的那一件，之后从另一只手按「同一摞」继续取：
+        //   物品不同或那摞取空就提前停 —— 不跨堆叠、不跨物品。
+        int batch = BatchCrafting.batchSize(level, stack);
+        ItemStack current = contents.stack();
+        InteractionHand otherHand = (entity.getUsedItemHand() == InteractionHand.MAIN_HAND)
+                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        for (int i = 0; i < batch; i++) {
+            if (i > 0) {
+                ItemStack next = player.getItemInHand(otherHand);
+                if (next.isEmpty() || !ItemStack.isSameItemSameComponents(next, current)) {
+                    break;
                 }
-                List<ItemStack> results = rollable.assemble(new SingleRecipeInput(current), level.getRandom());
-                for (ItemStack result : results) {
-                    if (!result.isEmpty()) {
-                        player.getInventory().placeItemBackInInventory(result);
-                    }
+                next.shrink(1);
+                player.setItemInHand(otherHand, next);
+                current = next.copyWithCount(1);
+            }
+            List<ItemStack> results = rollable.assemble(new SingleRecipeInput(current), level.getRandom());
+            for (ItemStack result : results) {
+                if (!result.isEmpty()) {
+                    player.getInventory().placeItemBackInInventory(result);
                 }
             }
         }
 
         stack.remove(ModDataComponents.MORTAR_CONTENTS);
         stack.hurtAndBreak(1, entity, entity.getUsedItemHand());
-        if (recipe != null) {
-            ToolUseEvents.post(HandMadeTool.MORTAR, level, entity.blockPosition(), stack, ItemStack.EMPTY);
-        }
+        ToolUseEvents.post(HandMadeTool.MORTAR, level, entity.blockPosition(), stack, ItemStack.EMPTY);
 
         boolean cycleSoundPlayed = phase >= 0 && CycleSoundWindow.hasCycleTick(
                 phase - (duration - 1), phase - 1, cycle, slamTick(cycle));

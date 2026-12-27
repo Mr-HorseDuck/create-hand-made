@@ -105,8 +105,7 @@ public final class BellowsAssemblySubCategory {
     public static void draw(GuiGraphicsExtractor graphics, int x) {
         AllGuiTextures.JEI_DOWN_ARROW.render(graphics, x + (HandMadeAssemblySubCategory.WIDTH - CONNECT_W) / 2,
                 CONNECT_Y);
-        GuiGameElement.of(new ItemStack(ModItems.BELLOWS))
-                .<GuiGameElement.GuiItemRenderBuilder>at(x + TOOL_DX, TOOL_Y, 0)
-                .render(graphics);
+        // 与 HandMadeAssemblySubCategory#draw 同理：scale = 1 时走 2D 直画即可，且复用物品共享实例。
+        graphics.item(ModItems.BELLOWS.getDefaultInstance(), x + TOOL_DX, TOOL_Y);
     }
 }

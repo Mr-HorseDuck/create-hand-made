@@ -173,10 +173,6 @@ public final class ServerConfig {
     /** 允许批量加工附魔书出现在宝箱战利品里（默认 true）。 */
     public final BoolValue batchCraftingChestLoot =
             new BoolValue("batch_crafting.chest_loot", true);
-    /** 允许批量加工附魔作为图书管理员的随机交易（默认 true）。 */
-    public final BoolValue batchCraftingVillagerTrades =
-            new BoolValue("batch_crafting.villager_trades", true);
-
     private ServerConfig() {
         // 字段初始化时已把各值登记进 ALL_VALUES
     }
@@ -260,6 +256,14 @@ public final class ServerConfig {
      */
     private static volatile boolean remote;
 
+    /**
+     * 进入服务器前的本地值快照（断开时按它回滚）。
+     *
+     * <p>{@link #toJson()} 每次都新建 JsonObject，所以这份快照天然是深拷贝；只在「第一次进服」时拍，
+     * 避免 A 服 → B 服 连续登录时把 B 服的配置当成「本地值」存进快照。</p>
+     */
+    private static volatile JsonObject localSnapshot;
+
     public static boolean isRemote() {
         return remote;
     }
@@ -270,13 +274,21 @@ public final class ServerConfig {
      * <p>不写盘：这是别人的配置，写到玩家本地只会让下次单机开档时被悄悄继承。</p>
      */
     public static void applyFromServer(JsonObject root) {
+        if (localSnapshot == null) {
+            localSnapshot = INSTANCE.toJson();
+        }
         INSTANCE.apply(root);
         remote = true;
         CreateHandMade.LOGGER.debug("Applied {} config keys from the server", root.size());
     }
 
-    /** 断开连接时调用，回到本地配置的语义。 */
+    /** 断开连接时调用：按进服前的快照回滚，回到本地配置的语义。 */
     public static void clearRemote() {
+        JsonObject snapshot = localSnapshot;
+        localSnapshot = null;
+        if (snapshot != null) {
+            INSTANCE.apply(snapshot);
+        }
         remote = false;
     }
 

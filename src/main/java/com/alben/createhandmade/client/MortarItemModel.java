@@ -101,6 +101,15 @@ public final class MortarItemModel implements ItemModel {
     private final QuadCollection pestleQuads;
     private final ModelRenderProperties pestleProperties;
     private final Matrix4fc transformation;
+
+    /**
+     * 逐帧矩阵用的可复用实例（{@code LayerRenderState#setLocalTransform} 内部 {@code set()} 复制，
+     * 传同一实例安全）。改造前每帧 4 次 {@code new Matrix4f(...)}。
+     */
+    private final Matrix4f baseScratch = new Matrix4f();
+    private final Matrix4f bowlScratch = new Matrix4f();
+    private final Matrix4f contentsScratch = new Matrix4f();
+    private final Matrix4f pestleScratch = new Matrix4f();
     private final Supplier<Vector3fc[]> bowlExtents;
     private final Supplier<Vector3fc[]> pestleExtents;
 
@@ -148,7 +157,7 @@ public final class MortarItemModel implements ItemModel {
         //   杵因为绕角点转 45° 而整体偏左约 8 像素）。
         //   所以这里先用 T(+0.5) 把原点搬回贴图左下角，各图层末尾再用 T(-0.5) 搬回去，
         //   等价于旧管线，原版实测调好的数值（baseX = -0.90 等）才能原样沿用。
-        Matrix4f base = new Matrix4f(this.transformation).translate(0.5f, 0.5f, 0.5f);
+        Matrix4f base = this.baseScratch.set(this.transformation).translate(0.5f, 0.5f, 0.5f);
         if (firstPerson) {
             float face = anim.windup;
             base.rotateZ((float) Math.toRadians(modifier * -TILT_DEGREES * face));
@@ -163,7 +172,7 @@ public final class MortarItemModel implements ItemModel {
         // ---- 图层 1：钵 ----
         ItemStackRenderState.LayerRenderState bowlLayer = output.newLayer();
         bowlLayer.setExtents(this.bowlExtents);
-        bowlLayer.setLocalTransform(new Matrix4f(base)
+        bowlLayer.setLocalTransform(this.bowlScratch.set(base)
                 .translate(0f, -bowlDrop, 0f)
                 .translate(-0.5f, -0.5f, -0.5f));
         this.bowlProperties.applyToLayer(bowlLayer, displayContext);
@@ -181,7 +190,7 @@ public final class MortarItemModel implements ItemModel {
             // 注意：这里**不要**补 T(-0.5)。内容物由 ContentsRenderer 现搭一个
             // ItemStackRenderState，它自己的 FIXED 变换末尾已经带了 T(-0.5)，
             // 与旧渲染器里 renderStatic(FIXED) 的位置一致。
-            Matrix4f contentsMatrix = new Matrix4f(base)
+            Matrix4f contentsMatrix = this.contentsScratch.set(base)
                     .translate(contentsX, CONTENTS_Y_BASE - bowlDrop, zOffset)
                     .scale(params.contentsScale())
                     .translate(0f, -0.05f, 0f);
@@ -200,7 +209,7 @@ public final class MortarItemModel implements ItemModel {
         if (leftHand) {
             pestleX += LEFT_PESTLE_X_CORRECTION * anim.windup;
         }
-        Matrix4f pestleMatrix = new Matrix4f(base)
+        Matrix4f pestleMatrix = this.pestleScratch.set(base)
                 .translate(pestleX, PESTLE_Y_BASE + params.poundAmplitude() * anim.pound,
                         params.pestleDepthOffset())
                 .rotateZ((float) Math.toRadians(params.pestleSpinDegrees() * anim.windup))
@@ -352,6 +361,9 @@ public final class MortarItemModel implements ItemModel {
 
         static final ContentsRenderer INSTANCE = new ContentsRenderer();
 
+        /** 复用状态：{@code updateForTopItem} 开头会 clear，逐帧复用安全（见 FixedItemRenderer 注释）。 */
+        private final ItemStackRenderState state = new ItemStackRenderState();
+
         @Override
         public void submit(@Nullable ItemStack argument, PoseStack poseStack,
                            SubmitNodeCollector submitNodeCollector, int lightCoords,
@@ -360,7 +372,6 @@ public final class MortarItemModel implements ItemModel {
                 return;
             }
             Minecraft minecraft = Minecraft.getInstance();
-            ItemStackRenderState state = new ItemStackRenderState();
             minecraft.getItemModelResolver().updateForTopItem(state, argument,
                     ItemDisplayContext.FIXED, minecraft.level, null, 0);
             state.submit(poseStack, submitNodeCollector, lightCoords, overlayCoords, outlineColor);
