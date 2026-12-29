@@ -1,4 +1,4 @@
-# FIX-PLAN — 0.8.1-hotfix3 → 0.8.2 修复方案（代码级）
+# FIX-PLAN — 0.8.1-hotfix3 → 0.8.1-beta 修复方案（代码级）
 
 配套文档：[BUG-HUNT-REPORT.md](BUG-HUNT-REPORT.md)（问题清单与证据）。本文只讲**怎么改**，每条都给可直接粘贴的代码、三线落点、验证方式。
 
@@ -732,7 +732,7 @@ git commit -F $env:TEMP\msg.txt             # PS 5.1: -Encoding ASCII
 git push
 ```
 
-版本号：`gradle.properties` 的 `mod_version` → `0.8.2`（前缀保留 `create_hand_made-mc{ver}-`），并在三线的 `RELEASE-*.md` 里各补一段"修了什么"。
+版本号：`gradle.properties` 的 `mod_version` → `0.8.1-beta`（本轮修复曾一度按 `0.8.2` 构建，定版回到 `0.8.1-beta`）（前缀保留 `create_hand_made-mc{ver}-`），并在三线的 `RELEASE-*.md` 里各补一段"修了什么"。
 
 回归清单（每线各跑一遍）：
 

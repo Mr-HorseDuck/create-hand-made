@@ -1,5 +1,7 @@
 # Create: Hand Made Fly 0.8.1-hotfix3（26.3 / Fabric）
 
+> 本 hotfix 已被 `0.8.1-beta` 正式线取代：本模组的最新说明见 `RELEASE-v0.8.1-beta-26.3.md`（内容与 `0.8.1-hotfix3` 及之后的修复一致）。
+
 > 环境：Minecraft 26.3 · Fabric Loader 0.20.1 · Fabric API 0.169.0+26.3 · Create Fly 26.3-6.0.9-3 · Java 25
 > 可选：JEI 31.25.0.136（`jei-26.3-fabric`）· Mod Menu 21.0.2 · Patchouli
 
