@@ -1,11 +1,17 @@
-# Create: Hand Made Fly 0.8.2（26.2 / Fabric）
+# Create: Hand Made Fly 0.8.1-beta（26.2 / Fabric）
 
-> 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.155.3+26.2 · Create Fly 26.2-6.0.9-4 · Java 25
-> 可选：JEI 29.47.0.111（`jei-26.2-fabric`）· Mod Menu 18.1.0-beta.1 · 
-**0.8.2 是 `0.8.1-beta` 的稳定性收尾版。** 内容与 `0.8.1-hotfix3` 相同（合成手套、批量加工附魔、API v3），
-外加一轮代码级体检修出来的 16 处问题：物品/结果丢失、崩溃与卡顿、附魔台开关失效、渲染异常吞掉整帧。
+> 环境：Minecraft 26.2 · Fabric Loader 0.20.1 · Fabric API 0.161.0+26.2 · Create Fly 26.2-6.0.9-2 · Java 25
+> 可选：JEI 30.48.0.244（`jei-26.2-fabric`）· Mod Menu 20.0.4
 
-**下载** `create_hand_made-mc26.2-0.8.2.jar`
+**本版是 `0.8.1-beta` 线的正式发布。** 继承 `0.8.1-hotfix2` / `0.8.1-hotfix3` 的全部内容
+（合成手套、批量加工附魔、API v3），外加一轮代码级体检修出来的 16 处问题：物品/结果丢失、
+崩溃与卡顿、附魔台开关失效、渲染异常吞掉整帧。
+
+> **版本说明**：本制品是 `0.8.1-beta` 线的最新构建，覆盖更早的 `0.8.1-beta` / `0.8.1-hotfix2` / `0.8.1-hotfix3`；这 16 处修复也曾以 `0.8.2` 的名字外发过一版，内容与本制品完全相同，仅版本标识不同。
+> 为与上游 1.21 的 `0.8.1-beta` 对齐，版本号统一回到 `0.8.1-beta`，制品名也相应改为
+> `create_hand_made-mc26.2-0.8.1-beta.jar`。
+
+**下载** `create_hand_made-mc26.2-0.8.1-beta.jar`
 
 ---
 
@@ -55,21 +61,42 @@
 ## 🧹 工程
 
 - **`.gitattributes` 统一行尾**（`*.java` / `*.json` / `*.md` / `*.properties` / `*.gradle` → `eol=lf`）：
-  26.2 / 26.2 / 26.3 三条线来回同步时，CRLF/LF 混用会产生成百行假差异，现在一次性归一。
+  26.1.2 / 26.2 / 26.3 三条线来回同步时，CRLF/LF 混用会产生成百行假差异，现在一次性归一。
 - **`ServerConfig` 增加本地快照与 `clearRemote()` 回滚**：远端配置包应用后若用户改成本地值，
   回滚路径不再残留远端值。
 - **中文语言文件补齐两条配置分类名**（`create_hand_made.configuration.common` / `.server`）。
 
+## 📦 移植差异（Fabric vs 上游 NeoForge 1.21）
+
+- **无 KubeJS 集成**：Fabric 版不提供上游的 KubeJS 脚本层（`kubejs.*` 类与 `kubejs.plugins.txt` 都不随包）。
+- **`batch_crafting_1` 的 filling 步骤不带纸副产物**：Fabric 的 filling 步骤是单产物，上游该步额外列了
+  低概率的 `minecraft:paper`；附魔等级与升级结果不受影响。
+- **配置界面在 Mod Menu**：NeoForge 的配置屏换成 `compat/modmenu` 下的 `CreateHandMadeConfigScreen`；
+  没装 Mod Menu 时直接改 `config/create_hand_made-*.json`。
+- **`fluidHandlerAt`**：上游依赖 NeoForge 能力系统，Fabric 版走本模组自己的流体抽象。
+- **手册书（Patchouli）**：只在 26.1.2 线随包提供，26.2 / 26.3 线不带手册书。
+
 ---
 
-# Create: Hand Made Fly 0.8.2 (26.2 / Fabric)
+> **升级提示**：`mods` 目录里只保留一份本模组 jar。之前装过 `create_hand_made-mc{mc}-0.8.2.jar`
+> 或更早的文件时，请先删除，再放入本制品，避免双载。
 
-**0.8.2 is the stability wrap-up of `0.8.1-beta`.** Content matches `0.8.1-hotfix3` (crafting
-glove, batch crafting enchantment, API v3) plus 16 issues found by a code-level audit: item/result
-loss, crashes and stutter, a dormant enchanting-table switch, and a render exception that silently
-skipped whole frames.
+---
 
-**Download** `create_hand_made-mc26.2-0.8.2.jar`
+# Create: Hand Made Fly 0.8.1-beta (26.2 / Fabric)
+
+**This is the release build of the `0.8.1-beta` line.** It carries everything from
+`0.8.1-hotfix2` / `0.8.1-hotfix3` (crafting glove, batch crafting enchantment, API v3) plus 16
+issues found by a code-level audit: item/result loss, crashes and stutter, a dormant
+enchanting-table switch, and a render exception that silently skipped whole frames.
+
+> **Version note**: this artifact is the latest build of the `0.8.1-beta` line and supersedes
+> the earlier `0.8.1-beta` / `0.8.1-hotfix2` / `0.8.1-hotfix3` jars; these 16 fixes were
+> also once published under the name `0.8.2`, with identical content.
+> identical — only the version label differs. To stay aligned with upstream 1.21's `0.8.1-beta`,
+> the version string is back to `0.8.1-beta` and the artifact is renamed accordingly.
+
+**Download** `create_hand_made-mc26.2-0.8.1-beta.jar`
 
 - **No more vanishing output**: crafting glove, hand saw (full-stack) and pointer results that do not
   fit in the inventory are now dropped on the ground instead of being lost.
@@ -95,6 +122,20 @@ skipped whole frames.
   staff item models (reused instance fields), and the sequenced-assembly sub-categories use the 2D
   `graphics.item(...)` path.
 - **`.gitattributes` normalises line endings** (`*.java` / `*.json` / `*.md` / `*.properties` /
-  `*.gradle` → `eol=lf`) so syncing the 26.2 / 26.2 / 26.3 lines no longer produces hundreds of
+  `*.gradle` → `eol=lf`) so syncing the 26.1.2 / 26.2 / 26.3 lines no longer produces hundreds of
   phantom diff lines; `ServerConfig` gained a local snapshot plus `clearRemote()` rollback, and the
   Chinese lang file got the two missing config category names.
+
+## Porting notes (Fabric vs upstream NeoForge 1.21)
+
+- **No KubeJS integration**: the upstream KubeJS layer (`kubejs.*` classes and `kubejs.plugins.txt`)
+  is not shipped on Fabric.
+- **`batch_crafting_1` filling step has no paper byproduct**: the Fabric filling step takes a single
+  result, while upstream lists a low-chance `minecraft:paper` there. Enchantment levels and the
+  upgrade result are unaffected.
+- **Config screen lives in Mod Menu**: the NeoForge config screen is replaced by
+  `compat/modmenu`'s `CreateHandMadeConfigScreen`; without Mod Menu, edit
+  `config/create_hand_made-*.json` directly.
+- **`fluidHandlerAt`**: upstream relies on the NeoForge capability system; the Fabric build uses the
+  mod's own fluid abstraction.
+- **Guide book (Patchouli)**: shipped on the 26.1.2 line only, not on 26.2 / 26.3.
