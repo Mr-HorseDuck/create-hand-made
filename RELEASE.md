@@ -84,7 +84,7 @@
 3. **协议版本仍是 3**，客户端与服务端可以分别升级；但要看到手套与新的 JEI 页，两边都得换。
 4. 从 **Forge 版**首次迁移过来的话，仍有三条破坏性差异（`HandMadeToolUsedEvent` 改成 Fabric 事件、
    流体量纲是 droplet（1 mB = 81 droplet）、网络协议版本握手不存在），细节见
-   [`PORTING_GUIDE.md`](PORTING_GUIDE.md)。
+   [`PortingNote.md`](PortingNote.md)。
 
 ---
 
@@ -120,5 +120,5 @@
 
 ---
 
-完整移植记录见 [`PORTING_GUIDE.md`](PORTING_GUIDE.md)，遗留与差异清单见
-[`PORT_QUESTIONS.md`](PORT_QUESTIONS.md)。遇到问题请附 `logs/latest.log` 与模组列表反馈。
+完整移植记录见 [`PortingNote.md`](PortingNote.md)（含框架对照表、已知遗留与差异清单）。
+遇到问题请附 `logs/latest.log` 与模组列表反馈。

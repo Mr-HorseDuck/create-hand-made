@@ -382,7 +382,7 @@ public class InfusionGunItem extends Item {
         }
         // PORT NOTE: Forge 的 ForgeEventFactory.fireFluidPlaceBlockEvent 在 Fabric 无等价物
         // （没有 FluidPlaceBlockEvent 事件总线）。这里退化为「直接用源方块状态放置」，
-        // 保护逻辑仍由上面的 player.mayInteract 负责。见 PORT_QUESTIONS.md。
+        // 保护逻辑仍由上面的 player.mayInteract 负责。见 PortingNote.md §2.6。
         BlockState hookedState = sourceState;
 
         level.setBlockAndUpdate(target, hookedState);

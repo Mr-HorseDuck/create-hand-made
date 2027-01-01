@@ -1,6 +1,7 @@
 # Create: Hand Made 对外 API
 
-适用版本：**1.20.1 Forge / 0.6.3-beta+**
+适用版本：**1.20.1 Forge（0.6.3-beta+）/ 1.20.1 Fabric 分支（本分支 0.8.1-beta）**
+Fabric 分支的接入差异（事件用 `ToolUseEvents.TOOL_USED`、依赖用 `modCompileOnly`、配置在 `config/`）见 [PortingNote.md](../PortingNote.md)。
 入口类：`com.alben.createhandmade.api.CreateHandMadeApi`
 `API_VERSION = 3`
 
