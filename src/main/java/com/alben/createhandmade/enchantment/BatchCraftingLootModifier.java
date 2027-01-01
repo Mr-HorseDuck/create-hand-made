@@ -50,7 +50,9 @@ public final class BatchCraftingLootModifier {
     ).apply(inst, BatchCraftingLootModifier::new));
 
     private static final Gson GSON = new Gson();
-    private static final String DIR = "loot_modifiers/";
+    /** 目录路径，**不能带结尾斜杠**：1.20.1 的 {@code listResources} 遇到 "xxx/" 会抛
+     *  {@code IllegalArgumentException: Trailing slash in path}，数据包加载直接失败、服务端起不来。 */
+    private static final String DIR = "loot_modifiers";
 
     /** 生效的战利品表 id（完整字符串，如 {@code minecraft:chests/simple_dungeon}）。 */
     private final List<String> tables;
@@ -166,6 +168,7 @@ public final class BatchCraftingLootModifier {
         }
 
         loaded = List.copyOf(parsed);
+        CreateHandMade.LOGGER.info("Loaded {} batch_crafting loot modifier(s)", parsed.size());
     }
 
     /**

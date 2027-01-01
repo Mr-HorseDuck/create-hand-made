@@ -63,6 +63,16 @@
   （压印 2、切削 / 注液 / 应用 4、粉碎 7、风箱 12），超了立刻打一条 warning 并说明 `results[0]` 是过渡物品；
   1.20.1 上配方仍会加载（Create 的 `validate` 只打 WARN），1.21 会直接拒绝加载。
 - **`HandMadeRecipes.Filling` 产物上限补齐为 4**（此前继承 Create 的 1），JEI 副产物格与流水线 WARN 口径一致。
+- **专用服务端启动即崩（数据包加载失败）**：`BatchCraftingLootModifier` 扫描战利品修饰器时把目录写成
+  `"loot_modifiers/"`，1.20.1 的 `ResourceManager.listResources` 对结尾斜杠直接抛
+  `IllegalArgumentException: Trailing slash in path`，整个数据包加载中止、服务端起不来。目录改成不带斜杠，
+  并补一条 `Loaded N batch_crafting loot modifier(s)` 日志便于确认真的读到了。
+- **催化剂冲突误报**：构建冲突诊断时同一「物品 → 类型」会被内置表 / 数据包 / 自动扫描重复收录，
+  于是 `create:blaze_burner: [create:smoking, create:smoking]` 这种伪冲突也被报成冲突。
+  `collectType` 现在按类型去重，只有真的多类型冲突才告警。
+- **配置重载时广播 NPE**：fcap 的文件监听线程在服务端启动早期就会触发一次重载，此时
+  `server.getPlayerList()` 还是 `null`，`ModNetwork.broadcastConfigSync()` 直接 NPE 打到 stderr。
+  现在空判 playerList 并把发包切回服务端主线程。
 - **JEI 催化剂补齐配套设施**：冲压锤置物台页补 置物台 / 传送带连接器，冲压锤工作盆两页补 工作盆，
   搅拌杖三页补 工作盆，灌注枪 / 指杆页补 置物台 / 传送带连接器，风箱四页与风箱独占页补 置物台 / 传送带连接器，
   合成手套两页补 置物台，手搓序列组装页补 传送带连接器。

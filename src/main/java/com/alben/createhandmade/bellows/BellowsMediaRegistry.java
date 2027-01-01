@@ -810,7 +810,10 @@ public class BellowsMediaRegistry {
 
     private static void collectType(Map<Item, List<ResourceLocation>> map, Item item, ResourceLocation typeId) {
         if (isSuppressed(item, typeId)) return;
-        map.computeIfAbsent(item, k -> new ArrayList<>()).add(typeId);
+        List<ResourceLocation> ids = map.computeIfAbsent(item, k -> new ArrayList<>());
+        // 同一个（物品，类型）会被 built-in / 数据包 / 自动扫描重复报到，这里必须去重，
+        // 否则 reportConflicts 会把 [create:smoking, create:smoking] 这种伪冲突也当成真冲突报出来。
+        if (!ids.contains(typeId)) ids.add(typeId);
     }
 
     // ================= 内置写死规则 =================

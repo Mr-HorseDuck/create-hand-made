@@ -145,8 +145,15 @@ public class ModNetwork {
     /** 配置重载后广播给所有在线玩家；没有服务端（纯客户端环境）时什么也不做。 */
     public static void broadcastConfigSync() {
         MinecraftServer server = SimpleNetworking.getCurrentServer();
-        if (server == null || server.getPlayerList().getPlayers().isEmpty()) return;
+        if (server == null) return;
 
-        broadcast(new ConfigSyncPacket(SyncedServerConfig.capture()));
+        // 两个坑：① 配置重载可能来自 fcap 的文件监听线程，发包必须回服务端主线程；
+        // ② 服务端启动早期 getPlayerList() 还是 null（配置首轮校正就会触发一次重载），
+        //    之前的裸调用会抛 NPE 打到 stderr。
+        server.execute(() -> {
+            var playerList = server.getPlayerList();
+            if (playerList == null || playerList.getPlayers().isEmpty()) return;
+            broadcast(new ConfigSyncPacket(SyncedServerConfig.capture()));
+        });
     }
 }

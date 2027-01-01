@@ -1,9 +1,10 @@
-# Create: Hand Made 0.7.4.1（1.20.1 / Fabric）
+# Create: Hand Made 0.8.1-beta（1.20.1 / Fabric）
 
-> **本模组首次发布 Fabric 版本。** 玩法与内容与 Forge 版 0.7.4.1 完全一致——
-> 同一个代码库整体移植到 Fabric 1.20.1，不加新玩法、不改配方数据、不改配置项。
+> 这一版首次交付 **合成手套**——把原料按配方摆在水平相连的置物台上、蓄力右键直接合成；
+> 批量加工附魔补上宝箱战利品来源与三个来源开关，JEI / EMI 加上手套两页，
+> 手搓流水线的 JEI 页按 Create 版式重做。**协议版本仍是 3**，配方格式与 API 签名都没变。
 
-**下载** `create_hand_made-mc1.20.1-0.7.4.1.jar`
+**下载** `create_hand_made-mc1.20.1-0.8.1-beta.jar`
 **环境** Minecraft 1.20.1 · Fabric Loader 0.16.9+ · Fabric API 0.92.0+ · Create Fabric 6.0.8+
 **Java** 17
 **可选** JEI 15.20.0+ · EMI 1.1.0+ · KubeJS 2001.6.5+ · Patchouli 1.20.1-84+ · Mod Menu
@@ -18,60 +19,72 @@
 
 ---
 
-## 📦 内容（与 Forge 版一致）
+## 🧤 本版新增
 
-- **8 件手工工具**：手锯、冲压锤、研钵、碾钵、灌注枪、搅拌杖、指杆、风箱；
-- **三层配方**（L1 Create 原生 / L2 数据包与 KubeJS 过滤 / L3 本模组独占）与手搓序列组装；
-- **原生 JEI / EMI 配方页**：切削、切石、置物台冲压、工作盆打包与自动摆放、注液、研磨、粉碎、
-  混合与自动无序/自动酿造、指杆应用、风箱熔炼/烟熏/缠魂/洗涤、第三方鼓风兼容、手工组装；
-- **KubeJS 语法糖** 与 **Patchouli 手册**（4 分类 14 条目，中英双语）；
-- **配置**：仍是 `ForgeConfigSpec` / SERVER 配置，由 Forge Config API Port 承载，TOML 分区与键名一处未动；
-- 配置界面由 Mod Menu 打开（未装 Mod Menu 时用 `/chm config`）。
+### 合成手套（`create_hand_made:crafting_glove`，耐久 256）
+
+- 把原料按配方摆在**水平相连的置物台**上，对着其中任意一块**长按右键蓄力**再松手即可合成；
+- 蓄力时长 `tools.crafting_glove.charge_ticks`（默认 16 tick），连通置物台上限
+  `tools.crafting_glove.max_depots`（默认 256，范围 1..4096）；
+- 候选配方 = 原版 `crafting` + Create `mechanical_crafting` + 本模组独占的 `create_hand_made:crafting_glove_recipe`
+  （L3，`mode` 字段分「手动 / 无动力」两档）；
+- 产物直接进背包（满了掉脚下），每个非空格扣 1 个材料，**只有合成成功才扣 1 点耐久**；
+- 支持「批量加工」附魔：1 / 2 / 3 级分别连续合成 2 / 4 / 8 轮。
+
+### 批量加工附魔
+
+- **改回普通附魔**：不再是宝藏附魔，附魔台可以刷出（稀有度 UNCOMMON，最大成本公式对齐 1.21 的 non_treasure 版本）；
+- **新增宝箱战利品来源**：走 `create_hand_made:batch_crafting_book` 战利品修饰器，可在任意战利品表里配；
+- **三个来源开关**（服务端 `[batch_crafting]`，默认全开）：`enchanting_table` / `chest_loot` / `villager_trades`，
+  关掉哪个来源就不再出现本附魔（`villager_trades` 同时管图书管理员的固定批量附魔书交易）。
+
+### 配方查看器
+
+- **JEI / EMI 合成手套两页**：「手动合成」（原版 crafting + L3 manual）与「无动力合成」
+  （`create:mechanical_crafting` + L3 motorless）。JEI 版式照抄 Create 的网格类别（网格 + 置物台小图 + 所需置物台数）；
+  EMI 侧是简化版「输入槽 → 箭头 → 输出槽」。
+- **手搓流水线页按 Create 版式重做**：每列一个工具 / 风箱图标 + 附加物槽、罗马数字编号，
+  每列多出**副产物格**（显示第一个副产物的概率），悬停列出全部副产物与概率；超过 5 步显示 `+N`。
+- **各工具页观感**：催化剂补齐配套设施（置物台 / 传送带连接器 / 工作盆），
+  工具图标移到置物台上方，冲压锤改成真 3D 动画，工作盆类页的层序对齐游戏内。
+
+### 配置「禁用分区」
+
+- 服务端 `create_hand_made-common.toml` → `[create_hand_made.disable]`：`kubejs`（关闭 KubeJS 联动）、
+  `l3_recipes`（关闭三层配方系统与 JEI / EMI 独占分类页）、`bellows_third_party`（关闭风箱第三方兼容）。
+  只在启动时读一次，改了要重启；登录与配置重载时同步给客户端，JEI / EMI 的显示跟随服务端。
+- 仅本机 `create_hand_made-client.toml` → `[create_hand_made.disable]` 的 `jei` / `emi`：只影响本机配方查看器。
+- 游戏内配置界面新增「禁用」与「禁用 · 本机查看器」两页（联机时前者只读）。
+
+### 其他
+
+- 手抄书流水线配方第一步各多一条 5% 掉纸的副产物；
+- 手册新增「合成手套」词条（中英各 5 页），「批量加工」补上三个来源开关，工具分类改九件；
+- 新增 `docs/RECIPE_API.md` 3.5 节「合成手套独占配方」与 `docs/TOOL_REFERENCE.md` 手套一节。
 
 ---
 
-## ⚠️ 从 Forge 版迁移过来需要注意的
+## 🔧 修复
 
-### 1. 公开 API 破坏性变更：`HandMadeToolUsedEvent` 不再是 Forge 事件
+- **灌注枪右键方块交互**（对齐 1.21 分支）：右键方块与长按交互统一走 `canInteractAt` 判定
+  （流体源 / 流体容器 / 可替换方块），不满足时直接放行；潜行时「放流体方块 → 注入 → 存容器」，
+  不潜行时「注入 → 存容器 → 放流体方块」；目标格是流体容器时不会再往它旁边放流体方块，
+  枪内不足 1000 mB 时不放方块。
+- **手搓流水线步骤 `results` 上限 WARN 前移**：解析每一步时就检查产物数是否超过该家族上限
+  （压印 2、切削 / 注液 / 应用 4、粉碎 7、风箱 12），超了立刻警告并说明 `results[0]` 是过渡物品。
+- **`HandMadeRecipes.Filling` 产物上限补齐为 4**，与 JEI 副产物格、流水线警告口径一致。
 
-整套代码库已不含 `net.minecraftforge.eventbus`。该类改为**纯数据对象**（类名、构造器、五个访问器、
-`isCancelable()` 签名全部不变），投递通道换成 Fabric 事件：
+---
 
-```java
-// 旧（Forge）
-@SubscribeEvent
-public void onToolUsed(HandMadeToolUsedEvent event) { ... }
+## ⚠️ 升级注意（从 0.7.4.1-beta / 0.8.0-beta 上来）
 
-// 新（Fabric）
-ToolUseEvents.TOOL_USED.register(event -> { ... });   // 建议在 mod 初始化时注册一次
-```
-
-`ToolUseEvents.post(...)` 的既有内部调用点无改动。**只用到工具行为、不订阅事件的整合包无需任何改动。**
-
-### 2. 流体 API 的量纲是 droplet，不是 mB
-
-Fabric 侧流体栈是 `porting_lib.fluids.FluidStack`，`amount` 为 `long`，**1 mB = 81 droplet**
-（`FluidConstants.BUCKET` = 81000）。直接影响：
-
-- `CreateHandMadeApi.fluidHandlerAt(Level, BlockPos)` 返回类型从 `IFluidHandler`
-  改为 `@Nullable Storage<FluidVariant>`（Fabric Transfer API 没有 `IFluidHandler` 的对位接口）；
-- 灌注枪容量的 API 值单位是 droplet（另提供 `*Mb` 版本给「按 mB 思考」的调用方）。
-
-只上手玩不受影响——tooltip 与灌装界面仍按 mB 显示。
-
-### 3. 网络协议版本握手已移除
-
-Forge 版用 `NetworkRegistry.newSimpleChannel` 的版本串 `"3"` 在登录阶段拒绝版本不符的客户端；
-`me.pepperbell.simplenetworking.SimpleChannel` 没有这个机制。后果：**旧客户端不会被登录拒绝**，
-只会在收到解不出的包时按默认行为丢弃。多人服升级时请让客户端与服务端一起换版本。
-
-### 4. 少数 Forge 钩子在 Fabric 侧退化（功能等价，保护语义略弱）
-
-- 灌注枪放置方块时不再触发 Forge 的 `FluidPlaceBlockEvent`（领地/保护类模组无法拦截这一步），
-  只剩 `player.mayInteract(...)` 的检查；
-- 冲压锤蓄力击退改走 `LivingEntityEvents.KNOCKBACK_STRENGTH`，回调拿不到「被打的目标实体」，
-  改为按攻击者反查（标记本身只在同步攻击期间存在，语义等价）；
-- 风箱「本 tick 已鼓风」标记从实体持久化 NBT 改为服务端 `Map` + 每 tick 清空。
+1. **服务端 `[compat] enable_jei / enable_emi` 已移除**——之前把它们设成 `false` 的，
+   请改到客户端 `create_hand_made-client.toml` 的 `[create_hand_made.disable]` 设 `jei = true` / `emi = true`。
+2. 批量加工附魔的三个来源开关在服务端 `[batch_crafting]`，默认全开即旧行为。
+3. **协议版本仍是 3**，客户端与服务端可以分别升级；但要看到手套与新的 JEI 页，两边都得换。
+4. 从 **Forge 版**首次迁移过来的话，仍有三条破坏性差异（`HandMadeToolUsedEvent` 改成 Fabric 事件、
+   流体量纲是 droplet（1 mB = 81 droplet）、网络协议版本握手不存在），细节见
+   [`PORTING_GUIDE.md`](PORTING_GUIDE.md)。
 
 ---
 
@@ -94,15 +107,15 @@ Forge 版用 `NetworkRegistry.newSimpleChannel` 的版本串 `"3"` 在登录阶�
 
 | 项 | 结果 |
 | --- | --- |
-| `./gradlew build` | ✅ 通过 |
-| 专用服务端启动 | ✅ `Done (3.375s)`，83 模组、22 配方、风箱介质与配置全部加载 |
+| `./gradlew build` | ✅ 通过（无 Forge 导入残留） |
+| 专用服务端启动 | ✅ `Done (3.368s)`，83 模组、24 配方、4 条风箱介质、1 条批量加工战利品修饰器全部加载 |
 | Mixin refmap | ✅ 三个 Mixin 均生成 intermediary 映射 |
-| 客户端实机 | ⚠️ 由测试者本地验证；JEI 配方页崩溃问题已定位为缺 Indium（见上方警告） |
+| 客户端实机 | ⚠️ 由用户本地验证（渲染 / 手套蓄力 / 配置界面 / 手册） |
 
 ## 已知问题
 
 - JEI 启动日志会出现 `Ingredients are being removed at runtime: 4 IJeiFluidIngredient`——
-  不影响启动，但个别风箱/流体槽位可能是空的，正在跟进；
+  不影响启动，但个别风箱 / 流体槽位可能是空的，正在跟进；
 - 纯客户端连他人服务器时，数据包驱动的风箱介质表不由服务端同步（与 Forge 版行为相同）。
 
 ---
