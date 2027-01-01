@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.zurrtum.create.infrastructure.fluids.FluidStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.FluidModel;
@@ -81,12 +82,24 @@ final class FluidLayerRenderer implements SpecialModelRenderer<FluidStack> {
         }
 
         TextureAtlasSprite sprite = model.stillMaterial().sprite();
-        int tint = fluid == Fluids.WATER ? WATER_TINT : 0xFFFFFF;
+        // 原版水里 BlockTintSources.water() 的 color() 恒返回 -1（真正的颜色要靠 colorInWorld + 群系），
+        // GUI 里没有世界坐标，所以取不到时沿用默认水色；其它流体有 tintSource 就按它的纯状态色，
+        // 没有 tintSource（岩浆）按原色。
+        BlockTintSource tintSource = model.tintSource();
+        int tint = 0xFFFFFF;
+        if (tintSource != null) {
+            tint = tintSource.color(state.createLegacyBlock());
+            if (tint == -1) {
+                tint = fluid == Fluids.WATER ? WATER_TINT : 0xFFFFFF;
+            }
+        }
         int red = (tint >> 16) & 0xFF;
         int green = (tint >> 8) & 0xFF;
         int blue = tint & 0xFF;
 
-        submitNodeCollector.submitCustomGeometry(poseStack, Sheets.translucentItemSheet(),
+        // 精灵来自方块图集（FluidStateModelSet 用 block/xxx_still 烘的），渲染类型必须绑定方块图集：
+        // translucentItemSheet() 绑的是物品图集，用方块图集的 UV 会采到完全无关的像素（表现为白色液体）。
+        submitNodeCollector.submitCustomGeometry(poseStack, Sheets.translucentBlockItemSheet(),
                 (pose, buffer) -> emitQuad(buffer, pose, sprite, fill, red, green, blue, lightCoords, overlayCoords));
     }
 
