@@ -306,7 +306,9 @@ public class BellowsMediaRegistry {
         autoDiscovered = true;
 
         // 诊断
-        if (Config.INSTANCE.debugEnabled.get()) {
+        // ★ SERVER 配置在远程客户端没加载：dev 环境直接 get() 会抛 IllegalStateException（审计 P2 #22），
+        //   正式版则静默返回默认值。先判 isLoaded 再读。
+        if (Config.SPEC.isLoaded() && Config.INSTANCE.debugEnabled.get()) {
             Map<String, Integer> perType = new java.util.TreeMap<>();
             map.forEach((item, ids) -> ids.forEach(id -> {
                 if (isSuppressed(item, id)) return;
@@ -525,8 +527,9 @@ public class BellowsMediaRegistry {
         if (override.disabled()) return new EffectiveTypes(List.of(), null);
 
         ResourceLocation preferred = override.typeId();
-        // 偏好类型若是被禁用的第三方类型，退回普通候选集
-        if (isThirdPartyBlocked(preferred)) return new EffectiveTypes(base, null);
+        // 偏好类型若是被禁用的第三方类型、或被配置 type=none 禁用的类型，退回普通候选集
+        // （审计 P3 #42：以前只查 isThirdPartyBlocked，物品级 override 能把 type=none 的类型重新加回来）
+        if (isThirdPartyBlocked(preferred) || isTypeDisabled(preferred)) return new EffectiveTypes(base, null);
         if (base.contains(preferred)) return new EffectiveTypes(base, preferred);
 
         List<ResourceLocation> withPreferred = new ArrayList<>(base.size() + 1);
@@ -739,12 +742,11 @@ public class BellowsMediaRegistry {
     private static volatile Map<ResourceLocation, Integer> TYPE_PRIORITY = Map.of();
     private static volatile String CONFLICT_SIGNATURE = "";
 
-    private static List<OverrideRule> rules() {        List<? extends String> raw;
-        try {
-            raw = Config.INSTANCE.bellowsTypeOverrides.get();
-        } catch (Exception e) {
-            return List.of();
-        }
+    private static List<OverrideRule> rules() {
+        // ★ 走同步镜像（SyncedServerConfig）：远程客户端读不到 SERVER 配置，以前这里拿到的是空表 →
+        //   orderedTypes/canCycle 双端口径分叉（审计 P2 #21）。未同步时它会安全回落（已加载读本机，否则空表），
+        //   不再需要 try/catch。
+        List<? extends String> raw = SyncedServerConfig.bellowsTypeOverrides();
         if (raw == RULE_SOURCE || raw.equals(RULE_SOURCE)) return RULE_CACHE;
 
         List<OverrideRule> parsed = new ArrayList<>();

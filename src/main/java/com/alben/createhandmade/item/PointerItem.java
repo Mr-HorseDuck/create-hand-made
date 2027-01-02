@@ -371,6 +371,11 @@ public class PointerItem extends Item {
 
     private static volatile MemoValue RECIPE_MEMO;
 
+    /** 世界卸载 / 退出存档时调用：丢掉配方记忆里对旧 RecipeManager 的强引用（审计 P3 #47）。 */
+    public static void clearRecipeMemo() {
+        RECIPE_MEMO = null;
+    }
+
     @Nullable
     private static Recipe<?> findRecipeUncached(Level level, ItemStack target, ItemStack tool) {
 

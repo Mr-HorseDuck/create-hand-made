@@ -316,8 +316,20 @@ public class StirringStaffItem extends Item implements CustomUseEffectsItem {
         }
 
         try {
-            for (Recipe<?> recipe : RecipeFinder.get(MIXING_RECIPE_KEY, level,
-                    StirringStaffItem::matchStaticFilters)) {
+            // ★ 客户端不能走 Create 的静态 RecipeFinder：单人游戏里客户端线程与服务端线程共享同一个
+            //   JVM、同一张 CACHED_SEARCHES。客户端先跑会把「客户端 RecipeManager 的配方实例」缓存进去，
+            //   服务端随后拿到的就是客户端实例；recipeIdOf(serverLevel, …) 认不出来 → 当成「无 ID 的
+            //   动态配方」→ 绕过 L2 过滤（审计 P2 #23）。客户端直接扫本端的配方表，不进公共缓存；
+            //   服务端继续用 RecipeFinder 的按 key 缓存。
+            List<Recipe<?>> candidates;
+            if (level.isClientSide) {
+                candidates = new ArrayList<>(level.getRecipeManager().getRecipes());
+                candidates.removeIf(recipe -> !matchStaticFilters(recipe));
+            } else {
+                candidates = RecipeFinder.get(MIXING_RECIPE_KEY, level,
+                        StirringStaffItem::matchStaticFilters);
+            }
+            for (Recipe<?> recipe : candidates) {
                 if (!BasinRecipe.match(basin, recipe)) continue;
 
                 if (!HandMadeRecipePool.isAvailable(ToolType.STIRRING_STAFF, level, recipe)) continue;

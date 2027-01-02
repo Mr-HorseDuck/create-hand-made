@@ -58,7 +58,7 @@ public class ClientPayloadHandler {
         Outliner.getInstance()
                 .showAABB(key, Shapes.block().bounds().move(pos), 20)
                 .lineWidth(1 / 32f)
-                .colored(0xFFD966)
+                .colored(packet.color())   // 用包里的颜色（以前写死 0xFFD966，color 字段是死数据；审计 P3 #29）
                 .withFaceTexture(AllSpecialTextures.SELECTION);
     }
 
@@ -230,7 +230,11 @@ public class ClientPayloadHandler {
 
     /** 服务端配置镜像：所有客户端侧的时长参数都从这里取。 */
     public static void handleConfigSync(ConfigSyncPacket packet) {
-        SyncedServerConfig.apply(packet.values());
+        SyncedServerConfig.apply(packet.values(), packet.bellowsTypeOverrides());
+        // 服务端改了 guidebook.give_on_first_join（槽 18）时，创造栏里那本手册要跟着列 / 不列（P3 #27）
+        com.alben.createhandmade.client.config.ConfigScreens.refreshCreativeTabs();
+        // 同步值可能改变 EMI 的注册门控（L3 开关 / 风箱第三方开关），请求 EMI 重新注册一次（P2 #19）
+        com.alben.createhandmade.compat.emi.EmiReloadBridge.requestReload("ConfigSync");
     }
 
     /**
@@ -239,5 +243,7 @@ public class ClientPayloadHandler {
      */
     public static void handleFilterSync(FilterSyncPacket packet) {
         com.alben.createhandmade.recipe.HandMadeRecipePool.importFilters(packet.entries());
+        // L2 过滤表变了：EMI 已注册的配方是按旧表筛的，请求它重建（P2 #19）
+        com.alben.createhandmade.compat.emi.EmiReloadBridge.requestReload("FilterSync");
     }
 }

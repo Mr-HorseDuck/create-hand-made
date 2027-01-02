@@ -41,9 +41,13 @@ public class HandMadeKubeJS extends KubeJSPlugin {
     public void onServerReload() {
         HandMadeRecipePool.clearKubeJSFilters();
         // 禁用 KubeJS 联动：清掉旧过滤后不再派发事件（事件组本身仍注册，脚本绑定不报错）
-        if (HandMadeRecipePool.isKubeJsDisabled()) return;
-        // ★ 删掉 hasListeners() 检查（它引用了 Rhino，会编译报错）
-        Events.TOOL_FILTER.post(new ToolFilterEvent());
+        if (!HandMadeRecipePool.isKubeJsDisabled()) {
+            // ★ 删掉 hasListeners() 检查（它引用了 Rhino，会编译报错）
+            Events.TOOL_FILTER.post(new ToolFilterEvent());
+        }
+        // 服务端脚本重载后 KubeJS 来源的过滤表变了：把新表推给在线玩家（联机客户端读不到服务端脚本，
+        // 不补发的话 JEI/EMI 仍按旧表显示；审计 P2 #8）
+        com.alben.createhandmade.network.ModNetwork.broadcastFilterSync();
     }
 
     /** KubeJS 1.20.1 无参方法，直接调 EventGroup.register() */

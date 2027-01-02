@@ -144,20 +144,19 @@ public class HandMadeCommands {
         try {
             // ★ SERVER 类型的配置（主配置）不在 .minecraft/config 下，
             //   而是在存档目录的 serverconfig/ 里（Forge 自己的加载路径就是这样）。
-            //   以前传 FMLPaths.CONFIGDIR 会找不到文件，反而把内存里的值刷成默认值。
             MinecraftServer server = source.getServer();
             Path serverConfigDir = server.getWorldPath(new LevelResource("serverconfig"));
-            ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.SERVER, serverConfigDir);
+            Path commonConfigDir = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get();
 
-            // COMMON（禁用分区：kubejs / l3_recipes / bellows_third_party）在 config/ 下，
-            // 是所有存档共用的。以前只重载 SERVER，这三项改完执行命令毫无反应，
-            // 还会让人以为「改的是本地文件、服务端不认」。
-            ConfigTracker.INSTANCE.loadConfigs(ModConfig.Type.COMMON,
-                    net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get());
+            // ★ 只重载本模组自己的配置（审计 P3 #31）：ConfigTracker.loadConfigs 会遍历「所有模组」该类
+            //   配置并给它们发 Loading 事件、回写文件。这里照 Forge openConfig 的步骤逐份重载
+            //   create_hand_made 的 SERVER / COMMON 配置，不动别的模组。
+            int reloaded = reloadOwnConfigs(ModConfig.Type.SERVER, serverConfigDir)
+                    + reloadOwnConfigs(ModConfig.Type.COMMON, commonConfigDir);
 
             CreateHandMade.LOGGER.info(
-                    "[HandMade] Server configs reloaded from {} (common: {})",
-                    serverConfigDir, net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get());
+                    "[HandMade] Reloaded {} own config file(s) (server: {}, common: {})",
+                    reloaded, serverConfigDir, commonConfigDir);
         } catch (Throwable t) {
             CreateHandMade.LOGGER.error("[HandMade] Config reload failed", t);
             source.sendFailure(Component.translatable(
@@ -168,5 +167,39 @@ public class HandMadeCommands {
         source.sendSuccess(() -> Component.translatable(
                 "command.create_hand_made.reload.success"), true);
         return 1;
+    }
+
+    /** 只重载本模组（modId = create_hand_made）指定类型的配置，返回重载份数。 */
+    private static int reloadOwnConfigs(ModConfig.Type type, Path basePath) throws Exception {
+        java.util.Set<ModConfig> configs = ConfigTracker.INSTANCE.configSets().get(type);
+        if (configs == null) return 0;
+        int count = 0;
+        for (ModConfig config : configs) {
+            if (!CreateHandMade.MODID.equals(config.getModId())) continue;
+            reloadOwnConfig(config, basePath);
+            count++;
+        }
+        return count;
+    }
+
+    /**
+     * 复刻 Forge {@code ConfigTracker.openConfig} 的单份重载：reader → setConfigData →
+     * fireEvent(Loading) → save。{@code setConfigData} / {@code fireEvent} 在 Forge 里是包私有的，
+     * 只能反射调用（1.20.1 的 Forge 47.x 固定签名，已用 javap 核对）。
+     */
+    private static void reloadOwnConfig(ModConfig config, Path basePath) throws Exception {
+        var data = config.getHandler().reader(basePath).apply(config);
+        if (data == null) {
+            throw new IllegalStateException("Config reader returned null for " + config.getFileName());
+        }
+        java.lang.reflect.Method setConfigData = ModConfig.class.getDeclaredMethod(
+                "setConfigData", com.electronwill.nightconfig.core.CommentedConfig.class);
+        setConfigData.setAccessible(true);
+        setConfigData.invoke(config, data);
+        java.lang.reflect.Method fireEvent = ModConfig.class.getDeclaredMethod(
+                "fireEvent", net.minecraftforge.fml.config.IConfigEvent.class);
+        fireEvent.setAccessible(true);
+        fireEvent.invoke(config, net.minecraftforge.fml.config.IConfigEvent.loading(config));
+        config.save();
     }
 }

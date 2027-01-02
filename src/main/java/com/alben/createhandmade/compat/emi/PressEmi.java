@@ -59,7 +59,9 @@ final class PressEmi {
             if (!HandMadeRecipePool.isAvailable(ToolType.PRESS_HAMMER_BASIN, level, recipe)) {
                 continue;
             }
-            if (!(recipe instanceof BasinRecipe basin) || basin.getRollableResults().isEmpty()) {
+            // ★ 纯流体产物的工作盆配方也要画（审计 P2 #18）：物品结果与流体结果都为空才跳过
+            if (!(recipe instanceof BasinRecipe basin)
+                    || (basin.getRollableResults().isEmpty() && basin.getFluidResults().isEmpty())) {
                 continue;
             }
             registry.addRecipe(EmiLayouts.processing(EmiCategories.HAND_PRESS_BASIN,

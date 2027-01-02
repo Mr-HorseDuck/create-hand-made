@@ -259,7 +259,11 @@ public class BellowsItem extends Item {
         FanProcessingType type = selectTypeForTargets(level, effective, particleItems, chosen);
         String typeId = getTypeId(type);
 
-        int batch = BatchCrafting.getBatchSize(stack);
+        // 批量：process_full_stack 开启时一口把整堆吹完（applyToTargetImpl 会按堆叠数钳制），
+        // 否则由「批量加工」附魔决定一口几个（审计 P2 #20：以前这个配置只对掉落物生效）
+        int batch = Config.INSTANCE.bellowsProcessFullStack.get()
+                ? Integer.MAX_VALUE
+                : BatchCrafting.getBatchSize(stack);
         boolean processed = false;
         if (pos != null && !particleItems.isEmpty() && type != null) {
             processed = applyToTarget(level, pos, type, false, batch).isSuccess();
@@ -1201,9 +1205,15 @@ private static List<ItemStack> filterContainerShells(ItemStack input, List<ItemS
                 : Math.min(stack.getCount(), Math.max(1, batchLimit));
         ItemStack single = stack.copyWithCount(1);
 
+        // ★ 已加工过的类型不能靠 chosen / preferred 重新生效（审计 P3 #41）：候选集删了 spentType，
+        //   但 chosen 与 preferred 没删 → selectTypeForTargets 的 chosen / preferred 分支还能选中它，
+        //   "同一类型只加工一次"的锁被旁路。这里一并剔掉。
+        ResourceLocation safeChosen = spentType != null && spentType.equals(chosen) ? null : chosen;
+        ResourceLocation safePreferred = spentType != null && spentType.equals(effective.preferred())
+                ? null : effective.preferred();
         BellowsMediaRegistry.EffectiveTypes eff =
-                new BellowsMediaRegistry.EffectiveTypes(candidates, effective.preferred());
-        FanProcessingType type = selectTypeForTargets(level, eff, List.of(single), chosen);
+                new BellowsMediaRegistry.EffectiveTypes(candidates, safePreferred);
+        FanProcessingType type = selectTypeForTargets(level, eff, List.of(single), safeChosen);
         if (type == null) {
             return spentInCandidates ? BlowOutcome.ALREADY_PROCESSED : BlowOutcome.NO_RECIPE;
         }

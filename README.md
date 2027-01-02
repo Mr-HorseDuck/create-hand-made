@@ -75,7 +75,7 @@ KubeJS 既能在 `HandMadeEvents.toolFilter` 里按 id / mod 禁用配方，也�
 
 安装 [Patchouli](https://www.curseforge.com/minecraft/mc-mods/patchouli) 后，首次进入世界会自动获得《手搓学：从入门到入土》（中英双语）。内容涵盖 9 件工具、三层配方系统与配置说明。
 
-不想要自动送书，可以在存档的 `serverconfig/create_hand_made-server.toml` 里把 `[guidebook]` 的 `give_on_first_join` 设为 `false`。书丢了也能再弄一本：把**书**放在置物台 / 传送带上，用**冲压锤**砸（九成出手册，小概率砸成皮革或纸）；或者用 `/chm book`（权限 2）直接补发，`/chm book @a` 可以给全服补。手动补一本：
+不想要自动送书，可以在存档的 `serverconfig/create_hand_made-server.toml` 里把 `[guidebook]` 的 `give_on_first_join` 设为 `false`（游戏内 `/chm config` →「其他」页的「首次进世界赠送」是同一个开关）；关掉后不再自动送，创造模式物品栏里也不再列出手册。这个开关是**每个存档各一份**的，新存档默认仍是开。书丢了也能再弄一本：把**书**放在置物台 / 传送带上，用**冲压锤**砸（九成出手册，小概率砸成皮革或纸）；或者用 `/chm book`（权限 2）直接补发（无视开关与已赠送标记），`/chm book @a` 可以给全服补。手动补一本：
 
 ```
 /give @s patchouli:guide_book{patchouli:book:"create_hand_made:handbook"}

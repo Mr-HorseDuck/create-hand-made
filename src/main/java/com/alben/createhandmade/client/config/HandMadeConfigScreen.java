@@ -153,7 +153,10 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
                     category.options.size() * (ROW_H + ROW_GAP) - ROW_GAP);
         }
         int needed = 60 + Math.max(categoryContent, tallestPage);
-        int available = Math.max(120, Minecraft.getInstance().getWindow().getGuiScaledHeight() - 40);
+        // ★ 上下各留 4px 边距：以前留 20px（−40）。在 1280×720 / 854×480 这类自动缩放到
+        //   guiScaledHeight=240 的小 GUI 上，240−40=200 会把 6 项的风箱页（需要 60+164=224）
+        //   压扁——行区只剩 140px，第 6 行画到保存/重置按钮上并抢不到点击（审计 P2 #9）。
+        int available = Math.max(120, Minecraft.getInstance().getWindow().getGuiScaledHeight() - 8);
         this.windowHeight = Math.min(Math.max(needed, MIN_HEIGHT), available);
         setWindowSize(WIDTH, this.windowHeight);
     }
@@ -183,7 +186,8 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
 
         rowWidgets.clear();
         hoverTargets.clear();
-        resetSnapshot.clear();
+        // ★ 不在这里清撤销快照：窗口缩放会重跑 init()，快照被清掉的话刚按的「恢复本页默认」就撤销不了
+        //   （审计 P3 #34）。快照与键盘焦点行只在「真的换页」时由 selectCategory() 重置。
         hoveredOption = null;
 
         int buttonY = guiTop + windowHeight - PADDING - 16;
@@ -207,9 +211,9 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         // 换页就把撤销快照丢掉：撤销只对「刚按下的那一页」有意义，跨页还原会莫名其妙
         if (index != selected) {
             resetSnapshot.clear();
+            focusedRow = 0;
         }
         selected = index;
-        focusedRow = 0;
         refreshResetButton();
         rebuildRowWidgets();
     }
@@ -272,7 +276,9 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         int controlY = placement.y + (placement.height - CONTROL_H) / 2;
 
         if (option instanceof ConfigOption.Int integer) {
-            track(new IntSlider(controlX, controlY, CONTROL_W, CONTROL_H, integer, readOnly), option);
+            IntSlider slider = new IntSlider(controlX, controlY, CONTROL_W, CONTROL_H, integer, readOnly);
+            track(slider, option);
+            slider.visible = placementFullyVisible(placement);
         } else if (option instanceof ConfigOption.Bool bool && !readOnly) {
             // 只读时不放按钮（点了也没用），renderContent 里直接把「开 / 关」写在控件位右侧
             IconButton toggle = new IconButton(controlX + CONTROL_W - 16, controlY, 16, 16,
@@ -285,7 +291,19 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
                 playClick();
             });
             track(toggle, option);
+            toggle.visible = placementFullyVisible(placement);
         }
+    }
+
+    /**
+     * 这一行是否完整落在行区里（{@code catTop()..catBottom()}）。
+     *
+     * <p>极小 GUI（例如 guiScaledHeight &lt; 232）下窗口已经压到屏幕允许的最小高度，行区放不下全部
+     * 选项：溢出的行整行不画（文字与控件都不画、控件也不响应鼠标/悬停），这样它们不会压到底部的
+     * 保存 / 重置按钮上，也不会出现「看得见却点不到」的半截行。正常高度下每行都返回 true。</p>
+     */
+    private boolean placementFullyVisible(Placement placement) {
+        return placement.y >= catTop() && placement.y + placement.height <= catBottom();
     }
 
     private void track(AbstractWidget widget, ConfigOption option) {
@@ -554,6 +572,9 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         List<Placement> placements = layout();
         for (int row = 0; row < placements.size(); row++) {
             Placement placement = placements.get(row);
+            if (!placementFullyVisible(placement)) {
+                continue;   // 极小 GUI：放不下的行整行不画（见 placementFullyVisible）
+            }
             ConfigOption option = placement.option;
             int labelY = placement.y + 7;
 
@@ -651,7 +672,8 @@ public class HandMadeConfigScreen extends AbstractSimiScreen {
         }
         if (mouseX >= contentX() && mouseX < contentRight()) {
             for (Placement placement : layout()) {
-                if (mouseY >= placement.y && mouseY < placement.y + placement.height) {
+                if (mouseY >= catTop() && mouseY < catBottom()
+                        && mouseY >= placement.y && mouseY < placement.y + placement.height) {
                     return placement.option;
                 }
             }

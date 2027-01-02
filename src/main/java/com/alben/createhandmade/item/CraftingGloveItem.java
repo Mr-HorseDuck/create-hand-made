@@ -400,6 +400,11 @@ public class CraftingGloveItem extends Item {
 
     private static volatile CandidateCache CANDIDATE_CACHE;
 
+    /** 世界卸载 / 退出存档时调用：丢掉候选缓存里对旧 RecipeManager 的强引用（审计 P3 #47）。 */
+    public static void clearCandidateCache() {
+        CANDIDATE_CACHE = null;
+    }
+
     private static List<Recipe<?>> sortedCandidates(Level level) {
         Object manager = level.getRecipeManager();
         int epoch = HandMadeRecipePool.cacheEpoch();

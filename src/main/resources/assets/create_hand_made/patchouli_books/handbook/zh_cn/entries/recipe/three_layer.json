@@ -7,7 +7,12 @@
     {
       "type": "patchouli:text",
       "title": "为什么要分层",
-      "text": "改手搓工具能做什么，$(l)不该影响 Create 的机器$()。所以分成三层：$(br)$(li)$(l)L1 继承$()：直接读 Create 的配方类型$(li)$(l)L2 过滤$()：只对某个工具禁用某条配方$(li)$(l)L3 独占$()：只有手搓工具能读的配方"
+      "text": "为了适应多变的整合包配方环境，降低整合包作者的头发凋零数目，作者很善良"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "L1 配方代理",
+      "text": " 直接读 Create 的配方类型，没用什么额外特点"
     },
     {
       "type": "patchouli:text",
@@ -21,7 +26,7 @@
     },
     {
       "type": "patchouli:text",
-      "title": "去哪查完整文档",
+      "title": "完整文档",
       "text": "工具与配方来源的完整对照表在仓库的 $(c)docs/TOOL_REFERENCE.md$()，三层写法与字段矩阵在 $(c)docs/RECIPE_API.md$()。$(br)$(br)$(italic)风箱没有 L2——它没有 L1 候选，靠 fan_type 匹配。$()"
     }
   ]

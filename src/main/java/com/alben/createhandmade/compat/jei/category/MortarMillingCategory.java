@@ -38,8 +38,12 @@ public class MortarMillingCategory extends CreateRecipeCategory<AbstractCrushing
 
         List<ProcessingOutput> results = recipe.getRollableResults();
         boolean single = results.size() == 1;
-        int i = 0;
-        for (ProcessingOutput output : results) {
+        // 上限：产物按 (i/2)*-19 往上排，超过画布的行不画（否则顶出背景外）——照 CrusherMortarCrushingCategory
+        // 的写法（审计 P2 #13：L3 研钵 Crushing 可声明 7 个产物，此页以前不截断）
+        int visible = Math.min(results.size(),
+                OutputSlotLimit.visibleSlots(37, getBackground().getHeight()));
+        for (int i = 0; i < visible; i++) {
+            ProcessingOutput output = results.get(i);
             int xOffset = i % 2 == 0 ? 0 : 19;
             int yOffset = (i / 2) * -19;
             builder
@@ -48,7 +52,11 @@ public class MortarMillingCategory extends CreateRecipeCategory<AbstractCrushing
                     .setBackground(getRenderedSlot(output), -1, -1)
                     .addItemStack(output.getStack())
                     .addRichTooltipCallback(addStochasticTooltip(output));
-            i++;
+        }
+        // 画布放不下的产物注册成隐藏产物：看不见，但 JEI 的「用途查询」照样能反查到这条配方
+        for (int i = visible; i < results.size(); i++) {
+            builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
+                    .addItemStack(results.get(i).getStack());
         }
     }
 

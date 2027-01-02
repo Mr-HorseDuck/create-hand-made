@@ -200,6 +200,9 @@ public class PressHammerItem extends Item {
 
         long gameTime = level.getGameTime();
         player.swing(player.getUsedItemHand(), true);
+        // ★ 副手使用冲压锤时扣耐久/广播破损也必须报到副手槽，不能写死主手（审计 P2 #24）
+        EquipmentSlot usedSlot = player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
 
         double entityReach = player.getAttributeValue(ForgeMod.ENTITY_REACH.get());
         Vec3 eye = player.getEyePosition(1);
@@ -219,7 +222,7 @@ public class PressHammerItem extends Item {
                 //   伤害（含同 tick 内别的来源）就吃不到加成了。
                 CHARGE_TARGET.remove(target.getUUID());
             }
-            stack.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+            stack.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(usedSlot));
             return;
         }
 
@@ -232,10 +235,10 @@ public class PressHammerItem extends Item {
             BlockPos pos = hit.getBlockPos();
             List<ItemStack> particleItems = findTargetItems(level, pos);
 
-            // ★ 批量：读附魔等级
+            // ★ 批量：读附魔等级（工作盆与置物台/传送带都吃「批量加工」；审计 P3 #43）
             int batchSize = BatchCrafting.getBatchSize(stack);
 
-            boolean basinPressed = tryPressBasin(level, pos, null);
+            boolean basinPressed = tryPressBasin(level, pos, null, false, batchSize).isSuccess();
             boolean beltPressed = tryPressTransported(level, pos, null, batchSize);
 
             if (!particleItems.isEmpty()) {
@@ -245,7 +248,7 @@ public class PressHammerItem extends Item {
 
             // ★ 只有真压到东西才磨损：对着普通方块 / 空容器砸不该扣耐久
             if (basinPressed || beltPressed) {
-                stack.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+                stack.hurtAndBreak(1, player, e -> e.broadcastBreakEvent(usedSlot));
             }
         } else {
             // ★ 对空挥只有动静，不扣耐久
@@ -278,11 +281,14 @@ public class PressHammerItem extends Item {
     public static void onAttackEntity(AttackEntityEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
-        if (!(player.getMainHandItem().getItem() instanceof PressHammerItem)) return;
 
+        // ★ 先无条件消费「已蓄力待结算」标记：蓄力攻击可能来自副手（getUsedItemHand()==OFF_HAND），
+        //   以前主手不是冲压锤就直接 return，副手蓄力留下的标记会一直滞留（审计 P2 #24）。
+        //   2 tick 内的这一击就是蓄力攻击本身（releaseUsing 已扣过耐久），不再重复扣。
         Long t = CHARGED_ATTACK.remove(player.getUUID());
         if (t != null && player.level().getGameTime() - t <= 2) return;
 
+        if (!(player.getMainHandItem().getItem() instanceof PressHammerItem)) return;
         player.getMainHandItem().hurtAndBreak(1, player, e -> e.broadcastBreakEvent(EquipmentSlot.MAINHAND));
     }
 
@@ -437,13 +443,17 @@ public class PressHammerItem extends Item {
      *                 不改工作盆内容、不播特效
      */
     private static HandMadeResult tryPressBasinImpl(Level level, BlockPos pos,
-                                                    @Nullable FilterItemStack filter, boolean simulate) {
+                                                    @Nullable FilterItemStack filter, boolean simulate,
+                                                    int batchLimit) {
         if (!(level.getBlockEntity(pos) instanceof BasinBlockEntity basin)) {
             return HandMadeResult.INVALID_TARGET;
         }
         if (basin.isEmpty()) return HandMadeResult.NO_INPUT;
 
         boolean sawFilteredOut = false;
+        // 这一下最多压几份（「批量加工」附魔给的份数；API / 旧签名路径传 1）。每份都重新 match + apply，
+        // 盆里料不够或产物放不下时 apply 失败即停（审计 P3 #43：以前工作盆路径完全忽略批量附魔）。
+        int times = Math.max(1, batchLimit);
 
         // L3：独立 type + tool=press_hammer_basin
         for (Recipe<?> r : ToolRecipeCache.all(level)) {
@@ -458,7 +468,11 @@ public class PressHammerItem extends Item {
             }
             if (simulate) return HandMadeResult.SUCCESS;
 
-            if (BasinRecipe.apply(basin, htr)) {
+            int done = 0;
+            while (done < times && BasinRecipe.match(basin, htr) && BasinRecipe.apply(basin, htr)) {
+                done++;
+            }
+            if (done > 0) {
                 basin.notifyChangeOfContents();
                 return HandMadeResult.SUCCESS;
             }
@@ -482,7 +496,11 @@ public class PressHammerItem extends Item {
                 }
                 if (simulate) return HandMadeResult.SUCCESS;
 
-                if (BasinRecipe.apply(basin, recipe)) {
+                int done = 0;
+                while (done < times && BasinRecipe.match(basin, recipe) && BasinRecipe.apply(basin, recipe)) {
+                    done++;
+                }
+                if (done > 0) {
                     basin.notifyChangeOfContents();
                     return HandMadeResult.SUCCESS;
                 }
@@ -501,7 +519,14 @@ public class PressHammerItem extends Item {
     // 预演（simulate）只判定不执行，不发。
     public static HandMadeResult tryPressBasin(Level level, BlockPos pos,
                                               @Nullable FilterItemStack filter, boolean simulate) {
-        HandMadeResult result = tryPressBasinImpl(level, pos, filter, simulate);
+        return tryPressBasin(level, pos, filter, simulate, 1);
+    }
+
+    /** 带批量上限的重载：这一下最多压 batchSize 份（「批量加工」附魔给的份数，审计 P3 #43）。 */
+    public static HandMadeResult tryPressBasin(Level level, BlockPos pos,
+                                              @Nullable FilterItemStack filter, boolean simulate,
+                                              int batchSize) {
+        HandMadeResult result = tryPressBasinImpl(level, pos, filter, simulate, batchSize);
         if (!simulate && result.isSuccess()) {
             ToolUseEvents.post(ToolType.PRESS_HAMMER_BASIN, level, pos, null, null);
         }

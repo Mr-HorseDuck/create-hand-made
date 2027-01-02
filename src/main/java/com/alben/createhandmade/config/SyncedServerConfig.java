@@ -2,6 +2,8 @@ package com.alben.createhandmade.config;
 
 import com.alben.createhandmade.Config;
 
+import java.util.List;
+
 /**
  * 服务端配置在客户端侧的一份镜像。
  *
@@ -18,6 +20,8 @@ public final class SyncedServerConfig {
 
     /** 槽位表长度；{@link #capture()} 与 {@link #apply(int[])} 的顺序必须一致。 */
     private static final int SLOT_COUNT = 18;
+    /** 0.8.3-beta 新增槽 18：{@code guidebook.give_on_first_join}（创造栏手册门控也要看服务端值，审计 P3 #27）。 */
+    private static final int GUIDEBOOK_SLOT_COUNT = 19;
     /** 0.8.0-beta 及以前客户端认识的槽位数：老服务端只发 14 个，新槽位保持默认。 */
     private static final int LEGACY_SLOT_COUNT = 14;
     /** 0.8.0-beta 的 17 槽报文：包含 13..16（整树砍伐 + 三个禁用分区），不含 17（手套蓄力）。 */
@@ -47,6 +51,10 @@ public final class SyncedServerConfig {
     private static volatile boolean disableBellowsThirdParty;
     // 合成手套（0.8.1-beta 新增槽 17）
     private static volatile int craftingGloveChargeTicks = DEFAULT_CRAFTING_GLOVE_CHARGE_TICKS;
+    // 风箱类型覆盖规则（0.8.3-beta / 协议 5 起随 ConfigSyncPacket 下发；字符串列表单独搬运，不进 int 槽）
+    private static volatile List<String> bellowsTypeOverrides = List.of();
+    // 手册「首次进世界赠送」开关（0.8.3-beta 新增槽 18；创造栏是否摆手册也看它）
+    private static volatile boolean giveGuideBookOnFirstJoin = true;
 
     private SyncedServerConfig() {
     }
@@ -78,8 +86,14 @@ public final class SyncedServerConfig {
                 CommonConfig.INSTANCE.disableKubeJs.get() ? 1 : 0,
                 CommonConfig.INSTANCE.disableL3Recipes.get() ? 1 : 0,
                 CommonConfig.INSTANCE.disableBellowsThirdParty.get() ? 1 : 0,
-                Config.INSTANCE.craftingGloveChargeTicks.get()
+                Config.INSTANCE.craftingGloveChargeTicks.get(),
+                Config.INSTANCE.giveGuideBookOnFirstJoin.get() ? 1 : 0
         };
+    }
+
+    /** 服务端侧取风箱类型覆盖规则（{@code bellows.type_overrides}），与 {@link #capture()} 一起打包。 */
+    public static List<String> captureOverrides() {
+        return List.copyOf(Config.INSTANCE.bellowsTypeOverrides.get());
     }
 
     /**
@@ -94,6 +108,13 @@ public final class SyncedServerConfig {
      * </ul>
      */
     public static void apply(int[] values) {
+        apply(values, List.of());
+    }
+
+    /**
+     * 协议 5 的同步包：槽位数组 + {@code bellows_type_overrides} 列表一起应用。
+     */
+    public static void apply(int[] values, List<String> overrides) {
         if (values == null || values.length < LEGACY_SLOT_COUNT) return;
 
         handSawWindupTicks = values[0];
@@ -126,6 +147,12 @@ public final class SyncedServerConfig {
         } else {
             craftingGloveChargeTicks = DEFAULT_CRAFTING_GLOVE_CHARGE_TICKS;
         }
+        if (values.length >= GUIDEBOOK_SLOT_COUNT) {
+            giveGuideBookOnFirstJoin = values[18] != 0;
+        } else {
+            giveGuideBookOnFirstJoin = true;
+        }
+        bellowsTypeOverrides = overrides == null ? List.of() : List.copyOf(overrides);
 
         synced = true;
         onSyncedSettingsChanged();
@@ -134,6 +161,8 @@ public final class SyncedServerConfig {
     /** 断开连接时清空，避免离开多人服务器后进单人游戏仍沿用旧服务端的参数。 */
     public static void reset() {
         synced = false;
+        bellowsTypeOverrides = List.of();
+        giveGuideBookOnFirstJoin = true;
         onSyncedSettingsChanged();
     }
 
@@ -221,6 +250,33 @@ public final class SyncedServerConfig {
     /** 合成手套蓄力时长（tick，服务端权威）。 */
     public static int craftingGloveCharge() {
         return synced ? craftingGloveChargeTicks : intOf(Config.INSTANCE.craftingGloveChargeTicks);
+    }
+
+    /**
+     * {@code bellows.type_overrides}（风箱类型覆盖 / 偏好规则）。
+     *
+     * <p>这是 SERVER 配置：远程客户端未同步时本机 toml 里是空的、开发环境里 {@code get()} 还会抛，
+     * 所以这里与槽位取值同口径——已同步用镜像，未同步且配置已加载读本机值，否则空表。</p>
+     */
+    public static List<String> bellowsTypeOverrides() {
+        if (synced) {
+            return bellowsTypeOverrides;
+        }
+        return Config.SPEC.isLoaded() ? List.copyOf(Config.INSTANCE.bellowsTypeOverrides.get()) : List.of();
+    }
+
+    /**
+     * 创造模式物品栏要不要列出手册（{@code guidebook.give_on_first_join}，服务端权威）。
+     *
+     * <p>本机 SERVER 配置已加载（单人 / 集成服务端）时直接读真值——在配置界面改了开关立刻生效，
+     * 不用等同步包绕一圈；远程客户端读不到 SERVER 配置，用同步下来的镜像（未同步时按默认 true，
+     * 与服务端默认值一致）。（审计 P3 #27：此前远程客户端恒为 true，服务端关了开关创造栏照样摆。）</p>
+     */
+    public static boolean isGuidebookListedInCreativeTab() {
+        if (Config.SPEC.isLoaded()) {
+            return Config.INSTANCE.giveGuideBookOnFirstJoin.get();
+        }
+        return !synced || giveGuideBookOnFirstJoin;
     }
 
     // ================= 禁用分区（来源 CommonConfig） =================

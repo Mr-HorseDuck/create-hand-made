@@ -138,7 +138,7 @@
   "config.create_hand_made.readonly_hint": "Read-only: managed by the server",
   "config.create_hand_made.keyboard_hint": "Arrows to pick · Left/Right value · Enter to save",
   "config.create_hand_made.guidebook.give_on_first_join": "Gift on first join",
-  "config.create_hand_made.guidebook.give_on_first_join.tooltip": "Give every player the handbook once when they first join a world. Requires Patchouli; does nothing without it",
+  "config.create_hand_made.guidebook.give_on_first_join.tooltip": "Give every player the handbook once when they first join a world. Requires Patchouli; does nothing without it. When off, the handbook is no longer gifted or listed in the creative item tab",
   "command.create_hand_made.book.success": "Gave the handbook to %s player(s)",
   "command.create_hand_made.book.reset": "Cleared the gift flag for %s player(s); they will get a book again on next login",
   "command.create_hand_made.book.no_patchouli": "Patchouli is not installed, so the handbook item does not exist",

@@ -337,10 +337,12 @@ public class HandSawItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack saw = player.getItemInHand(hand);
-        ItemStack off = player.getOffhandItem();
+        // ★ 手锯切的是「另一只手」的物品：主手拿锯 → 副手物品；副手拿锯 → 主手物品（审计 P3 #44）。
+        //   以前固定取副手物品并用 off == saw 早退 —— 副手拿锯时锯的就是自己，整条副手用法直接不可用。
+        ItemStack off = hand == InteractionHand.MAIN_HAND
+                ? player.getOffhandItem() : player.getMainHandItem();
 
-        // 副手举着的是「这把手锯自己」（玩家把手锯放副手用）时直接放弃：
-        // 否则下面的逻辑会去"切自己"，扣掉手锯的耐久、甚至把它当原料吃掉（审计 T2）
+        // 目标就是手锯本身（同一对象）时不算切削：之前会把锯子当原料 shrink 掉，等于自食（审计 T2）
         if (off == saw) return InteractionResultHolder.pass(saw);
 
         if (player.isShiftKeyDown() && !off.isEmpty()) {
@@ -359,6 +361,17 @@ public class HandSawItem extends Item {
         return InteractionResultHolder.pass(saw);
     }
 
+    /**
+     * 手锯的「被切物」：总是另一只手里的物品。
+     *
+     * <p>主手拿锯 → 副手物品（原设计）；副手拿锯 → 主手物品（审计 P3 #44：以前固定取副手，
+     * 副手拿锯时锯的是自己）。{@code saw} 与副手槽是同一对象时就是「副手在用锯」。</p>
+     */
+    private static ItemStack cutTargetOf(LivingEntity entity, ItemStack saw) {
+        ItemStack off = entity.getOffhandItem();
+        return saw == off ? entity.getMainHandItem() : off;
+    }
+
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Player player = context.getPlayer();
@@ -367,7 +380,9 @@ public class HandSawItem extends Item {
         ItemStack saw = context.getItemInHand();
         BlockPos pos = context.getClickedPos();
         BlockState state = level.getBlockState(pos);
-        ItemStack off = player.getOffhandItem();
+        // ★ 同 use()：手锯切另一只手上的物品（主手用切副手，副手用切主手；审计 P3 #44）
+        ItemStack off = context.getHand() == InteractionHand.MAIN_HAND
+                ? player.getOffhandItem() : player.getMainHandItem();
 
         if (player.isShiftKeyDown() && !off.isEmpty()) {
             return switchRecipe(level, player, saw, off);
@@ -415,7 +430,7 @@ public class HandSawItem extends Item {
             if (!level.isClientSide) {
                 executeCut(level, player, stack, null);
             }
-            ItemStack offAfterCut = player.getOffhandItem();
+            ItemStack offAfterCut = cutTargetOf(player, stack);
             if (offAfterCut.isEmpty() || getCuttingRecipes(level, offAfterCut).isEmpty()) {
                 player.stopUsingItem();
                 cuttingPlayers(level).remove(player.getUUID());
@@ -426,7 +441,7 @@ public class HandSawItem extends Item {
         if (usedTicks < windupTicks) return;
         if (usedTicks % 4 != 0) return;
 
-        ItemStack off = player.getOffhandItem();
+        ItemStack off = cutTargetOf(player, stack);
         if (off.isEmpty()) return;
 
         if (!level.isClientSide) {
@@ -489,11 +504,10 @@ public class HandSawItem extends Item {
                                      @Nullable FilterItemStack filter) {
         if (saw.isEmpty()) return false;
 
-        ItemStack off = entity.getOffhandItem();
-        if (off.isEmpty()) return false;
-        // 目标就是手锯本身（副手使用 / 副手也放了手锯）时不算切削：
-        // 之前会把锯子当原料 shrink 掉，等于自食（审计 T2）
-        if (off == saw) return false;
+        // ★ 目标 = 另一只手里的物品：主手用锯切副手；副手用锯切主手（审计 P3 #44）。
+        //   同一对象（锯自己）不算切削：之前会把锯子当原料 shrink 掉，等于自食（审计 T2）
+        ItemStack off = cutTargetOf(entity, saw);
+        if (off.isEmpty() || off == saw) return false;
 
         List<Recipe<?>> recipes = getCuttingRecipes(level, off);
         if (recipes.isEmpty()) return false;
@@ -660,7 +674,12 @@ public class HandSawItem extends Item {
         // Key.of 的 tag 深拷贝是白白的热路径开销。入表那一步才用会拷贝的 Key.of。
         CuttingKey lookup = new CuttingKey(manager, epoch, ItemStacks.Key.probe(input));
         List<Recipe<?>> cached = CUTTING_CACHE.get(lookup);
-        if (cached != null) return cached;
+        if (cached != null) {
+            // ★ 缓存里可能装着共享的手搓流水线步骤实例：forced 结果（推进一步后的产物）按当前
+            //   输入物品现算，缓存命中时不会走 getStepRecipe，这里补挂一次（否则第二份起退回未推进的 results[0]）
+            HandMadeSequencedAssemblyRecipe.rearmStepRecipes(level, input, cached);
+            return cached;
+        }
 
         // ★ 不用 List.copyOf：它对 null 元素会抛 NPE。这里要的是"不可变 + 允许 null"。
         //   计算用的是数量归一到 1 的副本，和命中路径的键语义一致。

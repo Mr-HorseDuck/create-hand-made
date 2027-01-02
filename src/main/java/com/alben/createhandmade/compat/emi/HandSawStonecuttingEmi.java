@@ -42,13 +42,19 @@ final class HandSawStonecuttingEmi {
 
             int arrowX = 30;
             int outX = EmiLayouts.arrowEnd(arrowX);
+            // ★ 空原料保护（审计 P3 #39，照 HandSawEmi）：Ingredient.EMPTY 会被 input() 丢掉，
+            //   以前只剩「→ 产物」的箭头；没有原料时不画箭头，产物列直接顶到左边
+            net.minecraft.world.item.crafting.Ingredient first = single.getIngredients().isEmpty()
+                    ? net.minecraft.world.item.crafting.Ingredient.EMPTY : single.getIngredients().get(0);
+            boolean hasInput = !first.isEmpty();
+            int slotX = hasInput ? outX : EmiLayouts.PAD;
             HandMadeEmiRecipe emi = new HandMadeEmiRecipe(EmiCategories.HAND_SAW_STONECUTTING,
-                    id, Math.max(96, outX + EmiLayouts.SLOT + EmiLayouts.PAD), 44);
-            emi.arrow(arrowX, 12);
-            if (!single.getIngredients().isEmpty()) {
-                emi.input(EmiStacks.ingredient(single.getIngredients().get(0)), 8, 8);
+                    id, Math.max(96, slotX + EmiLayouts.SLOT + EmiLayouts.PAD), 44);
+            if (hasInput) {
+                emi.arrow(arrowX, 12);
+                emi.input(EmiStacks.ingredient(first), 8, 8);
             }
-            emi.output(EmiStacks.item(result), outX, 8);
+            emi.output(EmiStacks.item(result), slotX, 8);
             registry.addRecipe(emi);
             index++;
         }

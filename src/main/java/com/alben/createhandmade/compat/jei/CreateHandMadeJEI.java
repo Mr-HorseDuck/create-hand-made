@@ -445,6 +445,9 @@ public class CreateHandMadeJEI implements IModPlugin {
     // ==================== 配方收集 ====================
         @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        // ★ disable.jei 时连催化剂也不注入：registerRecipeCatalysts 与 registerCategories 是两次独立的
+        //   for-each 回调，JEI 无条件调用；以前只门控了分类，第三方鼓风类别里照样被塞进风箱催化剂（审计 P2 #12）
+        if (!compatEnabled()) return;
         allCategories.forEach(c -> c.registerCatalysts(registration));
         registerThirdPartyFanCatalysts(registration);
     }
@@ -872,8 +875,25 @@ public class CreateHandMadeJEI implements IModPlugin {
         List<AbstractCookingRecipe> result = new ArrayList<>();
         var level = Minecraft.getInstance().level;
         if (level == null) return result;
-        result.addAll(level.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING));
-        result.addAll(level.getRecipeManager().getAllRecipesFor(RecipeType.BLASTING));
+        // ★ 与 Create 自己的 fan_blasting 页同口径（审计 P3 #38）：高炉配方全收（剔除不可自动化的），
+        //   熔炼配方只补「高炉没有的输入」，并剔除不可自动化的。风箱走 FanProcessingType#canProcess，
+        //   它按 AllRecipeTypes.CAN_BE_AUTOMATED 过滤（*_manual_only 或 serializer 带
+        //   automation_ignore 标签的配方不可自动化）。以前直接全量 addAll：矿石类同时有熔炼与高炉
+        //   配方的物品每条显示两遍，数据包里的 *_manual_only 配方列出来了风箱却做不了。
+        List<BlastingRecipe> blasting = level.getRecipeManager().getAllRecipesFor(RecipeType.BLASTING);
+        List<Ingredient> blastingInputs = new ArrayList<>();
+        for (AbstractCookingRecipe recipe : blasting) {
+            if (AllRecipeTypes.shouldIgnoreInAutomation(recipe)) continue;
+            result.add(recipe);
+            if (!recipe.getIngredients().isEmpty()) {
+                blastingInputs.add(recipe.getIngredients().get(0));
+            }
+        }
+        for (AbstractCookingRecipe recipe : level.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING)) {
+            if (AllRecipeTypes.shouldIgnoreInAutomation(recipe)) continue;
+            if (matchesAnyIngredient(recipe, blastingInputs)) continue;
+            result.add(recipe);
+        }
         return result;
     }
 
@@ -881,8 +901,25 @@ public class CreateHandMadeJEI implements IModPlugin {
         List<AbstractCookingRecipe> result = new ArrayList<>();
         var level = Minecraft.getInstance().level;
         if (level == null) return result;
-        result.addAll(level.getRecipeManager().getAllRecipesFor(RecipeType.SMOKING));
+        for (AbstractCookingRecipe recipe : level.getRecipeManager().getAllRecipesFor(RecipeType.SMOKING)) {
+            // 烟熏页照 Create fan_smoking 的 removeNonAutomation()：不可自动化的配方风箱做不了，不列
+            if (AllRecipeTypes.shouldIgnoreInAutomation(recipe)) continue;
+            result.add(recipe);
+        }
         return result;
+    }
+
+    /** 该配方的主原料是否与给定原料之一有共同物品（熔炼 / 高炉去重用；两边通常都只有 1 个原料）。 */
+    private static boolean matchesAnyIngredient(AbstractCookingRecipe recipe, List<Ingredient> others) {
+        if (others.isEmpty() || recipe.getIngredients().isEmpty()) return false;
+        ItemStack[] items = recipe.getIngredients().get(0).getItems();
+        if (items.length == 0) return false;
+        for (Ingredient other : others) {
+            for (ItemStack stack : items) {
+                if (other.test(stack)) return true;
+            }
+        }
+        return false;
     }
 
     private static List<HauntingRecipe> collectBellowsHauntingRecipes() {

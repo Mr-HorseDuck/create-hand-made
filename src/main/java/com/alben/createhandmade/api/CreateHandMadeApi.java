@@ -83,7 +83,7 @@ public final class CreateHandMadeApi {
      * {@link #recipesForFiltered}；只想知道"这件物品能不能加工"请用 {@link #findRecipeFor}。</p>
      */
     public static List<Recipe<?>> recipesFor(ToolType tool, Level level) {
-        if (level == null) return List.of();
+        if (tool == null || level == null) return List.of();
         // ★ 返回不可变列表，和 recipesForFiltered / handSawRecipes 保持一致：
         //   以前这里返回可变的 ArrayList，调用方既能改也能传出去，容易踩到"改完影响别人"的坑。
         return List.copyOf(HandMadeRecipePool.getBaseRecipes(tool, level));
@@ -97,6 +97,7 @@ public final class CreateHandMadeApi {
      * 但它仍会完整遍历一遍候选列表，别放在每 tick 的热路径里。</p>
      */
     public static List<Recipe<?>> recipesForFiltered(ToolType tool, Level level) {
+        if (tool == null || level == null) return List.of();
         List<Recipe<?>> base = HandMadeRecipePool.getBaseRecipes(tool, level);
         if (base.isEmpty()) return List.of();
         // applyFilter 已保证返回不可变列表，这里不再 List.copyOf（那会把刚建好的列表
@@ -123,7 +124,7 @@ public final class CreateHandMadeApi {
      */
     @Nullable
     public static Recipe<?> findRecipeFor(ToolType tool, Level level, ItemStack input) {
-        if (level == null || input == null || input.isEmpty()) return null;
+        if (tool == null || level == null || input == null || input.isEmpty()) return null;
 
         // 逐个工具走它自己的查找器：优先级、额外特判、L2 过滤都和游戏内一致
         return switch (tool) {
@@ -364,6 +365,7 @@ public final class CreateHandMadeApi {
      * 改不到手锯自己的缓存（审计 C6；反过来也不能指望改这份列表影响游戏行为）。</p>
      */
     public static List<Recipe<?>> handSawRecipes(Level level, ItemStack input) {
+        if (level == null || input == null || input.isEmpty()) return List.of();
         List<Recipe<?>> internal = HandSawItem.getCuttingRecipes(level, input);
         // 不用 List.copyOf：内部列表允许 null 元素（见 HandSawItem 里的说明）
         return java.util.Collections.unmodifiableList(new java.util.ArrayList<>(internal));

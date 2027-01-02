@@ -171,6 +171,12 @@ public class MortarItem extends Item implements CustomUseEffectsItem {
                     SoundSource.PLAYERS, 0.8f, 2.0f + (level.random.nextFloat() - 0.5f) * 0.2f);
         }
 
+        // funnel：玩家手搓真正出了成品才发（与对外 API tryGrindOnce 的「成功」口径一致：白磨不发）。
+        // 研钵没有方块坐标，pos 用使用者位置；target 为 null（原料在容器里，不是单个栈）。
+        if (produced) {
+            ToolUseEvents.post(ToolType.MORTAR, level, entity.blockPosition(), stack, null);
+        }
+
         MortarContents.clearFromStack(stack);
         stack.removeTagKey(MortarGrindEffects.NBT_SOUND_PLAYED);
 

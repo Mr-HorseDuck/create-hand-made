@@ -60,11 +60,18 @@ public class HandMadeRecipePool {
         invalidateIdCache();
     }
 
+    /** 同步条目前缀：KubeJS 按配方 id 的过滤。 */
+    private static final String KUBE_PREFIX = "kube:";
+    /** 同步条目前缀：KubeJS 按 mod namespace 的过滤。 */
+    private static final String KUBE_MOD_PREFIX = "kubemod:";
+
     /**
-     * 导出数据包层过滤表，格式 {@code "<tool id>|<配方 id>"}。
+     * 导出三张 L2 过滤表（数据包 + KubeJS id + KubeJS mod），只给同步用（见 {@code FilterSyncPacket}）：
+     * 客户端联机时读不到服务端的数据包、也不会跑服务端的 KubeJS 脚本，必须由服务端把表发过去，
+     * 否则 JEI/EMI 会把被屏蔽的配方当成可用。
      *
-     * <p>只给同步用（见 {@code FilterSyncPacket}）：客户端联机时读不到服务端的数据包，
-     * 必须由服务端把这张表发过去，否则 JEI/EMI 会把被屏蔽的配方当成可用。</p>
+     * <p>条目格式：数据包来源 {@code "<tool id>|<配方 id>"}；KubeJS 来源带前缀
+     * {@code "kube:<tool id>|<配方 id>"} / {@code "kubemod:<tool id>|<mod namespace>"}。</p>
      */
     public static List<String> exportFilters() {
         List<String> out = new ArrayList<>();
@@ -75,29 +82,60 @@ public class HandMadeRecipePool {
                 out.add(tool.id + "|" + id);
             }
         });
+        KUBEJS_FILTER_MAP.forEach((tool, ids) -> {
+            if (tool == null || ids == null) return;
+            for (ResourceLocation id : ids) {
+                if (id == null) continue;
+                out.add(KUBE_PREFIX + tool.id + "|" + id);
+            }
+        });
+        KUBEJS_MOD_FILTER_MAP.forEach((tool, mods) -> {
+            if (tool == null || mods == null) return;
+            for (String mod : mods) {
+                if (mod == null || mod.isEmpty()) continue;
+                out.add(KUBE_MOD_PREFIX + tool.id + "|" + mod);
+            }
+        });
         // 排序只为让包体稳定（同一张表每次发出来的字节一样，便于排查）
         out.sort(String::compareTo);
         return List.copyOf(out);
     }
 
     /**
-     * 客户端收到同步后<b>整体替换</b>数据包层过滤表。
+     * 客户端收到同步后<b>整体替换</b>三张 L2 过滤表（数据包 + KubeJS id + KubeJS mod）。
      *
-     * <p>服务端是权威：本地（客户端）本来就不该有自己的数据包过滤，
-     * 所以这里是「清空 + 重建」而不是「累加」。</p>
+     * <p>服务端是权威：本地（客户端）本来就不该有自己的数据包过滤，也跑不了服务端的 KubeJS 过滤事件，
+     * 所以这里是「清空 + 按前缀重建」而不是「累加」。</p>
      */
     public static void importFilters(Collection<String> entries) {
         FILTER_MAP.clear();
+        KUBEJS_FILTER_MAP.clear();
+        KUBEJS_MOD_FILTER_MAP.clear();
         if (entries != null) {
             for (String entry : entries) {
                 if (entry == null) continue;
                 int bar = entry.indexOf('|');
                 if (bar <= 0 || bar == entry.length() - 1) continue;
-                ToolType tool = ToolType.byId(entry.substring(0, bar));
-                if (tool == null) continue;
-                ResourceLocation id = ResourceLocation.tryParse(entry.substring(bar + 1));
-                if (id == null) continue;
-                FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(id);
+                String left = entry.substring(0, bar);
+                String right = entry.substring(bar + 1);
+                if (left.startsWith(KUBE_MOD_PREFIX)) {
+                    ToolType tool = ToolType.byId(left.substring(KUBE_MOD_PREFIX.length()));
+                    if (tool != null) {
+                        KUBEJS_MOD_FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(right);
+                    }
+                } else if (left.startsWith(KUBE_PREFIX)) {
+                    ToolType tool = ToolType.byId(left.substring(KUBE_PREFIX.length()));
+                    ResourceLocation id = ResourceLocation.tryParse(right);
+                    if (tool != null && id != null) {
+                        KUBEJS_FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(id);
+                    }
+                } else {
+                    ToolType tool = ToolType.byId(left);
+                    ResourceLocation id = ResourceLocation.tryParse(right);
+                    if (tool != null && id != null) {
+                        FILTER_MAP.computeIfAbsent(tool, t -> ConcurrentHashMap.newKeySet()).add(id);
+                    }
+                }
             }
         }
         // 过滤结果变了：反查表与上层缓存一起作废

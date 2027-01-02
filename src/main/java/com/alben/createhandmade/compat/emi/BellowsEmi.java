@@ -73,13 +73,18 @@ final class BellowsEmi {
                         : EmiCategories.recipeId(path, index);
                 int arrowX = 30;
                 int outX = EmiLayouts.arrowEnd(arrowX);
+                // ★ 空原料保护（审计 P3 #39，照 HandSawEmi）：没有输入槽就不画箭头，产物列顶到左边
+                net.minecraft.world.item.crafting.Ingredient first = recipe.getIngredients().isEmpty()
+                        ? net.minecraft.world.item.crafting.Ingredient.EMPTY : recipe.getIngredients().get(0);
+                boolean hasInput = !first.isEmpty();
+                int slotX = hasInput ? outX : EmiLayouts.PAD;
                 HandMadeEmiRecipe emi = new HandMadeEmiRecipe(category, id,
-                        Math.max(96, outX + EmiLayouts.SLOT + EmiLayouts.PAD), 44);
-                emi.arrow(arrowX, 12);
-                if (!recipe.getIngredients().isEmpty()) {
-                    emi.input(EmiStacks.ingredient(recipe.getIngredients().get(0)), 8, 8);
+                        Math.max(96, slotX + EmiLayouts.SLOT + EmiLayouts.PAD), 44);
+                if (hasInput) {
+                    emi.arrow(arrowX, 12);
+                    emi.input(EmiStacks.ingredient(first), 8, 8);
                 }
-                emi.output(EmiStacks.item(result), outX, 8);
+                emi.output(EmiStacks.item(result), slotX, 8);
                 registry.addRecipe(emi);
                 index++;
             }

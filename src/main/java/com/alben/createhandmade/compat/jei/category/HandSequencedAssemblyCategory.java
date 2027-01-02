@@ -193,12 +193,8 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
             for (ProcessingOutput output : recipe.resultPool) {
                 tooltip.add(poolLine(output, total));
             }
-            float nothing = 1f - total;
-            if (nothing > 1e-4f) {
-                tooltip.add(Component.translatable("create_hand_made.recipe.assembly.nothing",
-                                Math.round(nothing * 100f))
-                        .withStyle(ChatFormatting.DARK_GRAY));
-            }
+            // ★ 不再显示「什么都不出 N%」：游戏侧 rollResult() 是 nextFloat()*totalWeight 的归一化加权抽取，
+            //   只要 total > 0 就必出一条结果，没有「摇空」分支（审计 P2 #14）。池子为空时这里本来就不画。
         });
 
         for (ProcessingOutput output : recipe.resultPool) {
@@ -393,12 +389,15 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
     // ==================== 小工具 ====================
 
     /**
-     * 产物是否确定：只有一条且概率补满 1。
+     * 产物是否确定：只有一条且<b>归一化后</b>的概率补满 1（{@code chance / totalWeight >= 1}）。
      *
-     * <p>不确定时整体左移 {@code -7} 并画 {@code ?} 底纹，与 Create 的判定口径一致。</p>
+     * <p>与 Create 的 {@code getOutputChance() == 1} 同口径（审计 P2 #14：以前比的是原始权重 ≥ 1，
+     * 单条 chance=0.5 时游戏 100% 出它，JEI 却画 {@code ?}）。</p>
      */
     private static boolean isDeterministic(HandMadeSequencedAssemblyRecipe recipe) {
-        return recipe.resultPool.size() == 1 && recipe.resultPool.get(0).getChance() >= 1f;
+        if (recipe.resultPool.size() != 1) return false;
+        float total = totalWeight(recipe);
+        return total <= 0f || recipe.resultPool.get(0).getChance() / total >= 1f;
     }
 
     private static float totalWeight(HandMadeSequencedAssemblyRecipe recipe) {
@@ -437,7 +436,9 @@ public class HandSequencedAssemblyCategory extends CreateRecipeCategory<HandMade
      */
     private static void addByproductLines(List<Component> tooltip, SequencedRecipe<?> step) {
         List<ProcessingOutput> byproducts = HandMadeAssembly.stepByproducts(step.getRecipe());
-        if (byproducts.size() < 2)
+        // stepByproducts 返回的已经是 results[1..] 的副产物列表；以前用 size() < 2 判断「没有副产物」，
+        // 恰好 1 个副产物的步骤（自带 batch_crafting_1/2 正是如此）整行提示都不显示（审计 P3 #37）。
+        if (byproducts.isEmpty())
             return;
         tooltip.add(Component.translatable("create_hand_made.recipe.assembly.byproducts")
                 .withStyle(ChatFormatting.GRAY));

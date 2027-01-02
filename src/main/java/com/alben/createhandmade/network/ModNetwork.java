@@ -28,7 +28,9 @@ public class ModNetwork {
     //   老客户端不认识这个包，宁可被判为不兼容，也不要收到包后崩在解码阶段。
     // ★ 0.8.2-beta 升到 "4"：新增 FilterSyncPacket（联机时把服务端的 L2 过滤表同步给客户端，
     //   否则客户端读不到服务端数据包，被屏蔽的配方在 JEI/EMI 里照样显示）。
-    private static final String PROTOCOL_VERSION = "4";
+    // ★ 0.8.3-beta 升到 "5"：ConfigSyncPacket 增带 bellows_type_overrides 列表（P2 #21）、
+    //   FilterSyncPacket 增带 KubeJS 来源的过滤条目（P2 #8）——包体格式变了，与 0.8.1.1 及更早不互通。
+    private static final String PROTOCOL_VERSION = "5";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(CreateHandMade.MODID, "main"),
@@ -126,13 +128,34 @@ public class ModNetwork {
     /** 把当前 SERVER 配置里的工具时间参数推给某个玩家（登录时调用）。 */
     public static void sendConfigSync(ServerPlayer player) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                new ConfigSyncPacket(SyncedServerConfig.capture()));
+                new ConfigSyncPacket(SyncedServerConfig.capture(), SyncedServerConfig.captureOverrides()));
     }
 
     /** 把服务端的 L2 过滤表推给某个玩家（登录 / 配方重载时调用）。 */
     public static void sendFilterSync(ServerPlayer player) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                 new FilterSyncPacket(com.alben.createhandmade.recipe.HandMadeRecipePool.exportFilters()));
+    }
+
+    /**
+     * 只把 L2 过滤表（数据包 + KubeJS 来源）广播给所有在线玩家。
+     *
+     * <p>KubeJS 服务端脚本重载后调用：KubeJS 过滤表在服务端脚本里声明，重载后表会变，
+     * 不补发的话联机客户端 JEI/EMI 还按旧表显示（审计 P2 #8）。</p>
+     */
+    public static void broadcastFilterSync() {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) return;
+        Runnable task = () -> {
+            if (server.isStopped() || server.getPlayerList().getPlayers().isEmpty()) return;
+            CHANNEL.send(PacketDistributor.ALL.noArg(),
+                    new FilterSyncPacket(com.alben.createhandmade.recipe.HandMadeRecipePool.exportFilters()));
+        };
+        if (server.isSameThread()) {
+            task.run();
+        } else {
+            server.execute(task);
+        }
     }
 
     /**
@@ -160,7 +183,7 @@ public class ModNetwork {
     private static void broadcastConfigSyncNow(MinecraftServer server) {
         if (server.isStopped() || server.getPlayerList().getPlayers().isEmpty()) return;
         CHANNEL.send(PacketDistributor.ALL.noArg(),
-                new ConfigSyncPacket(SyncedServerConfig.capture()));
+                new ConfigSyncPacket(SyncedServerConfig.capture(), SyncedServerConfig.captureOverrides()));
         // 配方重载同时会重建 L2 过滤表，一起推过去（客户端没有服务端数据包，只能靠这个）
         CHANNEL.send(PacketDistributor.ALL.noArg(),
                 new FilterSyncPacket(com.alben.createhandmade.recipe.HandMadeRecipePool.exportFilters()));

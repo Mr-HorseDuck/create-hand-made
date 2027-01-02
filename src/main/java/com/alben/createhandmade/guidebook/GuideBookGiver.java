@@ -2,6 +2,7 @@ package com.alben.createhandmade.guidebook;
 
 import com.alben.createhandmade.Config;
 import com.alben.createhandmade.CreateHandMade;
+import com.alben.createhandmade.config.SyncedServerConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,8 +59,6 @@ public final class GuideBookGiver {
     private static boolean loggedSource;
     /** 只为日志：「没装 Patchouli 所以不送」只提醒一次，免得每次登录刷屏。 */
     private static boolean loggedMissingPatchouli;
-    /** 只为日志：「配置里关掉了赠送」只提醒一次。 */
-    private static boolean loggedDisabled;
 
     private GuideBookGiver() {}
 
@@ -118,11 +117,11 @@ public final class GuideBookGiver {
             return false;
         }
         if (!force && !Config.INSTANCE.giveGuideBookOnFirstJoin.get()) {
-            if (!loggedDisabled) {
-                loggedDisabled = true;
-                CreateHandMade.LOGGER.info(
-                        "[HandMade] 配置 guidebook.give_on_first_join = false，首登不再赠送手册");
-            }
+            // 每次被开关拦下都记一行：以后若再出现「关了却好像还在送」，日志里能直接看出
+            // 到底是这里拦下的，还是那次登录压根没走到这里（没装 Patchouli / 标记已在）
+            CreateHandMade.LOGGER.info(
+                    "[HandMade] 配置 guidebook.give_on_first_join = false，跳过赠送（{}）",
+                    player.getGameProfile().getName());
             return false;
         }
 
@@ -149,6 +148,23 @@ public final class GuideBookGiver {
         CreateHandMade.LOGGER.info("[HandMade] 已向 {} 赠送手册《{}》",
                 player.getGameProfile().getName(), BOOK_ID);
         return true;
+    }
+
+    // ==================== 开关 ====================
+
+    /**
+     * 创造模式物品栏里要不要列出手册。
+     *
+     * <p>和首登赠送共用同一个开关 {@code guidebook.give_on_first_join}：关了就是「不给」——
+     * 既不往背包里发，创造栏末尾也不再摆那一本。创造栏内容由原版懒构建并缓存，开关切换后
+     * 由配置界面负责触发重建（{@code ConfigScreens#refreshCreativeTabs}）。</p>
+     *
+     * <p>远程客户端读不到 SERVER 配置，改看 {@code ConfigSyncPacket} 同步下来的同一开关值
+     * （槽 18；未同步时按「列出来」处理，与服务端默认值一致）。单人时本机 SERVER 配置已加载，
+     * 直接读真值，改完开关立刻生效（审计 P3 #27）。</p>
+     */
+    public static boolean isListedInCreativeTab() {
+        return SyncedServerConfig.isGuidebookListedInCreativeTab();
     }
 
     // ==================== 造书 ====================

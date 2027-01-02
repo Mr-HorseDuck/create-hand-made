@@ -123,6 +123,14 @@ public class HandMadeAssemblySubCategory extends SequencedAssemblySubCategory {
                         Component.translatable("create_hand_made.recipe.assembly.chance",
                                         Math.round(first.getChance() * 100f))
                                 .withStyle(ChatFormatting.GOLD)));
+        // 第 2 个及之后的副产物没有槽位可画（列宽只放得下一个）：注册成隐藏产物，
+        // 让 JEI 的「用途查询」照样能反查到这一步（审计 P3 #37）
+        for (int i = 1; i < byproducts.size(); i++) {
+            ItemStack extra = byproducts.get(i).getStack();
+            if (!extra.isEmpty()) {
+                builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStack(extra);
+            }
+        }
     }
 
     @Override

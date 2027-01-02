@@ -93,6 +93,16 @@ public class InfusionGunItem extends Item {
     private static final int FLUID_BLOCK_AMOUNT = 1000;
     private static final float FILL_SOUND_VOLUME = 0.7f;
 
+    /**
+     * 「一个流体方块」的当量（mB）：容量不足 1000 时按容量算。
+     *
+     * <p>以前放 / 吸源方块三处固定拿 1000 比较与扣量，{@code capacity} 配到 1000 以下
+     * （配置范围 100..8000）时永远凑不够 → 两个功能静默永久失效（审计 P3 #46）。</p>
+     */
+    private static int fluidBlockAmount() {
+        return Math.min(FLUID_BLOCK_AMOUNT, Math.max(0, InfusionGunContents.capacity()));
+    }
+
     private static final Map<UUID, PressInfo> PRESSING = new HashMap<>();
     private static final Map<UUID, Integer> PENDING_EXTRACT = new HashMap<>();
     private static final Map<UUID, Boolean> EXTRACT_DAMAGED = new HashMap<>();
@@ -162,7 +172,7 @@ public class InfusionGunItem extends Item {
             return true;
         }
 
-        if (!contents.isEmpty() && contents.amount() >= FLUID_BLOCK_AMOUNT) {
+        if (!contents.isEmpty() && contents.amount() >= fluidBlockAmount()) {
             if (canReplaceWithSource(level.getBlockState(pos.relative(face)))) return true;
         }
 
@@ -312,7 +322,10 @@ public class InfusionGunItem extends Item {
             if (usedTicks >= FLUID_BLOCK_PICKUP_TICKS
                     && !PICKUP_TRIGGERED.contains(player.getUUID())) {
                 if (tryPickupFluidBlock(level, info.pos(), player, stack)) {
-                    PICKUP_TRIGGERED.add(player.getUUID());
+                    // 枪若在这一下里被用坏，damageGun 已清空全部长按状态（P3 #45）：别再写回去
+                    if (!stack.isEmpty()) {
+                        PICKUP_TRIGGERED.add(player.getUUID());
+                    }
                 }
             }
         }
@@ -362,7 +375,7 @@ public class InfusionGunItem extends Item {
     private static boolean tryPlaceFluidBlock(Level level, BlockPos pos, Direction face,
                                               Player player, ItemStack gun) {
         InfusionGunContents contents = getContents(gun);
-        if (contents.isEmpty() || contents.fluid().getAmount() < FLUID_BLOCK_AMOUNT) return false;
+        if (contents.isEmpty() || contents.fluid().getAmount() < fluidBlockAmount()) return false;
 
         BlockPos target = pos.relative(face);
         BlockState targetState = level.getBlockState(target);
@@ -387,7 +400,7 @@ public class InfusionGunItem extends Item {
         }
 
         level.setBlockAndUpdate(target, hookedState);
-        setContents(gun, contents.withDrain(FLUID_BLOCK_AMOUNT));
+        setContents(gun, contents.withDrain(fluidBlockAmount()));
         damageGun(gun, player);
 
         level.playSound(null, target, FluidHelper.getEmptySound(fluid),
@@ -401,7 +414,15 @@ public class InfusionGunItem extends Item {
         if (source.isEmpty()) return false;
 
         InfusionGunContents contents = getContents(gun);
-        if (contents.remaining() < FLUID_BLOCK_AMOUNT) return false;
+        if (contents.remaining() < fluidBlockAmount()) return false;
+
+        // ★ 枪里已有异种流体时 withFill 会原样返回（不混装，连同 NBT tag 不同也算异种）：
+        //   必须先判「装得进去」再拆方块，否则方块被置空、流体一滴没进枪，等于凭空删水（审计 P2 #25）
+        if (!contents.fluid().isEmpty() && !FluidStack.areFluidStackTagsEqual(contents.fluid(), source)) {
+            return false;
+        }
+        InfusionGunContents filled = contents.withFill(source);
+        if (filled.amount() <= contents.amount()) return false;
 
         // ★ 保护校验：吸取等于"把别人的方块拆了"，同样要过 mayInteract
         if (!player.mayInteract(level, pos)) {
@@ -410,7 +431,7 @@ public class InfusionGunItem extends Item {
         }
 
         level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-        setContents(gun, contents.withFill(source));
+        setContents(gun, filled);
         damageGun(gun, player);
 
         level.playSound(null, pos, FluidHelper.getFillSound(source),
@@ -492,8 +513,10 @@ public class InfusionGunItem extends Item {
         setContents(gun, contents.withFill(actual));
 
         if (!EXTRACT_DAMAGED.getOrDefault(entity.getUUID(), false)) {
-            damageGun(gun, entity);
+            // ★ 先记标记再扣耐久：damageGun 若把枪打坏会 clearPlayerState()（P3 #45），
+            //   顺序反了会把 EXTRACT_DAMAGED=true 又写回表里，残留到下一次
             EXTRACT_DAMAGED.put(entity.getUUID(), true);
+            damageGun(gun, entity);
         }
 
         if (level.getGameTime() % 10 == 0) {
@@ -758,6 +781,12 @@ public class InfusionGunItem extends Item {
      */
     public static void damageGun(ItemStack gun, LivingEntity entity) {
         com.alben.createhandmade.api.ToolDamage.breakTool(gun, entity);
+        // ★ 枪在长按途中被用坏（耐久归零）时，原版不会再调 releaseUsing（useItem 已空）→
+        //   PRESSING / PENDING_EXTRACT / EXTRACT_DAMAGED / PICKUP_TRIGGERED 会残留到下一次按放
+        //   （新枪首次抽取免耐久、残留额度跨次结清、吸取白等一次；审计 P3 #45）。耐久归零就顺手清掉。
+        if (gun.isEmpty() && entity != null) {
+            clearPlayerState(entity.getUUID());
+        }
     }
 
     // ================= 判定 =================
@@ -766,6 +795,14 @@ public class InfusionGunItem extends Item {
         TransportedItemStackHandlerBehaviour handler =
                 BlockEntityBehaviour.get(level, pos, TransportedItemStackHandlerBehaviour.TYPE);
         if (handler == null) return false;
+
+        if (level.isClientSide) {
+            // ★ 客户端不做配方扫描（审计 P2 #26）：canInteractAt 在客户端每次右键都会被调，完整走一遍
+            //   findFillingRecipe 会把各个配方桶全表拷一遍再逐条匹配（onRightClickBlock 与 use 各一次）。
+            //   客户端只需要一个与服务端基本一致的「能不能交互」预测：目标带装物品行为且枪里有液即可；
+            //   真正的配方判定由服务端 use() 再做一次。
+            return !contents.isEmpty();
+        }
 
         boolean[] found = {false};
         handler.handleProcessingOnAllItems(item -> {

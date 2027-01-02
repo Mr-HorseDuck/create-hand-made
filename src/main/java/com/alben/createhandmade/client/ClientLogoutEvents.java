@@ -28,5 +28,9 @@ public final class ClientLogoutEvents {
         HandSawItem.clearClientState();
         StirringStaffItem.clearClientState();
         PressHammerItem.clearClientState();
+        // 退出世界后丢掉对旧 RecipeManager 的强引用缓存（审计 P3 #47）
+        com.alben.createhandmade.item.ToolRecipeCache.clear();
+        com.alben.createhandmade.item.CraftingGloveItem.clearCandidateCache();
+        com.alben.createhandmade.item.PointerItem.clearRecipeMemo();
     }
 }

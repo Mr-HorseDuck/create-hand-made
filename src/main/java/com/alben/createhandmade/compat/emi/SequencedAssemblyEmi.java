@@ -37,7 +37,10 @@ final class SequencedAssemblyEmi {
                 continue;
             }
 
-            List<Ingredient> inputs = new ArrayList<>(recipe.getIngredients());
+            // ★ 起始原料只能从 getIngredient() 取：SequencedAssemblyRecipe 没有覆写 getIngredients()，
+            //   默认实现恒为空表（审计 P2 #16）—— 以前这一页永远缺起始物品
+            List<Ingredient> inputs = new ArrayList<>();
+            inputs.add(recipe.getIngredient());
             List<Ingredient> extra = new ArrayList<>();
             recipe.addAdditionalIngredientsAndMachines(extra);
             inputs.addAll(extra);
@@ -66,8 +69,14 @@ final class SequencedAssemblyEmi {
                         EmiLayouts.PAD + (i % cols) * EmiLayouts.SLOT,
                         EmiLayouts.PAD + (i / cols) * EmiLayouts.SLOT);
             }
+            // ★ resultPool 的 chance 是权重，不是 0..1 概率：EMI 的 setChance 会直接画成百分比，
+            //   所以先按总权重归一化（审计 P2 #17，与 JEI 侧 poolLine 同口径）
+            float totalWeight = 0f;
+            for (ProcessingOutput output : outputs) {
+                totalWeight += output.getChance();
+            }
             for (int i = 0; i < outputs.size(); i++) {
-                emi.output(EmiStacks.output(outputs.get(i)),
+                emi.output(EmiStacks.weightedOutput(outputs.get(i), totalWeight),
                         outX + (i % outCols) * EmiLayouts.SLOT,
                         EmiLayouts.PAD + (i / outCols) * EmiLayouts.SLOT);
             }

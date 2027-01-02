@@ -58,6 +58,23 @@ public final class EmiStacks {
         return stack;
     }
 
+    /**
+     * 权重表里的产物（序列组装 resultPool）：{@code chance} 是权重而不是 0..1 概率，
+     * 先按总权重归一化再交给 EMI 画百分比（审计 P2 #17）。空栈返回共享 EMPTY，不 setChance。
+     */
+    public static EmiStack weightedOutput(ProcessingOutput output, float totalWeight) {
+        ItemStack result = output.getStack();
+        if (result == null || result.isEmpty()) {
+            return EmiStack.EMPTY;
+        }
+        EmiStack stack = EmiStack.of(result);
+        float normalized = totalWeight <= 0f ? 1f : output.getChance() / totalWeight;
+        if (normalized < 1.0F) {
+            stack.setChance(normalized);
+        }
+        return stack;
+    }
+
     public static EmiStack fluid(FluidStack fluid) {
         CompoundTag tag = fluid.hasTag() ? fluid.getTag() : null;
         return EmiStack.of(fluid.getFluid(), tag, fluid.getAmount());

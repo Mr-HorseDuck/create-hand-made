@@ -128,7 +128,15 @@ final class EmiLayouts {
         HeatCondition heat = heatOf(recipe);
         int extras = extraHeight + (heat == HeatCondition.NONE ? 0 : HEAT_ROW_H);
 
-        HandMadeEmiRecipe emi = new HandMadeEmiRecipe(category, id, geom.width(),
+        // ★ 加热标签画在火盆槽右边（x = PAD + SLOT + 2）：窄版式（1 进 1 出 → 86px 宽）下英文
+        //   "Super-Heated" 约 62px 会超出画布右缘（审计 P3 #40）。按标签实际宽度把画布加宽。
+        int width = geom.width();
+        if (heat != HeatCondition.NONE) {
+            int labelWidth = net.minecraft.client.Minecraft.getInstance().font.width(heatLabel(heat));
+            width = Math.max(width, PAD + SLOT + 2 + labelWidth + PAD);
+        }
+
+        HandMadeEmiRecipe emi = new HandMadeEmiRecipe(category, id, width,
                 Math.max(geom.height() + extras, 44));
         emi.arrow(geom.arrowX(), geom.arrowY());
 

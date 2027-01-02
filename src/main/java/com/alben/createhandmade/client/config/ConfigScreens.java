@@ -8,8 +8,11 @@ import com.alben.createhandmade.config.SyncedServerConfig;
 import com.alben.createhandmade.network.ModNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.item.CreativeModeTabs;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -152,58 +155,111 @@ public final class ConfigScreens {
     // ==================== 选项构造 ====================
 
     /**
-     * 选项的读值统一走这里：{@code value.get()} 在对应 toml 还没加载时会抛
-     * {@code IllegalStateException("Cannot get config value before config is loaded.")}。
-     * 典型场景是多人游戏：客户端根本不加载 SERVER 文件（那是服务端独有的），
-     * 而界面照样要渲染这一页 —— 以前一进配置界面就崩。
-     * 读不到时回落到 {@code mirror}（服务端同步镜像或默认值）。
+     * 选项的读值统一走这里。
+     *
+     * <p>★ {@code ForgeConfigSpec.ConfigValue#get()} 在配置还没加载时<b>正式版不会抛异常，而是静默
+     * 返回 define() 里的默认值</b>（只有开发环境才抛 {@code IllegalStateException}）。多人游戏里
+     * 客户端根本不加载 SERVER 文件，所以带「服务端同步镜像」的那两个重载必须<b>先显式判
+     * {@code Config.SPEC.isLoaded()}</b>——未加载直接用镜像（{@code SyncedServerConfig} 同步下来的
+     * 服务端值），已加载才读真正加载的值。否则正式包里 try/catch 永远走不到镜像，只读页显示的是默认值。</p>
+     *
+     * <p>3 参版本给「本机已加载的配置项」（COMMON / CLIENT，以及没有镜像的 SERVER 数值项）用：
+     * 读不到就回落默认值（与正式版未加载时 get() 的返回值一致）。</p>
      */
     private static ConfigOption.Bool bool(String path, boolean defaultValue,
                                           net.minecraftforge.common.ForgeConfigSpec.BooleanValue value) {
-        return bool(path, defaultValue, value, () -> defaultValue);
-    }
-
-    private static ConfigOption.Bool bool(String path, boolean defaultValue,
-                                          net.minecraftforge.common.ForgeConfigSpec.BooleanValue value,
-                                          java.util.function.BooleanSupplier mirror) {
         return new ConfigOption.Bool(label(path), tooltip(path), defaultValue,
                 () -> {
                     try {
                         return value.get();
                     } catch (Throwable t) {
+                        CreateHandMade.LOGGER.warn("[HandMade] 读取配置项 {} 失败，回落默认值", path, t);
+                        return defaultValue;
+                    }
+                },
+                v -> {
+                    try {
+                        value.set(v);
+                    } catch (Throwable t) {
+                        // 文件未加载（多人客户端只读页）时写不进去——记一行，别再静默吞掉
+                        CreateHandMade.LOGGER.warn(
+                                "[HandMade] 写入配置项 {} 失败（配置未加载？）", path, t);
+                    }
+                });
+    }
+
+    /** SERVER 配置项（带服务端同步镜像）：未加载时不能用 value.get() 的默认值，必须走镜像。 */
+    private static ConfigOption.Bool bool(String path, boolean defaultValue,
+                                          net.minecraftforge.common.ForgeConfigSpec.BooleanValue value,
+                                          java.util.function.BooleanSupplier mirror) {
+        return new ConfigOption.Bool(label(path), tooltip(path), defaultValue,
+                () -> {
+                    if (!Config.SPEC.isLoaded()) {
+                        return mirror.getAsBoolean();
+                    }
+                    try {
+                        return value.get();
+                    } catch (Throwable t) {
+                        CreateHandMade.LOGGER.warn("[HandMade] 读取配置项 {} 失败，回落到同步镜像", path, t);
                         return mirror.getAsBoolean();
                     }
                 },
                 v -> {
                     try {
                         value.set(v);
-                    } catch (Throwable ignored) {
-                        // 文件未加载（多人客户端）：只读页，改了也没地方存，直接忽略
+                    } catch (Throwable t) {
+                        // 文件未加载（多人客户端只读页）时写不进去——记一行，别再静默吞掉
+                        CreateHandMade.LOGGER.warn(
+                                "[HandMade] 写入配置项 {} 失败（配置未加载？）", path, t);
                     }
                 });
     }
 
     private static ConfigOption.Int integer(String path, int min, int max, int defaultValue,
                                             net.minecraftforge.common.ForgeConfigSpec.IntValue value) {
-        return integer(path, min, max, defaultValue, value, () -> defaultValue);
-    }
-
-    private static ConfigOption.Int integer(String path, int min, int max, int defaultValue,
-                                            net.minecraftforge.common.ForgeConfigSpec.IntValue value,
-                                            java.util.function.IntSupplier mirror) {
         return new ConfigOption.Int(label(path), tooltip(path), min, max, defaultValue,
                 () -> {
                     try {
                         return value.get();
                     } catch (Throwable t) {
+                        CreateHandMade.LOGGER.warn("[HandMade] 读取配置项 {} 失败，回落默认值", path, t);
+                        return defaultValue;
+                    }
+                },
+                v -> {
+                    try {
+                        value.set(v);
+                    } catch (Throwable t) {
+                        // 同上：写不进去要留痕
+                        CreateHandMade.LOGGER.warn(
+                                "[HandMade] 写入配置项 {} 失败（配置未加载？）", path, t);
+                    }
+                });
+    }
+
+    /** SERVER 配置项（带服务端同步镜像）：未加载时读镜像，而不是 value.get() 的默认值。 */
+    private static ConfigOption.Int integer(String path, int min, int max, int defaultValue,
+                                            net.minecraftforge.common.ForgeConfigSpec.IntValue value,
+                                            java.util.function.IntSupplier mirror) {
+        return new ConfigOption.Int(label(path), tooltip(path), min, max, defaultValue,
+                () -> {
+                    if (!Config.SPEC.isLoaded()) {
+                        return mirror.getAsInt();
+                    }
+                    try {
+                        return value.get();
+                    } catch (Throwable t) {
+                        CreateHandMade.LOGGER.warn("[HandMade] 读取配置项 {} 失败，回落到同步镜像", path, t);
                         return mirror.getAsInt();
                     }
                 },
                 v -> {
                     try {
                         value.set(v);
-                    } catch (Throwable ignored) {
-                        // 同上
+                    } catch (Throwable t) {
+                        // 同上：写不进去要留痕
+                        CreateHandMade.LOGGER.warn(
+                                "[HandMade] 写入配置项 {} 失败（配置未加载？）", path, t);
                     }
                 });
     }
@@ -238,21 +294,6 @@ public final class ConfigScreens {
      */
     private static void saveAll() {
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
-        boolean singleplayer = server != null;
-
-        // ★ 主配置 / COMMON 配置：只有在单人存档里才加载过，多人游戏里客户端不该去写它们
-        if (singleplayer) {
-            try {
-                Config.SPEC.save();
-            } catch (Throwable t) {
-                CreateHandMade.LOGGER.error("[HandMade] 保存主配置失败", t);
-            }
-            try {
-                CommonConfig.SPEC.save();
-            } catch (Throwable t) {
-                CreateHandMade.LOGGER.error("[HandMade] 保存公共配置失败", t);
-            }
-        }
 
         // ★ 客户端配置（JEI / EMI 开关）永远可写：多人游戏里也管用
         try {
@@ -262,7 +303,67 @@ public final class ConfigScreens {
         }
 
         if (server != null) {
-            server.execute(ModNetwork::broadcastConfigSync);
+            // ★ 单人：SERVER（主配置）与 COMMON（禁用分区）是集成服务端线程在读的配置，
+            //   落盘 + 广播一起丢回服务端线程 —— 避免渲染线程与集成服务端并发读写同一份
+            //   ForgeConfigSpec / toml（审计 P3 #33）。服务端线程拒绝（存档正在关）时退回本线程写。
+            try {
+                server.execute(() -> {
+                    saveServerSideConfigs();
+                    ModNetwork.broadcastConfigSync();
+                });
+            } catch (java.util.concurrent.RejectedExecutionException e) {
+                saveServerSideConfigs();
+            }
+        } else {
+            // 多人 / 标题界面：没有集成服务端，COMMON 是本机文件（禁用分区页在多人下也可编辑），照样写回；
+            // SERVER 归服务端管，客户端不写
+            saveCommonConfig();
+        }
+        // 创造栏内容是按配置懒构建的（手册摆不摆看 give_on_first_join），改完开关要让它重建
+        refreshCreativeTabs();
+    }
+
+    /** 单人时在集成服务端线程落盘：主配置（SERVER）+ 公共配置（COMMON）。 */
+    private static void saveServerSideConfigs() {
+        try {
+            Config.SPEC.save();
+        } catch (Throwable t) {
+            CreateHandMade.LOGGER.error("[HandMade] 保存主配置失败", t);
+        }
+        saveCommonConfig();
+    }
+
+    private static void saveCommonConfig() {
+        try {
+            CommonConfig.SPEC.save();
+        } catch (Throwable t) {
+            CreateHandMade.LOGGER.error("[HandMade] 保存公共配置失败", t);
+        }
+    }
+
+    /**
+     * 按当前配置重建创造模式物品栏的内容。
+     *
+     * <p>原版 {@code CreativeModeTabs} 只在它的参数（特性开关、操作员权限、注册表）变化时才重建
+     * 创造栏内容（{@code tryRebuildTabContents} 发现参数和上次一样会直接返回 {@code false}）；
+     * 配置值不在这些参数里，所以改完开关得主动催一次：先按「无操作员权限」这组参数试，没重建就
+     * 把权限位翻一下强制重建，再用同一组参数收尾。收尾用 {@code false} 是安全的——真正的操作员
+     * 玩家打开创造栏时，原版拿它自己算出的参数（可能为 {@code true}）一来就对不上，会自行再重建一次。</p>
+     */
+    public static void refreshCreativeTabs() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null) {
+            return;
+        }
+        try {
+            FeatureFlagSet features = minecraft.level.enabledFeatures();
+            HolderLookup.Provider registries = minecraft.level.registryAccess();
+            if (!CreativeModeTabs.tryRebuildTabContents(features, false, registries)) {
+                CreativeModeTabs.tryRebuildTabContents(features, true, registries);
+                CreativeModeTabs.tryRebuildTabContents(features, false, registries);
+            }
+        } catch (Throwable t) {
+            CreateHandMade.LOGGER.warn("[HandMade] 刷新创造模式物品栏失败", t);
         }
     }
 }

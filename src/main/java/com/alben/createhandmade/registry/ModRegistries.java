@@ -3,6 +3,7 @@ package com.alben.createhandmade.registry;
 import com.alben.createhandmade.CreateHandMade;
 import com.alben.createhandmade.enchantment.BatchCrafting;
 import com.alben.createhandmade.enchantment.BatchCraftingLootModifier;
+import com.alben.createhandmade.guidebook.GuideBookGiver;
 import com.alben.createhandmade.item.BellowsItem;
 import com.alben.createhandmade.item.CraftingGloveItem;
 import com.alben.createhandmade.item.CrusherMortarItem;
@@ -106,6 +107,7 @@ public final class ModRegistries {
                                 || item instanceof PointerItem
                                 || item instanceof StirringStaffItem
                                 || item instanceof InfusionGunItem
+                                || item instanceof CraftingGloveItem
                 );
 
         private EnchantmentCategories() {}
@@ -132,6 +134,16 @@ public final class ModRegistries {
                             output.accept(ModItems.BELLOWS.get());
                             output.accept(ModItems.HAND_SAW.get());
                             output.accept(ModItems.CRAFTING_GLOVE.get());
+
+                            // 手册：直接摆 Patchouli 的那本（带 patchouli:book NBT）；
+                            // 没装 Patchouli 时 createBook() 返回空栈，跳过即可。
+                            // 摆不摆跟着「首次进世界赠送」开关走：关了就不「给」，创造栏也不摆
+                            if (GuideBookGiver.isListedInCreativeTab()) {
+                                ItemStack handbook = GuideBookGiver.createBook();
+                                if (!handbook.isEmpty()) {
+                                    output.accept(handbook);
+                                }
+                            }
 
                             // 批量加工附魔书：三个等级各摆一本，方便整合包与测试取用
                             Enchantment batch = Enchantments.BATCH_CRAFTING.get();

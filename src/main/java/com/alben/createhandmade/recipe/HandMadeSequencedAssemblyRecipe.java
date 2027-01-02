@@ -244,15 +244,28 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
 
     // ==================== 步进逻辑（父类里都是 private，这里重新实现） ====================
 
-    /** 当前进度（0 起）。没有 NBT 即第 0 步。 */
+    /**
+     * 当前进度（0 起）。没有 NBT 即第 0 步。
+     *
+     * <p>钳位范围是「总步数 − 1」，总步数 = {@code sequence.size() × loops} —— 不是
+     * {@code sequence.size() − 1}：{@code advance} 拿这个值做收尾判定
+     * {@code (step + 1) / size >= loops}，钳到每圈末尾会让 {@code loops > 1} 的配方
+     * 永远收不了尾（Step 写到 size 后被钳回 size-1，再写回 size，死循环在过渡物品上）。</p>
+     *
+     * <p>钳位只为挡住 /give 手改的 NBT、或配方改过 steps/loops 之后的旧物品（审计 R8）；
+     * {@link #getNextStep} 再用 {@code % sequence.size()} 取这一圈对应的步骤。</p>
+     */
     public int getStepFor(ItemStack input) {
         if (!input.hasTag() || !input.getTag().contains(NBT_ASSEMBLY)) {
             return 0;
         }
         int step = input.getTag().getCompound(NBT_ASSEMBLY).getInt("Step");
-        // 钳位：/give 手改的 NBT、或者配方改过步骤数之后的旧物品，Step 可能是负数或超出步骤数，
-        // 直接拿去 getSequence().get(step) 就是一次 IndexOutOfBounds（审计 R8）。
-        int max = Math.max(0, getSequence().size() - 1);
+        int size = getSequence().size();
+        if (size <= 0) {
+            return 0;
+        }
+        long total = (long) size * Math.max(1, getLoops());
+        int max = (int) Math.max(0L, Math.min(total, Integer.MAX_VALUE) - 1L);
         return Math.min(Math.max(0, step), max);
     }
 
@@ -343,19 +356,47 @@ public class HandMadeSequencedAssemblyRecipe extends SequencedAssemblyRecipe {
             return Optional.empty();
         }
 
-        // 「强制下一产物」是一次性的：被 rollResults 取走的同时立刻自清。
-        // 之前只挂不清，Create 的 rollResults 读 forcedResult 后不重置，于是这份残值
-        // 会留在**共享的**步骤配方实例上；任何别的路径（候选匹配里的 rollResults、
-        // 只看 fan_type 的只读查询）再滚这条配方，就会拿到上一步的过渡物品。
-        // ★ 这一步不能进缓存：supplier 捕获的是「这一次的物品」，而缓存是跨物品复用的。
+        attachForcedResult(hit, item);
+        return Optional.of(recipeClass.cast(hit.step()));
+    }
+
+    /**
+     * 给共享的步骤配方挂上「强制下一产物 = 从 {@code input} 推进一步」。
+     *
+     * <p>supplier <b>不自动清空</b>：同一件输入的同一轮加工会连着 roll 多次 —— 手锯批量逐份摇、
+     * 过滤器预摇 + 正式摇、研钵/碾钵批量循环、灌注枪逐份注入 —— 每一次都得拿到推进后的产物。
+     * 取一次就自清的话，第二份起退回步骤 JSON 的 {@code results[0]}（未推进的过渡物品）。
+     * 不再需要这份 forced 结果时，由下一次 {@link #getStepRecipe} 覆盖，或调用方显式
+     * {@code enforceNextResult(null)} 撤销（见 {@code BellowsItem.stepFanTypeOf}）。</p>
+     *
+     * <p>捕获的是 {@code input} 的副本：调用方随后可能 shrink 掉原料栈本身。</p>
+     */
+    private static void attachForcedResult(StepHit hit, ItemStack input) {
         ProcessingRecipe<?> step = hit.step();
         HandMadeSequencedAssemblyRecipe owner = hit.recipe();
-        step.enforceNextResult(() -> {
-            ItemStack advanced = owner.advance(item);
-            step.enforceNextResult(null);
-            return advanced;
-        });
-        return Optional.of(recipeClass.cast(step));
+        ItemStack snapshot = input.copy();
+        step.enforceNextResult(() -> owner.advance(snapshot));
+    }
+
+    /**
+     * 给「从缓存里取出的步骤配方」重新挂上强制产物（手锯 {@code CUTTING_CACHE} 的命中路径用）。
+     *
+     * <p>forced 结果是按当前输入物品的 Step 现算的，而缓存里存的是共享的步骤实例；
+     * 缓存命中时不会走 {@link #getStepRecipe}，所以这里按当前输入补挂一次。</p>
+     */
+    public static void rearmStepRecipes(Level level, ItemStack item, List<Recipe<?>> cached) {
+        if (HandMadeRecipePool.isL3RecipesDisabled()) {
+            return;
+        }
+        for (Recipe<?> r : cached) {
+            if (!(r instanceof HandMadeAssemblyStep) || !(r instanceof ProcessingRecipe<?> step)) {
+                continue;
+            }
+            StepHit hit = lookupStep(level, item, step.getClass()).orElse(null);
+            if (hit != null && hit.step() == step) {
+                attachForcedResult(hit, item);
+            }
+        }
     }
 
     // ==================== 查询缓存（审计 R5） ====================

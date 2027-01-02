@@ -79,6 +79,20 @@ public class HandMadeToolRecipeSerializer
                     "Filling L3 recipe '" + id + "' must declare at least one fluid ingredient");
         }
 
+        // ★ 物品输入的下限：Create 的 ProcessingRecipe#validate 只查上限。家族类的 matches() 直接取
+        //   ingredients[0]（指杆还要 get(1) 当手持物），写少了能在加载期通过，运行时却抛
+        //   IndexOutOfBounds / IllegalStateException，还会打断该工具整条 L3 查询。这里加载期就拒绝。
+        int itemInputs = recipe.getIngredients().size();
+        if (tool == ToolType.POINTER && itemInputs < 2) {
+            throw new IllegalArgumentException("Item Application L3 recipe '" + id
+                    + "' (tool pointer) must declare at least 2 item ingredients (target + held item)");
+        }
+        if ((tool == ToolType.HAND_SAW || tool == ToolType.PRESS_HAMMER_DEPOT || tool == ToolType.INFUSION_GUN)
+                && itemInputs < 1) {
+            throw new IllegalArgumentException("Tool recipe '" + id + "' (tool " + tool.id
+                    + ") must declare at least one item ingredient");
+        }
+
         return recipe;
     }
 

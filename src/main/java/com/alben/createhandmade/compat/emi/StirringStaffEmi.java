@@ -40,7 +40,10 @@ final class StirringStaffEmi {
             if (!HandMadeRecipePool.isAvailable(ToolType.STIRRING_STAFF, level, recipe)) {
                 continue;
             }
-            if (!(recipe instanceof BasinRecipe basin) || basin.getRollableResults().isEmpty()) {
+            // ★ 纯流体产物（无物品结果）的工作盆配方也要画：withFluids=true 的版式本来就画流体产物，
+            //   只看 getRollableResults() 会把它们整条丢掉（审计 P2 #18）
+            if (!(recipe instanceof BasinRecipe basin)
+                    || (basin.getRollableResults().isEmpty() && basin.getFluidResults().isEmpty())) {
                 continue;
             }
             ResourceLocation id = recipe.getId() != null
@@ -96,7 +99,9 @@ final class StirringStaffEmi {
         }
         int index = 0;
         for (BasinRecipe recipe : PotionMixingRecipes.ALL) {
-            if (recipe.getRollableResults().isEmpty()) {
+            // PotionMixingRecipes 的配方全是「纯流体产物」（.output(FluidStack)），物品结果恒为空；
+            // 只看 getRollableResults() 会把整页跳过。物品结果与流体结果都为空才跳过。
+            if (recipe.getRollableResults().isEmpty() && recipe.getFluidResults().isEmpty()) {
                 continue;
             }
             registry.addRecipe(EmiLayouts.processing(EmiCategories.STIRRING_STAFF_AUTO_BREWING,

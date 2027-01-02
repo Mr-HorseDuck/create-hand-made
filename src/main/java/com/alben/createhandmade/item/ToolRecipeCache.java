@@ -64,4 +64,9 @@ public final class ToolRecipeCache {
         List<ProcessingRecipe<RecipeWrapper>> race = CACHE.putIfAbsent(key, built);
         return race != null ? race : built;
     }
+
+    /** 世界卸载 / 退出存档时调用：丢掉缓存里对旧 RecipeManager 的强引用（审计 P3 #47）。 */
+    public static void clear() {
+        CACHE.clear();
+    }
 }

@@ -581,7 +581,11 @@ public final class HandMadeRecipes {
          * <p>Create 把它塞在 {@code ProcessingRecipe} 的 <b>private</b> 字段里，只有无参
          * {@code rollResults()} 会去读；序列组装推进过渡物品走的却是
          * {@code RecipeApplier} → {@code rollResults(getRollableResults())} 这个带参重载。
-         * 所以这里自己记一份，并把它作为一次性值消费掉。</p>
+         * 所以这里自己记一份。</p>
+         *
+         * <p><b>取用不清空</b>：批量加工会拿同一件输入连着 roll 多次，每次都该拿到「推进一步」的
+         * 产物；取一次就清的话第二份起退回普通 results。换输入 / 撤销时由
+         * {@link #enforceNextResult} 覆盖或传 null 清掉。</p>
          */
         @Nullable
         private java.util.function.Supplier<ItemStack> handMadeForcedResult;
@@ -592,45 +596,40 @@ public final class HandMadeRecipes {
             super.enforceNextResult(supplier);
         }
 
-        /** 取走一次性的强制产物（没有则 null）；取走时把父类那份也清掉，避免二次生效。 */
+        /** 当前挂着的强制产物（没有则 null）；<b>不消费</b>，同一批的多次 roll 都能拿到。 */
         @Nullable
-        private ItemStack takeForcedResult() {
+        private ItemStack peekForcedResult() {
             java.util.function.Supplier<ItemStack> supplier = this.handMadeForcedResult;
-            if (supplier == null) {
-                return null;
-            }
-            this.handMadeForcedResult = null;
-            super.enforceNextResult(null);
-            return supplier.get();
+            return supplier == null ? null : supplier.get();
         }
 
         @Override
         public List<ItemStack> rollResults() {
-            ItemStack forced = takeForcedResult();
-            if (forced != null) {
-                return forced.isEmpty() ? List.of() : List.of(forced);
-            }
-            List<ItemStack> out = super.rollResults();
-            // 父类的无参版本可能消费了它自己那份，这边同步清掉
-            this.handMadeForcedResult = null;
-            return out;
+            return rollResults(getRollableResults());
         }
 
         /**
          * ★ 工具侧真正走的是这个重载：{@code RecipeApplier.applyRecipeOn} 调的是
          * {@code rollResults(getRollableResults())}，所以互斥逻辑必须覆盖带参版本。
+         *
+         * <p>只有 {@code exclusive_chance} 的配方走本类自己的互斥权重表：有强制产物（序列组装推进）
+         * 时只出 forced 一条。没有 exclusive_chance 的配方一律交回 Create 原生口径：forced 只替换
+         * {@code results[0]}，{@code results[1..]} 副产物照常逐条摇（审计 P2 #10——以前 forced 分支
+         * 直接 {@code return List.of(forced)}，把冲压锤步骤声明的副产物整段丢掉了）。</p>
          */
         @Override
         public List<ItemStack> rollResults(List<ProcessingOutput> rollableResults) {
-            // ★ 先让「强制产物」优先：序列组装的每一步都靠它把过渡物品往前推一步。
-            //   以前这里直接摇权重表，把强制值整个丢掉 —— exclusive_chance 的步骤就永远不推进
-            //   （handbook_press.json 正是这种写法）。
-            ItemStack forced = takeForcedResult();
+            if (!exclusiveChance) {
+                return super.rollResults(rollableResults);
+            }
+
+            // ★ 互斥权重表：序列组装步骤（强制产物优先，只出它一条）
+            ItemStack forced = peekForcedResult();
             if (forced != null) {
                 return forced.isEmpty() ? List.of() : List.of(forced);
             }
 
-            if (!exclusiveChance || rollableResults.isEmpty()) {
+            if (rollableResults.isEmpty()) {
                 return super.rollResults(rollableResults);
             }
 

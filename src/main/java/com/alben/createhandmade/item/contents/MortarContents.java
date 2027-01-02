@@ -6,6 +6,13 @@ import net.minecraft.world.item.ItemStack;
 
 public record MortarContents(ItemStack stack) {
 
+    /** null 兜底成空栈（与 {@code InfusionGunContents} 的 compact constructor 同口径；审计 P3 #48）。 */
+    public MortarContents {
+        if (stack == null) {
+            stack = ItemStack.EMPTY;
+        }
+    }
+
     /** ★ 1.20.1：NBT 存储 key（替代 DataComponentType） */
     private static final String NBT_KEY = "MortarContents";
     private static final String STACK_KEY = "Stack";
